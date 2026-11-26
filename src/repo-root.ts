@@ -6,8 +6,9 @@
  * 代码留在 apk2hap/。原先「相对代码包写死 ../.. 」的路径在拆包（apk2hap-cli /
  * apk2hap-plugin-kit / dsh-apk2hap）后会全部失效，统一从这里取：
  *
- *   codeRoot()    代码包根：含 package.json，且同目录有 cli/ 或 src/（当前 = apk2hap/；
- *                 拆包后 = apk2hap-cli/ 等各包自己的根）
+ *   codeRoot()    代码包根：含 package.json，且同目录有 cli/ 或 src/，或 package.json
+ *                 自带 harmonySupportRole 标记（插件包没有 cli//src/，见下）（当前 = apk2hap/；
+ *                 拆包后 = apk2hap-cli / apk2hap-plugin-kit / dsh-apk2hap 各自的根）
  *   projectRoot() projectRoot = codeRoot() 的父目录（当前 = /mnt/d/Project/harmony-support）
  *   docRoot()     projectRoot()/docs
  *
@@ -16,7 +17,7 @@
  * 找不到就抛错并给出可读原因（列出已尝试的目录），不做静默兜底。
  * 纯 TS、零依赖，只用 node 内置模块。
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,11 +32,43 @@ function envOverride(name: string): string | null {
   return value === undefined || value.trim() === '' ? null : resolve(value.trim());
 }
 
-function looksLikeCodeRoot(dir: string): boolean {
-  return existsSync(join(dir, 'package.json')) && (existsSync(join(dir, 'cli')) || existsSync(join(dir, 'src')));
+/** package.json 里的「本包是什么角色」标记字段（拆包后的插件包靠它被认出来）。 */
+const ROLE_FIELD = 'harmonySupportRole';
+
+/** 读 package.json 里的角色标记：读不到/坏 JSON/空值一律当作「没有标记」，绝不抛。 */
+function roleMarkerOf(packageJsonPath: string): string | null {
+  let text: string;
+  try {
+    text = readFileSync(packageJsonPath, 'utf8');
+  } catch {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const role = (parsed as Record<string, unknown>)[ROLE_FIELD];
+    return typeof role === 'string' && role.trim() !== '' ? role.trim() : null;
+  } catch {
+    return null;
+  }
 }
 
-/** 代码包根：含 package.json 且同目录有 cli/ 或 src/ 的最近祖先目录。 */
+/**
+ * 是否是「代码包根」。三种认法，任一成立即可：
+ *   1. 同目录有 cli/（CLI 包，如 apk2hap-cli）；
+ *   2. 同目录有 src/（库包）；
+ *   3. package.json 声明了 harmonySupportRole（拆包出来的插件包：只有 index.js 与 src/ 之外的
+ *      少量文件，既没有 cli/ 也没有 src/，但同样是「包根」，必须能被上溯认出来）。
+ * 没有 package.json 一律不是包根。
+ */
+export function isCodeRootDir(dir: string): boolean {
+  const packageJson = join(dir, 'package.json');
+  if (!existsSync(packageJson)) return false;
+  if (existsSync(join(dir, 'cli')) || existsSync(join(dir, 'src'))) return true;
+  return roleMarkerOf(packageJson) !== null;
+}
+
+/** 代码包根：isCodeRootDir() 成立的最近祖先目录。 */
 export function codeRoot(): string {
   if (cachedCodeRoot !== null) return cachedCodeRoot;
   const override = envOverride('APK2HAP_CODE_ROOT');
@@ -50,7 +83,7 @@ export function codeRoot(): string {
   let current = HERE;
   for (;;) {
     tried.push(current);
-    if (looksLikeCodeRoot(current)) {
+    if (isCodeRootDir(current)) {
       cachedCodeRoot = current;
       return current;
     }
@@ -59,7 +92,8 @@ export function codeRoot(): string {
     current = parent;
   }
   throw new Error(
-    'repo-root: 从 ' + HERE + ' 上溯未找到代码包根（要求同目录含 package.json 与 cli/ 或 src/）；' +
+    'repo-root: 从 ' + HERE + ' 上溯未找到代码包根（要求同目录含 package.json，且有 cli/ 或 src/，' +
+      '或在 package.json 里声明 harmonySupportRole）；' +
       '已尝试：' + tried.join(' → ') + '；可用 APK2HAP_CODE_ROOT 显式指定',
   );
 }

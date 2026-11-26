@@ -19,22 +19,26 @@
  *   - 单次调用有超时（默认 10 分钟）。
  */
 import { spawnSync } from 'node:child_process';
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SERVER_NAME = 'apk2hap';
-const SERVER_VERSION = '0.1.0';
-const PROTOCOL_VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18'];
-const DEFAULT_PROTOCOL = '2024-11-05';
-const DEFAULT_TIMEOUT_MS = 600000;
-const MAX_TEXT_CHARS = 12000;
+
+/** 清单里的声明式参数联动校验规则（数据在 tools-spec.json，不在这里写死）。 */
+interface ValidateRule {
+  kind: 'require-arg' | 'forbid-arg' | 'enum-arg';
+  arg: string;
+  when?: Record<string, string>;
+  values?: string[];
+  allowAbsent?: boolean;
+  message: string;
+}
 
 interface ArgSpec {
   name: string;
   flag: string;
-  type: 'string' | 'boolean' | 'number' | 'strings';
+  type: 'string' | 'number' | 'boolean' | 'strings';
   required?: boolean;
   description: string;
 }
@@ -44,8 +48,7 @@ interface ToolSpec {
   script: string;
   description: string;
   args: ArgSpec[];
-  /** 工具级参数联动校验：返回错误文本表示 isError（在必填校验之后、spawn 之前执行） */
-  validate?: (args: Record<string, unknown>) => string | null;
+  rules: ValidateRule[];
 }
 
 interface CliOptions {
@@ -54,316 +57,172 @@ interface CliOptions {
   timeoutMs: number;
 }
 
-const HELP_ARG: ArgSpec = { name: 'help', flag: '--help', type: 'boolean', description: '打印该 CLI 的帮助后退出' };
+const PROTOCOL_VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18'];
+const DEFAULT_PROTOCOL = '2024-11-05';
+const DEFAULT_TIMEOUT_MS = 600000;
 
-function arg(name: string, flag: string, type: ArgSpec['type'], description: string, required?: boolean): ArgSpec {
-  return { name: name, flag: flag, type: type, required: required === true, description: description };
+// ---------------------------------------------------------------------------
+// 工具清单：唯一真源
+// ---------------------------------------------------------------------------
+//
+// 工具定义（名字 / 描述 / 对应 CLI / 参数 / 参数联动规则）不再写在本文件里，而是读
+// apk2hap-plugin-kit/tools-spec.json —— DSH 插件（dsh-apk2hap/index.js）读的是同一份。
+// 本文件只保留「怎么把清单喂给 MCP 协议」。改工具面 = 改那份 JSON；两处是否漂移由
+// tests/spec-alignment.test.ts 断言：spec 的工具名集合 == tools/list 的名字集合。
+
+const SPEC_ENV = 'APK2HAP_TOOLS_SPEC';
+const ARG_TYPES = ['string', 'number', 'boolean', 'strings'];
+const RULE_KINDS = ['require-arg', 'forbid-arg', 'enum-arg'];
+
+interface RawSpecFile {
+  specVersion?: unknown;
+  mcp?: { serverName?: unknown; serverVersion?: unknown; textLimitChars?: unknown };
+  tools?: unknown;
 }
 
-const TOOLS: ToolSpec[] = [
-  {
-    name: 'doctor',
-    script: 'cli/doctor.ts',
-    description: '环境/工程预检：SDK/hvigor/配置/目录逐项 PASS/FAIL/WARN（构建前先跑）',
-    args: [
-      arg('project', '--project', 'string', '鸿蒙工程根目录'),
-      arg('sdk', '--sdk', 'string', 'OpenHarmony SDK 根（默认 OHOS_BASE_SDK_HOME）'),
-      arg('hvigor', '--hvigor', 'string', 'hvigor node_modules 目录'),
-      arg('case', '--case', 'string', '案例目录（检查 golden/actual）'),
-      arg('json', '--json', 'boolean', '输出结构化 JSON'),
-      arg('report', '--report', 'string', '把 JSON 报告写到文件'),
-      HELP_ARG,
-    ],
-  },
-  {
-    name: 'analyze-coupling',
-    script: 'cli/analyze-coupling.ts',
-    description: '耦合分诊：统计可自动转写覆盖率（决定值不值得转）',
-    args: [
-      arg('root', '--root', 'string', '源码根目录'),
-      arg('lang', '--lang', 'string', '语言 id（jvm/js-ts/dart/c-cpp/swift）'),
-      arg('top', '--top', 'number', '模块级耦合率 Top N'),
-      arg('json', '--json', 'boolean', '输出结构化 JSON'),
-      arg('listLangs', '--list-langs', 'boolean', '列出支持的语言'),
-      HELP_ARG,
-    ],
-  },
-  {
-    name: 'extract-closure',
-    script: 'cli/extract-closure.ts',
-    description: '从 entry 抽 JVM 最小可编译依赖闭包',
-    args: [
-      arg('root', '--root', 'string', '工程根目录', true),
-      arg('entry', '--entry', 'string', '闭包入口（.kt/.java）', true),
-      arg('lang', '--lang', 'string', '语言适配器（默认 jvm）'),
-      arg('out', '--out', 'string', '把 include 文件复制到该目录'),
-      arg('report', '--report', 'string', 'JSON 报告路径'),
-      arg('json', '--json', 'boolean', '输出结构化 JSON'),
-      arg('force', '--force', 'boolean', '允许 --out 位于 --root 内（调试用）'),
-      arg('noPackageComplete', '--no-package-complete', 'boolean', '不做 package 补全'),
-      HELP_ARG,
-    ],
-  },
-  {
-    name: 'pack-context',
-    script: 'cli/pack-context.ts',
-    description: '生成转写阶段的确定性上下文包（Markdown）',
-    args: [
-      arg('closure', '--closure', 'string', '闭包目录', true),
-      arg('lang', '--lang', 'string', '语言适配器（默认 jvm）'),
-      arg('out', '--out', 'string', 'Markdown 输出路径'),
-      arg('maxBytes', '--max-bytes', 'number', '单文件字节上限'),
-      arg('exclude', '--exclude', 'strings', '排除 glob，可重复'),
-      arg('noMembers', '--no-members', 'boolean', '签名索引只出顶层声明'),
-      arg('json', '--json', 'boolean', '输出结构化 JSON'),
-      arg('report', '--report', 'string', 'JSON 报告路径'),
-      HELP_ARG,
-    ],
-  },
-  {
-    name: 'gen-golden',
-    script: 'cli/gen-golden.ts',
-    description: 'golden 生成 + 稳定性门禁（jvm 编译 Kotlin；js-ts 跑 Node harness；两次逐字节比对）',
-    args: [
-      arg('lang', '--lang', 'string', '语言：jvm | js-ts（js-ts 不需要 src，源根=--main 所在目录）', true),
-      arg('src', '--src', 'string', 'jvm 闭包源码目录（jvm 必填；js-ts 不要传 --src）'),
-      arg('main', '--main', 'string', 'jvm=Main.kt 路径；js-ts=harness.mjs/.js 路径（缺省时复制骨架并 exit 4）'),
-      arg('package', '--package', 'string', '覆盖 Main.kt 里的 package（仅 jvm）'),
-      arg('out', '--out', 'string', '输出目录（默认 out/gen-golden）'),
-      arg('logs', '--logs', 'string', '日志目录'),
-      arg('timeout', '--timeout', 'number', '单次子进程超时 ms'),
-      arg('json', '--json', 'boolean', '输出结构化 JSON'),
-      arg('report', '--report', 'string', 'JSON 报告路径'),
-      HELP_ARG,
-    ],
-    validate: (args) => {
-      const lang = typeof args.lang === 'string' ? args.lang : '';
-      const hasSrc = Object.prototype.hasOwnProperty.call(args, 'src') && args.src !== undefined && args.src !== null;
-      if (lang === 'jvm' && !hasSrc) {
-        return '缺少 --src：--lang jvm 需要 --src（Kotlin 闭包目录）';
-      }
-      if (lang === 'js-ts' && hasSrc) {
-        return '不能传 --src：--lang js-ts 不需要 --src（harness 自包含，源根=--main 所在目录）';
-      }
-      if (lang !== '' && lang !== 'jvm' && lang !== 'js-ts') {
-        return '不支持的 lang：' + lang + '（可选 jvm / js-ts）';
-      }
-      return null;
-    },
-  },
-  {
-    name: 'verify-fidelity',
-    script: 'cli/verify-fidelity.ts',
-    description: '保真度门禁：golden 与 actual 逐项比对（必须 100%）',
-    args: [
-      arg('golden', '--golden', 'string', 'golden JSON', true),
-      arg('actual', '--actual', 'string', 'actual JSON', true),
-      arg('key', '--key', 'string', '场景 key 字段名（默认 scenario）'),
-      arg('items', '--items', 'string', '页数组字段名（默认 pages）'),
-      arg('field', '--field', 'string', '比较字段名（默认 text）'),
-      arg('json', '--json', 'boolean', '输出结构化 JSON'),
-      HELP_ARG,
-    ],
-  },
-  {
-    name: 'adapt-arkts',
-    script: 'cli/adapt-arkts.ts',
-    description: 'ArkTS 机械适配 codemod（只动类型层）',
-    args: [
-      arg('src', '--src', 'string', 'TS 输入目录', true),
-      arg('out', '--out', 'string', '输出目录', true),
-      arg('ets', '--ets', 'boolean', '输出 .ets 并去掉相对 import 的 .ts 后缀'),
-      arg('report', '--report', 'string', 'JSON 报告路径'),
-      arg('json', '--json', 'boolean', '输出结构化 JSON'),
-      arg('failOnResidual', '--fail-on-residual', 'boolean', '有 residual 时 exit 3'),
-      HELP_ARG,
-    ],
-  },
-  {
-    name: 'diff-gate',
-    script: 'cli/diff-gate.ts',
-    description: '适配 diff 门禁：只允许 type-only / import-path 变更',
-    args: [
-      arg('before', '--before', 'string', '变更前目录', true),
-      arg('after', '--after', 'string', '变更后目录', true),
-      arg('strict', '--strict', 'boolean', 'needs-review>0 时 exit 1'),
-      arg('max', '--max', 'number', '最多打印条数'),
-      arg('json', '--json', 'boolean', '输出结构化 JSON'),
-      arg('report', '--report', 'string', 'JSON 报告路径'),
-      HELP_ARG,
-    ],
-  },
-  {
-    name: 'explain-errors',
-    script: 'cli/explain-errors.ts',
-    description: '把 ArkTS 错误变成规则/位置/修法锚点清单',
-    args: [
-      arg('log', '--log', 'string', 'hvigor 日志或 errors JSON', true),
-      arg('root', '--root', 'string', '源码根目录'),
-      arg('rule', '--rule', 'string', '按规则过滤（支持 *）'),
-      arg('max', '--max', 'number', '最多打印条数'),
-      arg('json', '--json', 'boolean', '输出结构化 JSON'),
-      arg('report', '--report', 'string', 'JSON 报告路径'),
-      HELP_ARG,
-    ],
-  },
-  {
-    name: 'lint-arkts',
-    script: 'cli/lint-arkts.ts',
-    description: '在工程内构建并把 ArkTS 错误按规则分类',
-    args: [
-      arg('project', '--project', 'string', '鸿蒙工程目录', true),
-      arg('sdk', '--sdk', 'string', 'OpenHarmony SDK 根'),
-      arg('hvigor', '--hvigor', 'string', 'hvigor node_modules 目录'),
-      arg('log', '--log', 'string', '日志输出路径'),
-      arg('logInProject', '--log-in-project', 'boolean', '日志写工程内 .arkts-lint.log'),
-      arg('noClean', '--no-clean', 'boolean', '不清理构建产物'),
-      arg('json', '--json', 'boolean', '输出结构化 JSON'),
-      arg('report', '--report', 'string', 'JSON 报告路径'),
-      HELP_ARG,
-    ],
-  },
-  {
-    name: 'reachability-probe',
-    script: 'cli/reachability-probe.ts',
-    description: '全量可达性门禁：临时副本注入探针后构建',
-    args: [
-      arg('project', '--project', 'string', '鸿蒙工程目录', true),
-      arg('sdk', '--sdk', 'string', 'OpenHarmony SDK 根'),
-      arg('hvigor', '--hvigor', 'string', 'hvigor node_modules 目录'),
-      arg('src', '--src', 'string', '工程内 .ets 根（默认 entry/src/main/ets）'),
-      arg('entry', '--entry', 'string', '入口页（默认 pages/Index.ets）'),
-      arg('keep', '--keep', 'boolean', '保留临时副本'),
-      arg('json', '--json', 'boolean', '输出结构化 JSON'),
-      arg('report', '--report', 'string', 'JSON 报告路径'),
-      HELP_ARG,
-    ],
-  },
-  {
-    name: 'build-hap',
-    script: 'cli/build-hap.ts',
-    description: '构建 HAP（不签名；BUILD SUCCESSFUL 即通过）',
-    args: [
-      arg('project', '--project', 'string', '鸿蒙工程目录', true),
-      arg('mode', '--mode', 'string', 'debug/release'),
-      arg('sdk', '--sdk', 'string', 'OpenHarmony SDK 根'),
-      arg('hvigor', '--hvigor', 'string', 'hvigor node_modules 目录'),
-      arg('log', '--log', 'string', '构建日志路径'),
-      HELP_ARG,
-    ],
-  },
-  {
-    name: 'device-test',
-    script: 'cli/device-test.ts',
-    description: '真机检查/安装/启动：check/install/launch/hilog/screenshot；install 失败按 errorCode 给 AGC 修法，不绕过签名',
-    args: [
-      arg('target', '--target', 'string', '真机地址（ip:port，hdc tconn 用）', true),
-      arg('hap', '--hap', 'string', '要安装的 .hap（必须与 install 同用）'),
-      arg('install', '--install', 'boolean', '执行 hdc install -r；失败解析错误码并给官方修法'),
-      arg('bundle', '--bundle', 'string', '启动的 bundleName（给了才 launch）'),
-      arg('ability', '--ability', 'string', '启动的 abilityName（默认 EntryAbility）'),
-      arg('check', '--check', 'boolean', '只检查连接与系统信息（不安装、不启动）'),
-      arg('screenshot', '--screenshot', 'string', '截图保存到本地路径'),
-      arg('hilogFilter', '--hilog-filter', 'string', '在内置过滤之外追加 hilog 正则'),
-      arg('hdc', '--hdc', 'string', 'hdc 可执行文件（默认 $HDC > SDK toolchains > PATH）'),
-      arg('log', '--log', 'string', '命令日志路径（默认 out/logs/device-test.log）'),
-      arg('timeout', '--timeout', 'number', '单条 hdc 命令超时 ms（默认 60000，0=不超时）'),
-      arg('json', '--json', 'boolean', '输出结构化 JSON'),
-      arg('report', '--report', 'string', 'JSON 报告路径'),
-      HELP_ARG,
-    ],
-  },
-  {
-    name: 'port',
-    script: 'cli/port.ts',
-    description: '门禁编排器：一条命令按序跑流水线阶段，日志落盘 + 报告 JSON',
-    args: [
-      arg('project', '--project', 'string', '鸿蒙工程目录'),
-      arg('case', '--case', 'string', '案例目录（fidelity）'),
-      arg('src', '--src', 'string', '上游源码目录（analyze）'),
-      arg('adaptSrc', '--adapt-src', 'string', 'adapt 输入目录（默认 --src）'),
-      arg('adapted', '--adapted', 'string', 'adapt 输出目录'),
-      arg('actual', '--actual', 'string', 'fidelity 的 actual JSON'),
-      arg('sdk', '--sdk', 'string', 'OpenHarmony SDK 根'),
-      arg('hvigor', '--hvigor', 'string', 'hvigor node_modules 目录'),
-      arg('stages', '--stages', 'string', '阶段子集（analyze,adapt,diff,fidelity,lint,reach,build|all）'),
-      arg('report', '--report', 'string', 'JSON 报告路径'),
-      arg('logs', '--logs', 'string', '日志目录'),
-      arg('mode', '--mode', 'string', 'build 模式 debug/release'),
-      arg('timeout', '--timeout', 'number', '单阶段超时 ms'),
-      arg('lang', '--lang', 'string', 'analyze 的语言 id'),
-      arg('etsSrc', '--ets-src', 'string', 'reach 的工程内 .ets 根'),
-      arg('entry', '--entry', 'string', 'reach 的入口页'),
-      arg('json', '--json', 'boolean', '输出结构化 JSON'),
-      arg('continue', '--continue', 'boolean', 'FAIL 后继续跑后续阶段'),
-      arg('strictDiff', '--strict-diff', 'boolean', 'diff 阶段 WARN 视为 FAIL'),
-      arg('allowResiduals', '--allow-residuals', 'boolean', 'adapt 允许 residual>0 仍 PASS'),
-      arg('noEts', '--no-ets', 'boolean', 'adapt 输出保持 .ts'),
-      arg('noReplay', '--no-replay', 'boolean', 'fidelity 不尝试 replay.ts 重放'),
-      HELP_ARG,
-    ],
-  },
-  {
-    name: 'docs-metrics',
-    script: 'cli/docs-metrics.ts',
-    description: 'canonical metrics + 文档数字一致性检查',
-    args: [
-      arg('case', '--case', 'string', '案例目录', true),
-      arg('refs', '--refs', 'string', '外部证据根目录'),
-      arg('coverage', '--coverage', 'string', 'analyze-coupling --json 输出'),
-      arg('check', '--check', 'string', '逗号分隔的文档列表'),
-      arg('json', '--json', 'boolean', '输出结构化 JSON'),
-      arg('report', '--report', 'string', 'JSON 报告路径'),
-      HELP_ARG,
-    ],
-  },
-  {
-    name: 'stage-case',
-    script: 'scripts/stage-case.mjs',
-    description: '把外部证据（.refs 里的 TS 产物）复制进工作区并校验 sha256',
-    args: [
-      arg('refs', '--refs', 'string', '外部证据根目录'),
-      arg('case', '--case', 'string', '案例目录'),
-      arg('dest', '--dest', 'string', '复制目标（默认 <case>/ts）'),
-      arg('check', '--check', 'boolean', '只校验，不复制'),
-      arg('json', '--json', 'boolean', '输出结构化 JSON'),
-      HELP_ARG,
-    ],
-  },
-  {
-    name: 'acceptance',
-    script: 'scripts/acceptance.mjs',
-    description: '端到端验收：stage/golden/replay/adapt/arkts-gate 一条命令回归',
-    args: [
-      arg('refs', '--refs', 'string', '外部证据根目录'),
-      arg('sdk', '--sdk', 'string', 'OpenHarmony SDK 根'),
-      arg('hvigor', '--hvigor', 'string', 'hvigor node_modules 目录'),
-      arg('out', '--out', 'string', '输出目录（默认 out/acceptance）'),
-      arg('json', '--json', 'boolean', '输出结构化 JSON'),
-      arg('skipBuild', '--skip-build', 'boolean', '跳过 arkts-gate'),
-      arg('keep', '--keep', 'boolean', '保留工程副本'),
-      HELP_ARG,
-    ],
-  },
-  {
-    name: 'arkts_query',
-    script: 'cli/arkts-query.ts',
-    description: '本地查询 ArkTS/HarmonyOS API 声明、ArkTS 规则、Android 等价映射（版本化索引；不联网）',
-    args: [
-      arg('query', '--query', 'string', '关键词：exact > prefix > 子串（api 搜 name/module/signature/doc；rule 搜 id/title/meaning/fix；android 搜 android/harmony）'),
-      arg('kind', '--kind', 'string', '限定类型：api | rule | android | all（默认 all）'),
-      arg('module', '--module', 'string', '只查某个 module（如 @ohos.data.relationalStore，也接受子串）'),
-      arg('limit', '--limit', 'number', '最多返回条数（默认 20，上限 200）'),
-      arg('android', '--android', 'string', 'Android → Harmony 等价映射查询（如 RoomDatabase）'),
-      arg('rule', '--rule', 'string', 'ArkTS 规则查询（如 arkts-no-as-const）'),
-      arg('sdk', '--sdk', 'string', 'OpenHarmony SDK 根（默认 $OHOS_BASE_SDK_HOME）'),
-      arg('index', '--index', 'string', '索引目录（默认 out/arkts-index；缺失时自动构建）'),
-      arg('project', '--project', 'string', '鸿蒙工程根：版本守卫（compileSdkVersion 必须与 SDK platformVersion 一致）'),
-      arg('json', '--json', 'boolean', '输出结构化 JSON'),
-      HELP_ARG,
-    ],
-  },
-];
+function asStringField(value: unknown, what: string): string {
+  if (typeof value !== 'string' || value === '') failUsage('工具清单字段无效：' + what + ' 必须是非空字符串');
+  return value;
+}
+
+/** 清单路径：APK2HAP_TOOLS_SPEC > 同级 workspace 包 apk2hap-plugin-kit/tools-spec.json。 */
+function specCandidates(): string[] {
+  const candidates: string[] = [];
+  const env = process.env[SPEC_ENV];
+  if (typeof env === 'string' && env.trim() !== '') candidates.push(resolve(env.trim()));
+  candidates.push(resolve(repoRoot, '..', 'apk2hap-plugin-kit', 'tools-spec.json'));
+  return candidates;
+}
+
+function readSpecFile(): RawSpecFile {
+  const tried: string[] = [];
+  for (const candidate of specCandidates()) {
+    tried.push(candidate);
+    let text: string;
+    try {
+      text = readFileSync(candidate, 'utf8');
+    } catch {
+      continue;
+    }
+    try {
+      return JSON.parse(text) as RawSpecFile;
+    } catch (error) {
+      failUsage('工具清单不是合法 JSON：' + candidate + '（' + (error instanceof Error ? error.message : String(error)) + '）');
+    }
+  }
+  failUsage('工具清单缺失（唯一真源 apk2hap-plugin-kit/tools-spec.json）；已尝试：' + tried.join(' → ') + '；可用 ' + SPEC_ENV + ' 显式指定');
+}
+
+function normalizeRule(raw: unknown, toolName: string, argNames: Set<string>): ValidateRule {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    failUsage('工具清单字段无效：' + toolName + '.validate 的元素必须是对象');
+  }
+  const record = raw as Record<string, unknown>;
+  const kind = asStringField(record['kind'], toolName + '.validate.kind');
+  if (RULE_KINDS.indexOf(kind) < 0) failUsage('工具清单字段无效：' + toolName + '.validate.kind 不支持 ' + kind);
+  const argName = asStringField(record['arg'], toolName + '.validate.arg');
+  if (!argNames.has(argName)) failUsage('工具清单字段无效：' + toolName + '.validate.arg 引用了未声明的参数 ' + argName);
+  const rule: ValidateRule = { kind: kind as ValidateRule['kind'], arg: argName, message: asStringField(record['message'], toolName + '.validate.message') };
+  if (kind === 'enum-arg') {
+    const values = record['values'];
+    if (!Array.isArray(values) || values.length === 0) failUsage('工具清单字段无效：' + toolName + '.validate.values 必须是非空数组');
+    rule.values = values.map((entry) => String(entry));
+    if (typeof record['allowAbsent'] === 'boolean') rule.allowAbsent = record['allowAbsent'];
+    return rule;
+  }
+  const when = record['when'];
+  if (when === null || typeof when !== 'object' || Array.isArray(when)) {
+    failUsage('工具清单字段无效：' + toolName + '.validate.when 必须是对象');
+  }
+  const map: Record<string, string> = {};
+  for (const key of Object.keys(when as Record<string, unknown>)) {
+    if (!argNames.has(key)) failUsage('工具清单字段无效：' + toolName + '.validate.when 引用了未声明的参数 ' + key);
+    map[key] = String((when as Record<string, unknown>)[key]);
+  }
+  rule.when = map;
+  return rule;
+}
+
+function normalizeTools(raw: RawSpecFile): ToolSpec[] {
+  const list = raw.tools;
+  if (!Array.isArray(list) || list.length === 0) failUsage('工具清单字段无效：tools 必须是非空数组');
+  const seen = new Set<string>();
+  const tools: ToolSpec[] = [];
+  for (const entry of list) {
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) failUsage('工具清单字段无效：tools 的元素必须是对象');
+    const tool = entry as Record<string, unknown>;
+    const name = asStringField(tool['name'], 'tools[].name');
+    if (seen.has(name)) failUsage('工具清单字段无效：工具名重复 ' + name);
+    seen.add(name);
+    const rawArgs = tool['args'];
+    if (!Array.isArray(rawArgs)) failUsage('工具清单字段无效：' + name + '.args 必须是数组');
+    const args: ArgSpec[] = [];
+    const argNames = new Set<string>();
+    for (const rawArg of rawArgs) {
+      if (rawArg === null || typeof rawArg !== 'object' || Array.isArray(rawArg)) failUsage('工具清单字段无效：' + name + '.args 的元素必须是对象');
+      const record = rawArg as Record<string, unknown>;
+      const argName = asStringField(record['name'], name + '.args[].name');
+      if (argNames.has(argName)) failUsage('工具清单字段无效：' + name + ' 的参数重复 ' + argName);
+      argNames.add(argName);
+      const type = asStringField(record['type'], name + '.' + argName + '.type');
+      if (ARG_TYPES.indexOf(type) < 0) failUsage('工具清单字段无效：' + name + '.' + argName + '.type 不支持 ' + type);
+      const flag = asStringField(record['flag'], name + '.' + argName + '.flag');
+      if (!flag.startsWith('--')) failUsage('工具清单字段无效：' + name + '.' + argName + '.flag 必须以 -- 开头');
+      const arg: ArgSpec = { name: argName, flag: flag, type: type as ArgSpec['type'], description: asStringField(record['description'], name + '.' + argName + '.description') };
+      if (record['required'] === true) arg.required = true;
+      args.push(arg);
+    }
+    const rawRules = tool['validate'];
+    const rules: ValidateRule[] = [];
+    if (rawRules !== undefined) {
+      if (!Array.isArray(rawRules)) failUsage('工具清单字段无效：' + name + '.validate 必须是数组');
+      for (const rawRule of rawRules) rules.push(normalizeRule(rawRule, name, argNames));
+    }
+    tools.push({ name: name, script: asStringField(tool['cli'], name + '.cli'), description: asStringField(tool['description'], name + '.description'), args: args, rules: rules });
+  }
+  return tools;
+}
+
+/** 施加清单里的声明式联动校验；返回错误文本表示 isError（在必填/类型校验之后、spawn 之前执行）。 */
+function applyRules(rules: ValidateRule[], args: Record<string, unknown>): string | null {
+  for (const rule of rules) {
+    const value = args[rule.arg];
+    if (rule.kind === 'require-arg') {
+      const absent = value === undefined || value === null;
+      if (absent && rule.when !== undefined && matchesWhen(rule.when, args)) return rule.message;
+      continue;
+    }
+    if (rule.kind === 'forbid-arg') {
+      const present = Object.prototype.hasOwnProperty.call(args, rule.arg) && value !== undefined && value !== null;
+      if (present && rule.when !== undefined && matchesWhen(rule.when, args)) return rule.message;
+      continue;
+    }
+    if (rule.allowAbsent === true && (value === undefined || value === null || value === '')) continue;
+    if (value === undefined || value === null) return rule.message.split('{value}').join('(未提供)');
+    const text = typeof value === 'string' ? value : String(value);
+    if ((rule.values ?? []).indexOf(text) < 0) return rule.message.split('{value}').join(text);
+  }
+  return null;
+}
+
+function matchesWhen(when: Record<string, string>, args: Record<string, unknown>): boolean {
+  for (const key of Object.keys(when)) {
+    const value = args[key];
+    if (value === undefined || value === null) return false;
+    if (String(value) !== when[key]) return false;
+  }
+  return true;
+}
+
+const SPEC_FILE = readSpecFile();
+const TOOLS: ToolSpec[] = normalizeTools(SPEC_FILE);
+const SERVER_NAME = typeof SPEC_FILE.mcp?.serverName === 'string' ? SPEC_FILE.mcp.serverName : 'apk2hap';
+const SERVER_VERSION = typeof SPEC_FILE.mcp?.serverVersion === 'string' ? SPEC_FILE.mcp.serverVersion : '0.1.0';
+const MAX_TEXT_CHARS =
+  typeof SPEC_FILE.mcp?.textLimitChars === 'number' && Number.isInteger(SPEC_FILE.mcp.textLimitChars) && SPEC_FILE.mcp.textLimitChars > 0
+    ? SPEC_FILE.mcp.textLimitChars
+    : 12000;
+
 
 const USAGE = [
   '用法：',
@@ -560,8 +419,8 @@ function callTool(options: CliOptions, tool: ToolSpec, rawArgs: unknown): Record
   if (missing.length > 0) {
     return textResult('缺少必填参数：' + missing.join(', '), true);
   }
-  if (!helpRequested && tool.validate !== undefined) {
-    const validation = tool.validate(args);
+  if (!helpRequested && tool.rules.length > 0) {
+    const validation = applyRules(tool.rules, args);
     if (validation !== null) return textResult(validation, true);
   }
 
