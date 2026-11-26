@@ -18,8 +18,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { spawnSync } from 'node:child_process';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { codeRoot } from '../repo-root.ts';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const repoRoot = codeRoot();
 const CASES_DIR = join(repoRoot, 'cases');
 const DEFAULT_REFS = '/mnt/d/Project/legado-with-MD3/.refs';
 const DEFAULT_SDK = '/mnt/d/Project/legado-with-MD3/.ohos-sdk/linux';

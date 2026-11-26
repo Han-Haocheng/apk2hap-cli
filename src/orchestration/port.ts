@@ -16,6 +16,7 @@ import { mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'no
 import { spawnSync } from 'node:child_process';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { codeRoot } from '../repo-root.ts';
 
 type StageName = 'analyze' | 'adapt' | 'autofix' | 'diff' | 'fidelity' | 'lint' | 'reach' | 'build' | 'device';
 type StageStatus = 'PASS' | 'WARN' | 'FAIL' | 'SKIP';
@@ -1858,7 +1859,7 @@ async function main(): Promise<void> {
   }
 
   const selfPath = fileURLToPath(import.meta.url);
-  const repoRoot = resolve(dirname(selfPath), '../..');
+  const repoRoot = codeRoot();
   const cliDir = join(repoRoot, 'cli');
   const cwd = process.cwd();
   const device = optional(raw, 'device') ?? '';

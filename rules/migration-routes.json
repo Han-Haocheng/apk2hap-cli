@@ -54,7 +54,7 @@
         {
           "id": "closure-and-golden",
           "check": "闭包 + golden；gen-golden 缺 harness 时 exit 4（skills/apk2hap/SKILL.md，检索 exit 4 / 缺 harness；行号随重构变化，不作锚点）",
-          "passCriteria": "extract-closure 产出闭包清单且 gen-golden 不返回 exit 4，随后 verify-fidelity 达到 100% 且无缺失场景（docs/workflow.md，检索 verify-fidelity 行）",
+          "passCriteria": "extract-closure 产出闭包清单且 gen-golden 不返回 exit 4，随后 verify-fidelity 达到 100% 且无缺失场景（../docs/workflow.md，检索 verify-fidelity 行）",
           "blocking": true
         },
         {
@@ -76,42 +76,42 @@
           {
             "order": 2,
             "title": "cli/adapt-arkts.ts 机械适配到 ArkTS",
-            "successCriteria": "adapt 残留 0，或书面 --allow-residuals 例外（docs/workflow.md，检索 Residuals 与 gen-golden 行）"
+            "successCriteria": "adapt 残留 0，或书面 --allow-residuals 例外（../docs/workflow.md，检索 Residuals 与 gen-golden 行）"
           },
           {
             "order": 3,
             "title": "cli/transcribe-pack.ts 白名单内语义转写",
-            "successCriteria": "verify-fidelity 100% 且无缺失场景（docs/workflow.md，检索 verify-fidelity 行）"
+            "successCriteria": "verify-fidelity 100% 且无缺失场景（../docs/workflow.md，检索 verify-fidelity 行）"
           }
         ]
       },
       "verify": [
-        "verify-fidelity 100% 且无缺失场景（docs/workflow.md，检索 verify-fidelity 行）",
-        "adapt 残留 0，或书面 --allow-residuals 例外（docs/workflow.md，检索 Residuals 与 gen-golden 行）",
+        "verify-fidelity 100% 且无缺失场景（../docs/workflow.md，检索 verify-fidelity 行）",
+        "adapt 残留 0，或书面 --allow-residuals 例外（../docs/workflow.md，检索 Residuals 与 gen-golden 行）",
         "reachability-probe 0 个 ArkTS 错误（见 src/arkts/reachability-probe.ts 文件头的退出码说明）"
       ],
       "unverified": [
         "3.7% / 80.3% / 588 行只能在本机 out/verify/ 存在时复算（入库文档标注「本轮实测、跨环境不可复算」）",
-        "22 文件基线（docs/review-report.md）本轮未重跑，标注「本轮实测、跨环境不可复算」",
+        "22 文件基线（../docs/review-report.md）本轮未重跑，标注「本轮实测、跨环境不可复算」",
         "UI 等价无验证方法（不在本路线范围）",
         "未建立「哪些 Android 依赖会自动断」的识别清单"
       ],
       "limits": [
         {
           "id": "no-ui",
-          "text": "不迁移 UI：Canvas、自定义 Layout、动画、手势、WebView、AndroidView 不自动转写（docs/manual-reduction.md，检索「不自动转写 UI 复杂层」条）。"
+          "text": "不迁移 UI：Canvas、自定义 Layout、动画、手势、WebView、AndroidView 不自动转写（../docs/manual-reduction.md，检索「不自动转写 UI 复杂层」条）。"
         },
         {
           "id": "no-cross-file-types",
-          "text": "不保证跨文件类型语义自动闭合（docs/positioning.md，检索「语言边界」条），靠 residual 人工处理。"
+          "text": "不保证跨文件类型语义自动闭合（../docs/positioning.md，检索「语言边界」条），靠 residual 人工处理。"
         },
         {
           "id": "golden-only",
-          "text": "只接受能建 golden 的行为——legado web 案例 95.4% 代码建不出 golden（docs/js-ts-candidates.md，检索「No-Go 条件」段）。"
+          "text": "只接受能建 golden 的行为——legado web 案例 95.4% 代码建不出 golden（../docs/js-ts-candidates.md，检索「No-Go 条件」段）。"
         },
         {
           "id": "no-n-class",
-          "text": "N 类（Rhino/JNI/Cronet/libarchive）不进本路线（docs/manual-reduction.md §1：65 文件 / 10,263 行 / 2.54%）。"
+          "text": "N 类（Rhino/JNI/Cronet/libarchive）不进本路线（../docs/manual-reduction.md §1：65 文件 / 10,263 行 / 2.54%）。"
         },
         {
           "id": "ratio-scope",
@@ -123,13 +123,13 @@
       "verificationDepth": "repo-read",
       "lastVerified": "2026-11-21",
       "evidence": [
-        "docs/workflow.md（检索 Residuals 行）",
-        "docs/workflow.md（检索 verify-fidelity 行）",
-        "docs/workflow.md（检索 gen-golden 行）",
-        "docs/tools.md（检索 adapt-arkts 退出码）",
-        "docs/manual-reduction.md",
-        "docs/positioning.md（检索「语言边界」）",
-        "docs/js-ts-candidates.md（检索「No-Go 条件」）",
+        "../docs/workflow.md（检索 Residuals 行）",
+        "../docs/workflow.md（检索 verify-fidelity 行）",
+        "../docs/workflow.md（检索 gen-golden 行）",
+        "../docs/tools.md（检索 adapt-arkts 退出码）",
+        "../docs/manual-reduction.md",
+        "../docs/positioning.md（检索「语言边界」）",
+        "../docs/js-ts-candidates.md（检索「No-Go 条件」）",
         "out/verify/report.md（source-translate 判据）"
       ]
     },
@@ -154,7 +154,7 @@
           },
           {
             "id": "include-reachable",
-            "check": "模块在 settings include 闭包内（作用域规则见 docs/contracts/stack-input.md）",
+            "check": "模块在 settings include 闭包内（作用域规则见 ../docs/contracts/stack-input.md）",
             "evidenceRefs": [
               "out/verify/report.md（include 闭包规则）"
             ]
@@ -173,7 +173,7 @@
       "preconditions": [
         {
           "id": "include-reachable",
-          "check": "模块在 settings include 闭包内（作用域规则见 docs/contracts/stack-input.md）",
+          "check": "模块在 settings include 闭包内（作用域规则见 ../docs/contracts/stack-input.md）",
           "passCriteria": "settings.gradle(.kts) 的 include 闭包里列出该模块，且 Gradle 能解析该工程（不要求产物）",
           "blocking": true
         },
@@ -252,7 +252,7 @@
         },
         {
           "id": "target-unverified",
-          "text": "ohosArm64/ohosX64 产物在本项目从未构建过，HarmonyOS target 可用性未核实（out/verify/report.md（CMP target 缺口）；docs/migration-routes.md §5.2 未验证项①）。"
+          "text": "ohosArm64/ohosX64 产物在本项目从未构建过，HarmonyOS target 可用性未核实（out/verify/report.md（CMP target 缺口）；../docs/migration-routes.md §5.2 未验证项①）。"
         }
       ],
       "selectable": true,
@@ -299,7 +299,7 @@
       "preconditions": [
         {
           "id": "include-reachable",
-          "check": "模块在 settings include 闭包内（作用域规则见 docs/contracts/stack-input.md）",
+          "check": "模块在 settings include 闭包内（作用域规则见 ../docs/contracts/stack-input.md）",
           "passCriteria": "settings.gradle(.kts) 的 include 闭包里列出该模块，且 Gradle 能解析该工程（不要求产物）",
           "blocking": true
         },
@@ -434,7 +434,7 @@
         {
           "id": "flutter-ohos-sdk",
           "check": "使用 OpenHarmony 版 Flutter SDK（https://gitcode.com/CPF-Flutter/flutter_flutter）",
-          "passCriteria": "flutter --version 指向 CPF-Flutter/flutter_flutter 的 OpenHarmony 分支；本机当前没有 flutter（docs/language-adapters.md，检索 flutter NOT FOUND），故当前不满足",
+          "passCriteria": "flutter --version 指向 CPF-Flutter/flutter_flutter 的 OpenHarmony 分支；本机当前没有 flutter（../docs/language-adapters.md，检索 flutter NOT FOUND），故当前不满足",
           "blocking": true
         },
         {
@@ -445,7 +445,7 @@
         },
         {
           "id": "dart-source",
-          "check": "需 Dart 源码；本项目机器当前没有 flutter（docs/language-adapters.md，检索 flutter NOT FOUND，2026-11-10）",
+          "check": "需 Dart 源码；本项目机器当前没有 flutter（../docs/language-adapters.md，检索 flutter NOT FOUND，2026-11-10）",
           "passCriteria": "pubspec.yaml 与 lib/main.dart 存在；flutter doctor 显示 Flutter 与 OpenHarmony 均 OK；flutter build hap 产出 entry-default-signed.hap",
           "blocking": true
         }
@@ -502,8 +502,8 @@
       "lastVerified": "2026-11-21",
       "evidence": [
         "https://gitcode.com/CPF-Flutter/flutter_flutter",
-        "docs/language-adapters.md（检索 flutter NOT FOUND）",
-        "docs/language-adapters.md（检索 NO-GO）",
+        "../docs/language-adapters.md（检索 flutter NOT FOUND）",
+        "../docs/language-adapters.md（检索 NO-GO）",
         "out/verify/report.md（Flutter 判据）"
       ]
     },
@@ -865,7 +865,7 @@
         },
         {
           "id": "no-native-core",
-          "text": "Rust/原生核心不可复用，只复用 web 资产（docs/contracts/migration-route.md §5.5）。"
+          "text": "Rust/原生核心不可复用，只复用 web 资产（../docs/contracts/migration-route.md §5.5）。"
         }
       ],
       "selectable": true,
@@ -876,7 +876,7 @@
         "https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/web-in-page-app-function-invoking",
         "https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkweb-ndk-jsbridge",
         "https://developer.huawei.com/consumer/cn/doc/harmonyos-references/arkts-basic-components-web-webcontroller",
-        "docs/contracts/gate-exit-codes.md",
+        "../docs/contracts/gate-exit-codes.md",
         "out/verify/report.md（ArkWeb 判据）"
       ]
     },
@@ -1261,10 +1261,10 @@
       "verificationDepth": "repo-read",
       "lastVerified": "2026-11-21",
       "evidence": [
-        "docs/contracts/migration-route.md §2.4",
-        "docs/contracts/gate-exit-codes.md",
-        "docs/positioning.md（检索 fail-closed）",
-        "docs/migration-routes.md §2",
+        "../docs/contracts/migration-route.md §2.4",
+        "../docs/contracts/gate-exit-codes.md",
+        "../docs/positioning.md（检索 fail-closed）",
+        "../docs/migration-routes.md §2",
         "out/verify/report.md（cannot-recover 判据）"
       ]
     }

@@ -119,6 +119,7 @@ function makeSandbox(t: TestHooks): string {
   cpSync(portPath, join(cliDir, 'port.ts'));
   mkdirSync(join(dir, 'src', 'orchestration'), { recursive: true });
   cpSync(join(repoRoot, 'src', 'orchestration', 'port.ts'), join(dir, 'src', 'orchestration', 'port.ts'));
+  cpSync(join(repoRoot, 'src', 'repo-root.ts'), join(dir, 'src', 'repo-root.ts'));
 
   writeFakeTool(cliDir, 'analyze-coupling', {
     stdout: JSON.stringify({ files: 3, totalLoc: 120, autoConvertiblePct: 50, verdict: 'high' }),
@@ -382,6 +383,7 @@ function useRealFidelity(sandbox: string): void {
   cpSync(join(repoRoot, 'cli', 'verify-fidelity.ts'), join(sandbox, 'cli', 'verify-fidelity.ts'));
   mkdirSync(join(sandbox, 'src', 'golden'), { recursive: true });
   cpSync(join(repoRoot, 'src', 'golden', 'verify-fidelity.ts'), join(sandbox, 'src', 'golden', 'verify-fidelity.ts'));
+  cpSync(join(repoRoot, 'src', 'repo-root.ts'), join(sandbox, 'src', 'repo-root.ts'));
 }
 
 function writeResultCase(sandbox: string, goldenValue: number, actualValue: number): void {

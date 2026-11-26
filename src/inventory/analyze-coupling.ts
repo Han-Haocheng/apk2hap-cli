@@ -18,6 +18,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, extname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { codeRoot } from '../repo-root.ts';
 import { findGitignoreRoot, GitignoreMatcher } from './gitignore.ts';
 import { shouldSkipDir, shouldSkipFile } from './scan-policy.ts';
 import { detectStack } from './detect-stack.ts';
@@ -33,7 +34,7 @@ interface LangConfig {
   note?: string;
 }
 
-const configPath = fileURLToPath(new URL('../../adapters/languages.json', import.meta.url));
+const configPath = join(codeRoot(), 'adapters', 'languages.json');
 const LANGS = JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, LangConfig>;
 
 const USAGE = [

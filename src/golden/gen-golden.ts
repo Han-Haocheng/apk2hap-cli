@@ -21,6 +21,7 @@ import { copyFileSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSyn
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { codeRoot } from '../repo-root.ts';
 
 type Stage = 'validate' | 'harness' | 'compile' | 'run' | 'stability' | 'golden';
 
@@ -1054,7 +1055,7 @@ function runJvm(raw: RawCli, cwd: string, timeoutMs: number): void {
   const mainAbs = mainArg === null ? null : resolve(cwd, mainArg);
   if (mainAbs === null || !isFile(mainAbs)) {
     const skeletonAbs = join(outAbs, 'Main.kt');
-    const templateAbs = join(dirname(fileURLToPath(import.meta.url)), '../..', 'templates', 'kotlin-harness', 'Main.example.kt');
+    const templateAbs = join(codeRoot(), 'templates', 'kotlin-harness', 'Main.example.kt');
     const reason = mainArg === null ? '未提供 --main' : '找不到 ' + mainArg;
     if (!isFile(templateAbs)) {
       emit({
@@ -1384,7 +1385,7 @@ function runJvm(raw: RawCli, cwd: string, timeoutMs: number): void {
 
 function copyNodeHarnessSkeleton(outAbs: string): { skeletonAbs: string; source: string } {
   const skeletonAbs = join(outAbs, 'harness.mjs');
-  const templateAbs = join(dirname(fileURLToPath(import.meta.url)), '../..', 'templates', 'node-harness', 'harness.example.mjs');
+  const templateAbs = join(codeRoot(), 'templates', 'node-harness', 'harness.example.mjs');
   if (isFile(templateAbs)) {
     copyFileSync(templateAbs, skeletonAbs);
     return { skeletonAbs, source: relPath(process.cwd(), templateAbs) };

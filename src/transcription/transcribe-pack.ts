@@ -25,6 +25,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { codeRoot } from '../repo-root.ts';
 import {
   countLines, extractClosure, loadLangConfig, parseSource, scanProject, stripCommentsAndStrings,
 } from '../closure/extract-closure.ts';
@@ -32,7 +33,7 @@ import { extractSignatures } from '../closure/pack-context.ts';
 
 const TOOL = 'transcribe-pack';
 const SCHEMA_VERSION = 1;
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const repoRoot = codeRoot();
 const DEFAULT_RULES_DIR = join(repoRoot, 'rules');
 const DEFAULT_OUT = join('out', 'transcription');
 

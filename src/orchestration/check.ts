@@ -22,8 +22,9 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { codeRoot } from '../repo-root.ts';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const repoRoot = codeRoot();
 const cliDir = join(repoRoot, 'cli');
 const BUILD_SCRIPT = join(cliDir, 'build-hap.ts');
 const PROBE_SCRIPT = join(cliDir, 'reachability-probe.ts');

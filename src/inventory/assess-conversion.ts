@@ -24,11 +24,12 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { codeRoot } from '../repo-root.ts';
 import { findGitignoreRoot, GitignoreMatcher } from './gitignore.ts';
 import { shouldSkipDir, shouldSkipFile } from './scan-policy.ts';
 import { detectStack } from './detect-stack.ts';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const repoRoot = codeRoot();
 const RULES_PATH = join(repoRoot, 'rules', 'conversion-share.json');
 const TOOL_VERSION = '1.1.0';
 const DEFAULT_OUT = join('out', 'conversion-share');

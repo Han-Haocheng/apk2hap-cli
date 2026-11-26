@@ -39,6 +39,7 @@ import { readdirSync, readFileSync, existsSync, mkdirSync, writeFileSync, copyFi
 import { createHash } from 'node:crypto';
 import { dirname, join, relative, resolve, extname, isAbsolute, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { codeRoot } from '../repo-root.ts';
 
 // ---------------------------------------------------------------- 类型
 
@@ -267,7 +268,7 @@ export interface ExtractOptions {
 
 // ---------------------------------------------------------------- 常量
 
-const LANG_CONFIG_PATH = fileURLToPath(new URL('../../adapters/languages.json', import.meta.url));
+const LANG_CONFIG_PATH = join(codeRoot(), 'adapters', 'languages.json');
 
 /** 已实现解析器的语言。契约要求 jvm；其它语言等适配器实现后再接。 */
 const SUPPORTED_LANGS = ['jvm', 'js-ts'];

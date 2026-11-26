@@ -43,6 +43,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { codeRoot } from '../repo-root.ts';
 import { findGitignoreRoot, GitignoreMatcher } from './gitignore.ts';
 import { PolicyStats, shouldSkipDir, shouldSkipFile } from './scan-policy.ts';
 
@@ -53,7 +54,7 @@ const EXIT_USAGE = 2;
 const TOOL = 'triage-boundary';
 const VERSION = 2;
 const MAX_INTERNAL_IMPORTS = 8;
-const EXTRACT_CLOSURE_CLI = fileURLToPath(new URL('../../cli/extract-closure.ts', import.meta.url));
+const EXTRACT_CLOSURE_CLI = join(codeRoot(), 'cli', 'extract-closure.ts');
 const CLOSURE_CONCURRENCY = 4;
 const CLOSURE_TIMEOUT_MS = 120000;
 /** 默认 verdict：相对于 cwd（与 port/detect-stack 的默认落盘一致）。 */
@@ -102,7 +103,7 @@ interface Args {
 
 // ---------------------------------------------------------------- 平台配置
 
-const configPath = fileURLToPath(new URL('../../adapters/languages.json', import.meta.url));
+const configPath = join(codeRoot(), 'adapters', 'languages.json');
 const JVM_FALLBACK_PATTERN = '^\\s*import\\s+(android\\.|androidx\\.|com\\.google\\.android\\.|dagger\\.|kotlinx\\.coroutines)';
 
 function loadJvmPattern(): string {

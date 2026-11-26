@@ -22,8 +22,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { codeRoot } from '../repo-root.ts';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const repoRoot = codeRoot();
 const RULES_PATH = join(repoRoot, 'rules', 'ui-mapping.json');
 const EXIT_OK = 0;
 const EXIT_FAIL = 1;

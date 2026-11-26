@@ -136,6 +136,7 @@ function makeSandbox(t: TestHooks): { root: string; cases: string } {
   cpSync(casePath, join(root, 'cli', 'case.ts'));
   mkdirSync(join(root, 'src', 'orchestration'), { recursive: true });
   cpSync(join(repoRoot, 'src', 'orchestration', 'case.ts'), join(root, 'src', 'orchestration', 'case.ts'));
+  cpSync(join(repoRoot, 'src', 'repo-root.ts'), join(root, 'src', 'repo-root.ts'));
   write(join(root, 'tests', 'fixtures', 'case-runner', 'fake-cli.mjs'), FAKE_CLI);
   write(join(root, 'tests', 'fixtures', 'case-runner', 'fake-run.mjs'), FAKE_RUN);
   const cases = join(root, 'cases');

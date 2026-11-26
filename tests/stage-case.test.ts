@@ -285,8 +285,8 @@ test('.gitignore 忽略 cases/*/ts 与 cases/legado/ts（GPL 派生代码不入�
   // 2026-11-26 起 .gitignore 在项目根，cases/ 规则带 apk2hap/ 前缀
   const gitignore = readFileSync(join(projectRoot(), '.gitignore'), 'utf8');
   const lines = gitignore.split('\n').map((line) => line.trim());
-  assert.ok(lines.indexOf('/apk2hap/cases/*/ts/') >= 0, '新 case 的默认 dest 也要被忽略：' + gitignore);
-  assert.ok(lines.indexOf('/apk2hap/cases/legado/ts/') >= 0, gitignore);
+  assert.ok(lines.indexOf('/apk2hap-cli/cases/*/ts/') >= 0, '新 case 的默认 dest 也要被忽略：' + gitignore);
+  assert.ok(lines.indexOf('/apk2hap-cli/cases/legado/ts/') >= 0, gitignore);
 });
 
 after(() => {

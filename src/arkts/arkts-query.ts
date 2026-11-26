@@ -22,6 +22,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { codeRoot } from '../repo-root.ts';
 
 const SCHEMA_VERSION = 1;
 /** android-equivalence.json 的契约版本（与索引/规则的 schema 1 独立）。 */
@@ -1066,7 +1067,7 @@ function formatHuman(report: QueryReport): string {
 /* ---------------------------------------------------------------- 入口 */
 
 function repoRootDir(): string {
-  return fileURLToPath(new URL('../..', import.meta.url));
+  return codeRoot();
 }
 
 function main(): void {

@@ -38,7 +38,7 @@ A short skill for source-tree to HAP execution: judge the stack first, then foll
 - Templates first inline component calls into the skeleton and multiply rework; output must pass L5c build/lint/reach; `node cli/ui-skeleton.ts` only turns a single Compose `.kt` into a structural skeleton with `manualPoints`, and every disposition is registered in the generated human-points section of `mapping.md`.
 
 ## Where the details live
-- Layer contracts and the full command set: [docs/modules.md](../../docs/modules.md) and [docs/workflow.md](../../docs/workflow.md) only (parameters via each CLI `--help`); the body does not expand L1–L6.
+- Layer contracts and the full command set: [../docs/modules.md](../../docs/modules.md) and [../docs/workflow.md](../../docs/workflow.md) only (parameters via each CLI `--help`); the body does not expand L1–L6.
 - Decision rules (three settled measurement clauses, slice ROI, exit codes, 0 != no blockers, mappings, golden): [references/decision-rules.md](references/decision-rules.md).
 - Layer entry/exit/rollback: [references/layers.md](references/layers.md); common commands and artifacts: [references/commands.md](references/commands.md); failure handling, human intervention, case checklist: [references/operations.md](references/operations.md).
 - Sub-agent slice pipeline (inline dispatch + ten-step table): [references/slice-pipeline.md](references/slice-pipeline.md).

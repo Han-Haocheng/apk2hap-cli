@@ -1,6 +1,6 @@
 # 判定与门线细则
 
-适用范围：判断「能不能自动转、要不要继续、门禁是否通过」时先读本文件；命令参数见 [commands.md](commands.md)，分层契约见 [docs/modules.md](../../docs/modules.md)。
+适用范围：判断「能不能自动转、要不要继续、门禁是否通过」时先读本文件；命令参数见 [commands.md](commands.md)，分层契约见 [../docs/modules.md](../../docs/modules.md)。
 
 ## 自动转写准入（切片级 ROI）
 15% 的本意是「别为省一点力气去搭整套管道」，但**工程级平均百分比**会掩盖分布：legado 工程级 13.1%，而 modules/book 66.1%、app 10.8%，一刀切会连 66% 的模块一起否掉；门线粒度也对不上——analyze scope 级的 `autoConvertiblePct` 被用来决定「某个切片做不做」；且启动成本随切片缩小（S 档实测 9 文件/1,892 行与 2 文件/239 行的闭包都能跑到 fidelity 100%）。因此改为切片级准入：
@@ -19,9 +19,9 @@
 ## 退出码
 - 0 可继续；1 执行/产物写入失败；2 判不了（route=null / candidates 非空）；5 有 external 路线；6 无 external 且全部不可迁移。
 - 优先级 **2>1>5>0>6**；5 先于 6；6 的前提是无 external；SKIP 不算通过，`report.pass` 要求无 FAIL、无 SKIP、至少一个 PASS/WARN。
-- **0 不等于无阻塞**：部分模块 blocked 仍取 0，必须读 `blockers` 与 `out/logs/stack/verdict.json`，逐条登记并交代后续处置；5/6 的 blockers 也必须人工可见（`docs/contracts/gate-exit-codes.md` §2.3）。
+- **0 不等于无阻塞**：部分模块 blocked 仍取 0，必须读 `blockers` 与 `out/logs/stack/verdict.json`，逐条登记并交代后续处置；5/6 的 blockers 也必须人工可见（`../docs/contracts/gate-exit-codes.md` §2.3）。
 - 2：补 `--src` / `--stack-input` 或人工确认候选路线；打印含 requiresHuman 与 candidates，不得绕过。
-- 5：按打印的 route 与 handoff 包路径交接，执行前读完 `handoff.json` 全部 limits（port 摘要只打印前 3 条，见 `docs/contracts/handoff-pack.md` §2.4）；不要在 `port` 里硬转。
+- 5：按打印的 route 与 handoff 包路径交接，执行前读完 `handoff.json` 全部 limits（port 摘要只打印前 3 条，见 `../docs/contracts/handoff-pack.md` §2.4）；不要在 `port` 里硬转。
 - 6：明确终止，不写代码、不试图绕过。
 - `--skip-stack-gate` 仅调试（stderr 与摘要提示已跳过），常规流程不得使用。
 

@@ -4,9 +4,9 @@
 
 > 范围：只做 size / spacing / color / text / font / visibility 六族高频修饰符，不做布局约束、动画变换、滚动与输入法族。
 > 口径：`compose` 列是 Compose 修饰符或组件参数；`arkui` 列只写纯符号，禁中文；`note` 列是唯一允许中文的说明列。
-> 排产依据：`docs/ui-headroom.md` §2.2 的 Modifier 实测频次（Modifier 前缀共用 4,746 次）。
+> 排产依据：`../docs/ui-headroom.md` §2.2 的 Modifier 实测频次（Modifier 前缀共用 4,746 次）。
 
-- **schema**：`ui-props-mapping/1`。本表由人写，暂不生成 JSON；生成器接入后由 `cli/arkts-query.ts --build` 产出 JSON 并回写 sourceSha256，待办见 `docs/tooling-backlog.md`。
+- **schema**：`ui-props-mapping/1`。本表由人写，暂不生成 JSON；生成器接入后由 `cli/arkts-query.ts --build` 产出 JSON 并回写 sourceSha256，待办见 `../docs/tooling-backlog.md`。
 - **sourceSha256**：暂缺（同上）。接入时按 `sha256(JSON.stringify({schema, rows}))` 计算，写入本文件头，手改 JSON 会被覆盖。
 - **来源与许可**：属性语义参考 HomeTrans（MIT License, Copyright (c) 2026 HomeTrans）的 Android→HarmonyOS 属性对照文档；本表未复制其表格文本、示例代码与措辞，只参考技术事实。完整声明见文末。
 
@@ -21,7 +21,7 @@
 
 ## size · 尺寸与权重（30 条）
 
-> 按 docs/ui-headroom.md §2.2 频次排序：fillMaxWidth 427、height 280、weight 240、fillMaxSize 204、size 173、width 130
+> 按 ../docs/ui-headroom.md §2.2 频次排序：fillMaxWidth 427、height 280、weight 240、fillMaxSize 204、size 173、width 130
 
 | compose | arkui | kind | unit | family | automation | note |
 | --- | --- | --- | --- | --- | --- | --- |
