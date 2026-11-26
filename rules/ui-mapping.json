@@ -1,0 +1,445 @@
+{
+  "version": 5,
+  "sha256": "f16f546e23de4069113b723760893144e9a9ab8fc3ac13d505760f40025905bf",
+  "shaScope": "sha256(JSON.stringify({version,components,containers,modifiers,safeRules,excludedRules,weightMap,alignMap,colorMap,templates,themeTokens,gestures,canvas,lifecycle,objectStateHint,reserved,rename,unmappedKnown,stubCosts,stubLinesPerComponent,manualRules}))",
+  "components": {
+    "Column": "Column",
+    "Row": "Row",
+    "Box": "Stack",
+    "Stack": "Stack",
+    "Scroll": "Scroll",
+    "List": "List",
+    "LazyColumn": "List",
+    "ListItem": "ListItem",
+    "Divider": "Divider",
+    "Spacer": "Blank",
+    "Text": "Text",
+    "AppText": "Text",
+    "Image": "Image",
+    "TextInput": "TextInput",
+    "AppTextField": "TextInput",
+    "TextArea": "TextArea",
+    "Toggle": "Toggle",
+    "AdaptiveSwitch": "Toggle",
+    "Button": "Button",
+    "FilledTonalIconButton": "Button",
+    "SmallPlainButton": "Button",
+    "TopBarActionButton": "Button",
+    "AppFloatingActionButton": "Button",
+    "AppScaffold": "Column",
+    "AppModalBottomSheet": "Column",
+    "SplicedColumnGroup": "Column",
+    "TopBar": "Row",
+    "AppTopBar": "Row"
+  },
+  "containers": [
+    "Column",
+    "Row",
+    "Stack",
+    "Scroll",
+    "List",
+    "ListItem",
+    "AppScaffold",
+    "AppModalBottomSheet",
+    "SplicedColumnGroup",
+    "TopBar",
+    "AppTopBar"
+  ],
+  "modifiers": {
+    "fillMaxWidth": "width('100%')",
+    "fillMaxSize": "width('100%').height('100%')",
+    "padding": "padding",
+    "width": "width",
+    "height": "height",
+    "weight": "layoutWeight",
+    "clickable": "onClick",
+    "onClick": "onClick",
+    "onChange": "onChange"
+  },
+  "safeRules": [
+    {
+      "id": "spacer",
+      "mapping": "Spacer→Blank",
+      "confidence": 0.9
+    },
+    {
+      "id": "size",
+      "mapping": "size/fillMaxSize/heightIn/widthIn(常量)→width/height/constraintSize",
+      "confidence": 0.85
+    },
+    {
+      "id": "text",
+      "mapping": "Text fontSize/fontColor(字面量)/fontWeight/textAlign",
+      "confidence": 0.9
+    },
+    {
+      "id": "verticalScroll",
+      "mapping": "verticalScroll(rememberScrollState())→Scroll{Column}",
+      "confidence": 0.8
+    },
+    {
+      "id": "state",
+      "mapping": "remember{mutableStateOf<Boolean/String/Int>}→@State",
+      "confidence": 0.7
+    },
+    {
+      "id": "onClick",
+      "mapping": "onClick→.onClick(TODO)",
+      "confidence": 0.9
+    },
+    {
+      "id": "lazyItems",
+      "mapping": "LazyColumn+简单 items→List/ForEach",
+      "confidence": 0.6
+    },
+    {
+      "id": "launchedEffect",
+      "mapping": "LaunchedEffect(Unit)→aboutToAppear TODO",
+      "confidence": 0.35
+    }
+  ],
+  "excludedRules": [
+    "stringResource→$r（需资产审计）",
+    "painterResource→$r（需资产审计）",
+    "主题/token",
+    "动画/手势/Canvas/自定义 Layout",
+    "Sheet/Dialog/WebView/AndroidView",
+    "ViewModel/导航"
+  ],
+  "weightMap": {
+    "Bold": "FontWeight.Bold",
+    "Medium": "FontWeight.Medium",
+    "SemiBold": "FontWeight.Medium",
+    "Normal": "FontWeight.Normal",
+    "Light": "FontWeight.Light"
+  },
+  "alignMap": {
+    "Center": "TextAlign.Center",
+    "Start": "TextAlign.Start",
+    "End": "TextAlign.End"
+  },
+  "colorMap": {
+    "Black": "#000000",
+    "White": "#FFFFFF",
+    "Gray": "#888888",
+    "Grey": "#888888",
+    "Red": "#FF0000",
+    "Transparent": "#00000000"
+  },
+  "templates": [
+    {
+      "id": "lazy-list",
+      "match": {
+        "component": "List"
+      },
+      "confidence": 0.6,
+      "container": true,
+      "imports": [],
+      "requires": [
+        "items"
+      ],
+      "manualPoints": [
+        "LazyColumn items → LazyForEach + IDataSource：BasicDataSource 为示例 stub，真实数据/监听未生成"
+      ],
+      "emit": "List() {\n  LazyForEach(this.dataSource, (item: string) => {\n    ListItem() {\n      {{children}}\n    }\n  }, (item: string) => item)\n}\n.width('100%')"
+    },
+    {
+      "id": "app-scaffold",
+      "match": {
+        "component": "AppScaffold"
+      },
+      "confidence": 0.7,
+      "container": true,
+      "imports": [],
+      "requires": [],
+      "manualPoints": [
+        "Scaffold/TopAppBar → Column + topBar Row 近似：折叠/玻璃/滚动联动未生成"
+      ],
+      "emit": "Column() {\n  Row() {\n    Text('{{label}}').fontSize(20).fontWeight(FontWeight.Bold).layoutWeight(1)\n    Button('返回').fontSize(14).backgroundColor(Color.Transparent).onClick(() => { /* TODO */ })\n  }\n.width('100%')\n.height(56)\n.padding({ left: 16, right: 16 })\n  Divider()\n  Column() {\n    {{children}}\n  }\n.width('100%')\n  .layoutWeight(1)\n}\n.width('100%')\n.height('100%')"
+    },
+    {
+      "id": "app-modal-sheet",
+      "match": {
+        "component": "AppModalBottomSheet"
+      },
+      "confidence": 0.65,
+      "container": true,
+      "imports": [],
+      "requires": [],
+      "manualPoints": [
+        "ModalBottomSheet → Column 近似：Sheet 呈现/高度/手势未生成"
+      ],
+      "emit": "Column() {\n  Row() {\n    Text('{{label}}').fontSize(18).fontWeight(FontWeight.Bold).layoutWeight(1)\n  }\n.width('100%')\n.height(48)\n.padding({ left: 16, right: 16 })\n  Divider()\n  Column() {\n    {{children}}\n  }\n.width('100%')\n}\n.width('100%')"
+    },
+    {
+      "id": "setting-item",
+      "match": {
+        "component": "SettingItem"
+      },
+      "confidence": 0.75,
+      "imports": [],
+      "requires": [],
+      "manualPoints": [
+        "SettingItem → Row/Text 近似：图标/点击/选中态未生成"
+      ],
+      "emit": "Row() {\n  Text('{{label}}').fontSize(16).layoutWeight(1)\n  Text('›').fontSize(18).fontColor('#999999')\n}\n.width('100%')\n.height(48)\n.padding({ left: 16, right: 16 })\n.onClick(() => { /* TODO */ })"
+    },
+    {
+      "id": "text-card",
+      "match": {
+        "component": "TextCard"
+      },
+      "confidence": 0.75,
+      "imports": [],
+      "requires": [],
+      "manualPoints": [
+        "TextCard → 圆角 Row/Text 近似：主题色/内边距未对齐"
+      ],
+      "emit": "Row() {\n  Text('{{label}}').fontSize(12)\n}\n.padding({ left: 12, right: 12, top: 4, bottom: 4 })\n.backgroundColor('#F2F2F2')\n.borderRadius(8)"
+    },
+    {
+      "id": "selection-item-card",
+      "match": {
+        "component": "SelectionItemCard"
+      },
+      "confidence": 0.7,
+      "imports": [],
+      "requires": [],
+      "manualPoints": [
+        "SelectionItemCard → Row/Column/Text 近似：副标题/选中态/点击未生成"
+      ],
+      "emit": "Row() {\n  Text('{{label}}').fontSize(16).layoutWeight(1)\n  Text('›').fontSize(18).fontColor('#999999')\n}\n.width('100%')\n.height(64)\n.padding({ left: 16, right: 16 })\n.backgroundColor('#F7F7F7')\n.borderRadius(12)"
+    },
+    {
+      "id": "round-dropdown-menu",
+      "match": {
+        "component": "RoundDropdownMenu"
+      },
+      "confidence": 0.65,
+      "container": true,
+      "imports": [],
+      "requires": [],
+      "manualPoints": [
+        "RoundDropdownMenu → Column 近似：展开/定位/动画未生成"
+      ],
+      "emit": "Column() {\n  {{children}}\n}\n.width('100%')\n.backgroundColor('#FFFFFF')"
+    },
+    {
+      "id": "round-dropdown-menu-item",
+      "match": {
+        "component": "RoundDropdownMenuItem"
+      },
+      "confidence": 0.7,
+      "imports": [],
+      "requires": [],
+      "manualPoints": [
+        "RoundDropdownMenuItem → Row/Text 近似：图标/选中态/点击未生成"
+      ],
+      "emit": "Row() {\n  Text('{{label}}').fontSize(14).layoutWeight(1)\n}\n.width('100%')\n.height(40)\n.padding({ left: 16, right: 16 })\n.onClick(() => { /* TODO */ })"
+    },
+    {
+      "id": "app-text-field",
+      "match": {
+        "component": "AppTextField"
+      },
+      "confidence": 0.7,
+      "imports": [],
+      "requires": [],
+      "manualPoints": [
+        "AppTextField → Column/Text/TextInput 近似：value/onValueChange/校验未绑定"
+      ],
+      "emit": "Column({ space: 4 }) {\n  Text('{{label}}').fontSize(12).fontColor('#666666')\n  TextInput({ placeholder: '{{label}}', text: {{state}} })\n.width('100%')\n.height(44)\n}\n.width('100%')"
+    },
+    {
+      "id": "top-bar",
+      "match": {
+        "component": "AppTopBar"
+      },
+      "confidence": 0.7,
+      "imports": [],
+      "requires": [],
+      "manualPoints": [
+        "AppTopBar → Row/Button/Text 近似：导航/菜单动作未生成"
+      ],
+      "emit": "Row() {\n  Button('返回').fontSize(14).backgroundColor(Color.Transparent).onClick(() => { /* TODO */ })\n  Text('{{label}}').fontSize(20).fontWeight(FontWeight.Bold).layoutWeight(1).textAlign(TextAlign.Center)\n  Text('⋮').fontSize(20).width(40).textAlign(TextAlign.Center)\n}\n.width('100%')\n.height(56)\n.padding({ left: 12, right: 12 })"
+    }
+  ],
+  "themeTokens": [
+    {
+      "pattern": "LegadoTheme.<group>.<token>",
+      "mapping": "资源/Theme 占位（资产审计后接入；不猜值）"
+    },
+    {
+      "pattern": "MaterialTheme.<group>.<token>",
+      "mapping": "资源/Theme 占位（资产审计后接入；不猜值）"
+    }
+  ],
+  "gestures": [
+    {
+      "id": "tap",
+      "match": [
+        "detectTapGestures",
+        "pointerInput"
+      ],
+      "emit": ".gesture(TapGesture().onAction(() => { /* TODO */ }))",
+      "confidence": 0.4
+    },
+    {
+      "id": "pan",
+      "match": [
+        "detectDragGestures",
+        "detectVerticalDragGestures",
+        "detectHorizontalDragGestures",
+        "swipeable",
+        "draggable"
+      ],
+      "emit": ".gesture(PanGesture().onActionStart(() => { /* TODO */ }))",
+      "confidence": 0.3
+    }
+  ],
+  "canvas": {
+    "match": [
+      "Canvas",
+      "drawPath",
+      "drawLine",
+      "drawRect",
+      "Path"
+    ],
+    "emit": "Canvas(this.canvasContext).width('100%').height(200).onReady(() => { /* TODO */ })",
+    "manual": true,
+    "confidence": 0.3
+  },
+  "lifecycle": {
+    "collectAsState": "@State 占位 + aboutToAppear TODO（Flow/VM 订阅未生成）",
+    "disposableEffect": "aboutToDisappear TODO（清理逻辑未生成）"
+  },
+  "objectStateHint": "@Observed/@ObjectLink 提示（v0.5 不生成类）",
+  "reserved": [
+    "enabled",
+    "build",
+    "aboutToAppear",
+    "aboutToDisappear",
+    "onPageShow",
+    "onPageHide",
+    "onBackPress",
+    "onReuse",
+    "onRecycle"
+  ],
+  "rename": {
+    "enabled": "ruleEnabled"
+  },
+  "unmappedKnown": [
+    "TextCard",
+    "SettingItem",
+    "SettingItemWithDivider",
+    "SelectionItemCard",
+    "Icon",
+    "RoundDropdownMenu",
+    "RoundDropdownMenuItem",
+    "MarkdownSheet",
+    "CrashLogSheet",
+    "UpdateSheet",
+    "AppAlertDialog",
+    "AppCircularProgressIndicator",
+    "AppTabRow",
+    "HorizontalPager",
+    "ProvideAppDensity",
+    "AppIcons",
+    "Icons",
+    "KeyboardOptions"
+  ],
+  "stubCosts": {
+    "Icon": 4,
+    "SettingItem": 12,
+    "SettingItemWithDivider": 13,
+    "TextCard": 8,
+    "SelectionItemCard": 14,
+    "RoundDropdownMenu": 10,
+    "RoundDropdownMenuItem": 6,
+    "MarkdownSheet": 20,
+    "CrashLogSheet": 20,
+    "UpdateSheet": 20,
+    "AppAlertDialog": 18,
+    "AppCircularProgressIndicator": 8,
+    "AppTabRow": 14,
+    "HorizontalPager": 20,
+    "ProvideAppDensity": 3,
+    "AppIcons": 3,
+    "Icons": 3,
+    "KeyboardOptions": 3
+  },
+  "stubLinesPerComponent": 4,
+  "candidateTargets": [
+    {
+      "android": "Icon",
+      "status": "unmapped",
+      "candidateTargets": [
+        {
+          "target": "SymbolGlyph",
+          "reason": "系统符号图标组件，对应 Compose Icon 的矢量/系统图标用法",
+          "source": "HomeTrans(MIT)"
+        },
+        {
+          "target": "Image",
+          "reason": "位图/资源图标回落选项（SymbolGlyph 不支持的图标时）",
+          "source": "HomeTrans(MIT)"
+        }
+      ]
+    },
+    {
+      "android": "AppAlertDialog",
+      "status": "unmapped",
+      "candidateTargets": [
+        {
+          "target": "AlertDialog",
+          "reason": "对应 Compose AlertDialog；ArkUI AlertDialog 是系统弹窗，需 UIContext 调用，不是容器节点",
+          "source": "HomeTrans(MIT)"
+        }
+      ]
+    },
+    {
+      "android": "AppCircularProgressIndicator",
+      "status": "unmapped",
+      "candidateTargets": [
+        {
+          "target": "Progress(ProgressType.Ring)",
+          "reason": "环形进度用 Progress({ type: ProgressType.Ring })，非线性 ProgressType.Linear",
+          "source": "HomeTrans(MIT)"
+        }
+      ]
+    },
+    {
+      "android": "AppTabRow",
+      "status": "unmapped",
+      "candidateTargets": [
+        {
+          "target": "Tabs / TabContent",
+          "reason": "顶部 Tab 行对应 Tabs + 多个 TabContent，栏位用 barPosition 调整；切换语义需人工接",
+          "source": "HomeTrans(MIT)"
+        }
+      ]
+    },
+    {
+      "android": "AppModalBottomSheet",
+      "status": "mapped-approximate",
+      "ours": "Column",
+      "theirs": "Sheet",
+      "conflict": "我们现有 components[AppModalBottomSheet]='Column'（模板 app-modal-sheet，confidence 0.65，只生成 Column 近似）；HomeTrans(MIT) 记 Sheet。技术理由：ArkUI Sheet 不是普通组件，必须用 .bindSheet(isShow, builder) 挂在宿主节点上，不能作为布局容器直接替换 Column；故不改现有 target，仅登记冲突待评估。",
+      "candidateTargets": [],
+      "source": "HomeTrans(MIT)"
+    }
+  ],
+  "manualRules": [
+    "复合组件模板只生成近似结构，需人工补齐",
+    "Sheet/Dialog/动画/手势/滚动行为/平台 API 不生成",
+    "嵌套关系由花括号深度启发式推断，可能不准确（mapping 标不确定项）",
+    "未识别的大写调用不列入 unmapped，避免噪音",
+    "生成物未编译，必须再过 build-hap + reachability-probe 门禁",
+    "未映射且无模板的组件生成 @Builder stub（Text 占位），stub 可编译但不是真实 UI",
+    "Box 映射为 ArkUI Stack（ArkUI 无 Box 组件）",
+    "safe rules 只覆盖无资源依赖子集；stringResource/painterResource 仍需资产审计",
+    "1:N 模板展开不伪造回调/状态语义；回调体一律 TODO",
+    "主题 token/颜色/字体/尺寸不猜值：只标 TODO，资产审计后接资源/Theme",
+    "手势/绘制/状态订阅只生成骨架与 TODO，不承诺行为/像素等价"
+  ]
+}

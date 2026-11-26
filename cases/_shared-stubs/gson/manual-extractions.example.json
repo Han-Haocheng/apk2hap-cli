@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "com.google.gson",
+    "com.google.gson.stream",
+    "com.google.gson.reflect",
+    "com.google.gson.internal"
+  ],
+  "stubs": [
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/Gson.java",
+      "stub": "com/google/gson/Gson.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/GsonBuilder.java",
+      "stub": "com/google/gson/GsonBuilder.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/JsonArray.java",
+      "stub": "com/google/gson/JsonArray.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/JsonCodec.java",
+      "stub": "com/google/gson/JsonCodec.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/JsonDeserializationContext.java",
+      "stub": "com/google/gson/JsonDeserializationContext.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/JsonDeserializer.java",
+      "stub": "com/google/gson/JsonDeserializer.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/JsonElement.java",
+      "stub": "com/google/gson/JsonElement.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/JsonIOException.java",
+      "stub": "com/google/gson/JsonIOException.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/JsonNull.java",
+      "stub": "com/google/gson/JsonNull.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/JsonObject.java",
+      "stub": "com/google/gson/JsonObject.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/JsonParseException.java",
+      "stub": "com/google/gson/JsonParseException.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/JsonParser.java",
+      "stub": "com/google/gson/JsonParser.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/JsonPrimitive.java",
+      "stub": "com/google/gson/JsonPrimitive.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/JsonSerializationContext.java",
+      "stub": "com/google/gson/JsonSerializationContext.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/JsonSerializer.java",
+      "stub": "com/google/gson/JsonSerializer.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/JsonSyntaxException.java",
+      "stub": "com/google/gson/JsonSyntaxException.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/SerializedName.java",
+      "stub": "com/google/gson/SerializedName.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/Strictness.java",
+      "stub": "com/google/gson/Strictness.java"
+    },
+    {
+      "symbol": "com.google.gson",
+      "path": "stubs-gson/com/google/gson/ToNumberPolicy.java",
+      "stub": "com/google/gson/ToNumberPolicy.java"
+    },
+    {
+      "symbol": "com.google.gson.internal",
+      "path": "stubs-gson/com/google/gson/internal/LazilyParsedNumber.java",
+      "stub": "com/google/gson/internal/LazilyParsedNumber.java"
+    },
+    {
+      "symbol": "com.google.gson.internal",
+      "path": "stubs-gson/com/google/gson/internal/LinkedTreeMap.java",
+      "stub": "com/google/gson/internal/LinkedTreeMap.java"
+    },
+    {
+      "symbol": "com.google.gson.reflect",
+      "path": "stubs-gson/com/google/gson/reflect/TypeToken.java",
+      "stub": "com/google/gson/reflect/TypeToken.java"
+    },
+    {
+      "symbol": "com.google.gson.reflect",
+      "path": "stubs-gson/com/google/gson/reflect/TypeTokens.java",
+      "stub": "com/google/gson/reflect/TypeTokens.java"
+    },
+    {
+      "symbol": "com.google.gson.stream",
+      "path": "stubs-gson/com/google/gson/stream/JsonWriter.java",
+      "stub": "com/google/gson/stream/JsonWriter.java"
+    }
+  ]
+}

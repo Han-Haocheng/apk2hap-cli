@@ -1,0 +1,53 @@
+{
+  "root": "cases/legado",
+  "languages": [
+    "jvm"
+  ],
+  "files": 12,
+  "totalLoc": 130,
+  "coupledFiles": 5,
+  "coupledLoc": 95,
+  "dts": {
+    "files": 0,
+    "loc": 0
+  },
+  "dataOnly": {
+    "files": 0,
+    "loc": 0
+  },
+  "unaudited": {
+    "files": 0,
+    "loc": 0
+  },
+  "autoConvertibleLoc": 12,
+  "autoConvertiblePct": 8,
+  "verdict": "low",
+  "perLanguage": [
+    {
+      "lang": "jvm",
+      "name": "Kotlin/Java",
+      "files": 12,
+      "totalLoc": 130,
+      "coupledFiles": 5,
+      "coupledLoc": 95,
+      "autoConvertibleLoc": 12,
+      "autoConvertiblePct": 8,
+      "verdict": "low"
+    }
+  ],
+  "topModules": [
+    {
+      "pkg": "core",
+      "files": 2,
+      "loc": 30,
+      "couplingPct": 50
+    },
+    {
+      "pkg": "legacy",
+      "files": 10,
+      "loc": 100,
+      "couplingPct": 20
+    }
+  ],
+  "largestPureFiles": []
+}

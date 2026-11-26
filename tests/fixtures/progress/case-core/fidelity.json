@@ -1,0 +1,12 @@
+{
+  "totalItems": 4,
+  "sameItems": 4,
+  "fidelityPct": 100,
+  "sameScenarios": 2,
+  "totalScenarios": 2,
+  "missingScenarios": 0,
+  "noItems": false,
+  "verdict": "PASS",
+  "pass": true,
+  "details": []
+}

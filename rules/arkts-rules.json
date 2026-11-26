@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "source": "arkts-restrictions.md",
+  "note": "由 cli/arkts-query.ts 从 rules/arkts-restrictions.md 生成；severity 仅来自文档标注；kind=rule 为编译器规则，kind=platform 为平台/运行时限制。",
+  "rules": [
+    {
+      "id": "arkts-no-untyped-obj-literals",
+      "title": "对象字面量必须对应显式声明的 class/interface",
+      "kind": "rule",
+      "platform": false,
+      "severity": "error",
+      "meaning": "对象字面量必须对应显式声明的 class/interface",
+      "trigger": "",
+      "fix": "把内联对象类型抽成 interface",
+      "source": "arkts-restrictions.md#rules"
+    },
+    {
+      "id": "arkts-no-obj-literals-as-types",
+      "title": "不能用内联对象类型做参数类型",
+      "kind": "rule",
+      "platform": false,
+      "severity": "error",
+      "meaning": "不能用内联对象类型做参数类型",
+      "trigger": "",
+      "fix": "同上，构造器参数改为具名 interface",
+      "source": "arkts-restrictions.md#rules"
+    },
+    {
+      "id": "arkts-unique-names",
+      "title": "类型名与值名不能同名",
+      "kind": "rule",
+      "platform": false,
+      "severity": "error",
+      "meaning": "类型名与值名不能同名",
+      "trigger": "",
+      "fix": "type X + const X → 类型改名 XValue",
+      "source": "arkts-restrictions.md#rules"
+    },
+    {
+      "id": "arkts-no-as-const",
+      "title": "禁止 as const",
+      "kind": "rule",
+      "platform": false,
+      "severity": "error",
+      "meaning": "禁止 as const",
+      "trigger": "",
+      "fix": "删掉，需要字面量类型处显式标注",
+      "source": "arkts-restrictions.md#rules"
+    },
+    {
+      "id": "arkts-no-globalthis",
+      "title": "禁止 globalThis",
+      "kind": "rule",
+      "platform": false,
+      "severity": "warn",
+      "meaning": "禁止 globalThis",
+      "trigger": "",
+      "fix": "改模块级变量",
+      "source": "arkts-restrictions.md#rules"
+    },
+    {
+      "id": "arkts-no-any-unknown",
+      "title": "禁止 unknown",
+      "kind": "rule",
+      "platform": false,
+      "severity": "error",
+      "meaning": "禁止 unknown",
+      "trigger": "",
+      "fix": "换具体类型",
+      "source": "arkts-restrictions.md#rules"
+    },
+    {
+      "id": "arkts-no-aliases-by-index",
+      "title": "禁止按索引取类型别名",
+      "kind": "rule",
+      "platform": false,
+      "severity": "error",
+      "meaning": "禁止按索引取类型别名",
+      "trigger": "",
+      "fix": "显式声明",
+      "source": "arkts-restrictions.md#rules"
+    },
+    {
+      "id": "reflect-apply",
+      "title": "ArkTS 禁用 Reflect.apply、fn.call/apply 与 Function.prototype…",
+      "kind": "platform",
+      "platform": true,
+      "severity": "error",
+      "meaning": "ArkTS 禁用 Reflect.apply、fn.call/apply 与 Function.prototype 动态调用",
+      "trigger": "代码调用 Reflect.apply/Reflect.construct、函数 call/apply，或访问 Function.prototype",
+      "fix": "改为显式函数调用/接口分发/switch；避免动态 apply/call；用类型化回调",
+      "source": "arkts-restrictions.md#platform（用户实测 2026-11-10）"
+    },
+    {
+      "id": "worker-path",
+      "title": "Worker 文件必须放在 entry 的 ets/workers/ 目录",
+      "kind": "platform",
+      "platform": true,
+      "severity": "error",
+      "meaning": "Worker 文件必须放在 entry 的 ets/workers/ 目录",
+      "trigger": "new Worker 路径不在 src/main/ets/workers/，或构建时报 worker 路径找不到",
+      "fix": "把 worker 文件移到 entry/src/main/ets/workers/；用相对路径/模块名创建；不要放 pages/ 或普通 ets/",
+      "source": "arkts-restrictions.md#platform（用户实测 2026-11-10）"
+    },
+    {
+      "id": "main-thread-js",
+      "title": "主线程单次 JS 执行 >3s 触发 AppFreeze；单次应 <2.6s",
+      "kind": "platform",
+      "platform": true,
+      "severity": "error",
+      "meaning": "主线程单次 JS 执行 >3s 触发 AppFreeze；单次应 <2.6s",
+      "trigger": "主线程同步 JS 长循环/大 JSON/大解析/阻塞调用 2.6s 以上",
+      "fix": "搬进 Worker/TaskPool；任务分片；主线程只做调度/UI；测量单次 <2.6s",
+      "source": "arkts-restrictions.md#platform（用户实测 2026-11-10）"
+    },
+    {
+      "id": "no-ohpm-cli",
+      "title": "设备/运行环境没有 ohpm CLI，不能依赖设备侧 ohpm install",
+      "kind": "platform",
+      "platform": true,
+      "severity": "warn",
+      "meaning": "设备/运行环境没有 ohpm CLI，不能依赖设备侧 ohpm install",
+      "trigger": "在设备/运行时执行 ohpm 命令，或把 ohpm 当运行时依赖",
+      "fix": "依赖在构建期由 DevEco/主机安装并打进 HAP；运行时不要调用 ohpm；文档写清构建前置",
+      "source": "arkts-restrictions.md#platform（用户实测 2026-11-10）"
+    }
+  ]
+}

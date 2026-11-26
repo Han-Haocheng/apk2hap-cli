@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "id": "manga-export-writer",
+  "title": "漫画导出写入器（S 档半自动切片：1 文件闭包 / 路径编排与字节搬运）",
+  "lang": "jvm",
+  "mode": "stages",
+  "upstream": {
+    "paths": [
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/data/repository/manga/MangaExportWriter.kt"
+    ],
+    "license": "GPL-3.0",
+    "inRepo": false,
+    "note": "上游源码不入库；闭包由 extract-closure 抽到 ${refs}/b1/manga-export-writer/closure-min"
+  },
+  "external": {
+    "refsEnv": "ARKTS_PORT_CASE_REFS",
+    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+  },
+  "defaults": {
+    "sdkEnv": "OHOS_BASE_SDK_HOME",
+    "hvigorEnv": "HVIGOR_HOME"
+  },
+  "stages": [
+    {
+      "name": "prepare",
+      "title": "harness 就位（闭包保持干净）",
+      "argv": [
+        "node",
+        "cases/manga-export-writer/prepare.mjs",
+        "--refs",
+        "${refs}"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "golden",
+      "title": "golden 稳定（12 场景）",
+      "argv": [
+        "node",
+        "cli/gen-golden.ts",
+        "--lang",
+        "jvm",
+        "--src",
+        "${refs}/b1/manga-export-writer/closure-min",
+        "--main",
+        "${refs}/b1/manga-export-writer/closure-min/Main.kt",
+        "--manual-extractions",
+        "cases/manga-export-writer/manual-extractions.json",
+        "--out",
+        "out/case/manga-export-writer/golden",
+        "--json"
+      ],
+      "optional": true,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "replay",
+      "title": "重放 12 场景（33 项）",
+      "argv": [
+        "node",
+        "--experimental-strip-types",
+        "cases/manga-export-writer/src/replay.ts"
+      ],
+      "stdoutFile": "out/case/manga-export-writer/actual.json",
+      "optional": false
+    },
+    {
+      "name": "fidelity",
+      "title": "保真 100%（33/33）",
+      "argv": [
+        "node",
+        "cli/verify-fidelity.ts",
+        "--golden",
+        "cases/manga-export-writer/golden.json",
+        "--actual",
+        "out/case/manga-export-writer/actual.json",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "fidelityPct": 100,
+          "sameItems": 33,
+          "totalItems": 33
+        }
+      }
+    },
+    {
+      "name": "adapt",
+      "title": "适配残留 0",
+      "argv": [
+        "node",
+        "cli/adapt-arkts.ts",
+        "--src",
+        "cases/manga-export-writer/src/store-only",
+        "--out",
+        "out/case/manga-export-writer/ets",
+        "--ets",
+        "--report",
+        "out/case/manga-export-writer/adapt-report.json",
+        "--fail-on-residual"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "_comment": "人工核对表：只有这里登记的映射才允许 dependency-advisor 把状态从 none/partial 提到 auto。每条记录必须含 dependency（Gradle 坐标或组名）、pkg（rules/cpf-libraries.json 里的 @ohos/* 包名）、verifiedBy（核对人）、verifiedAt（YYYY-MM-DD），可选 note 作为候选说明。未经人工实测核对的映射不要登记——宁缺毋滥、宁可保持 partial。",
+  "_example": {
+    "dependency": "com.squareup.retrofit2",
+    "pkg": "@ohos/retrofit",
+    "verifiedBy": "<核对人>",
+    "verifiedAt": "YYYY-MM-DD",
+    "note": "示例形状（未生效）：确认真实可用后再把记录移进 entries。"
+  },
+  "entries": []
+}

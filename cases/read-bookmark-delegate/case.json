@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "id": "read-bookmark-delegate",
+  "title": "阅读器书签域（S 档切片：下滑手势切换 / 书签快照 / 角标）",
+  "lang": "jvm",
+  "mode": "stages",
+  "upstream": {
+    "paths": [
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/ui/book/read/ReadBookmarkDelegate.kt",
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/model/ReaderBookmarkState.kt",
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/feature/reader/core/model/ReaderBookmarkBadge.kt"
+    ],
+    "license": "GPL-3.0",
+    "inRepo": false,
+    "note": "上游源码不入库；闭包由 prepare.mjs 依据 ${refs}/b2/read-bookmark-delegate/closure-min（extract-closure --root app --entry src/main/java/io/legado/app/ui/book/read/ReadBookmarkDelegate.kt，缩根避免 tools/ 污染）"
+  },
+  "external": {
+    "refsEnv": "ARKTS_PORT_CASE_REFS",
+    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+  },
+  "defaults": {
+    "sdkEnv": "OHOS_BASE_SDK_HOME",
+    "hvigorEnv": "HVIGOR_HOME"
+  },
+  "stages": [
+    {
+      "name": "prepare",
+      "title": "harness 就位（闭包保持干净）",
+      "argv": [
+        "node",
+        "cases/read-bookmark-delegate/prepare.mjs",
+        "--refs",
+        "${refs}"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "golden",
+      "title": "golden 稳定（12 场景 / 15 项）",
+      "argv": [
+        "node",
+        "cli/gen-golden.ts",
+        "--lang",
+        "jvm",
+        "--src",
+        "${refs}/b2/read-bookmark-delegate/closure-min",
+        "--main",
+        "${refs}/b2/read-bookmark-delegate/closure-min/Main.kt",
+        "--manual-extractions",
+        "cases/read-bookmark-delegate/manual-extractions.json",
+        "--out",
+        "out/case/read-bookmark-delegate/golden",
+        "--json"
+      ],
+      "optional": true,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "replay",
+      "title": "重放 12 场景（15 项）",
+      "argv": [
+        "node",
+        "--experimental-strip-types",
+        "cases/read-bookmark-delegate/src/replay.ts"
+      ],
+      "stdoutFile": "out/case/read-bookmark-delegate/actual.json",
+      "optional": false
+    },
+    {
+      "name": "fidelity",
+      "title": "保真 100%（15/15）",
+      "argv": [
+        "node",
+        "cli/verify-fidelity.ts",
+        "--golden",
+        "cases/read-bookmark-delegate/golden.json",
+        "--actual",
+        "out/case/read-bookmark-delegate/actual.json",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "fidelityPct": 100,
+          "sameItems": 15,
+          "totalItems": 15
+        }
+      }
+    },
+    {
+      "name": "adapt",
+      "title": "适配残留 0",
+      "argv": [
+        "node",
+        "cli/adapt-arkts.ts",
+        "--src",
+        "cases/read-bookmark-delegate/src/store-only",
+        "--out",
+        "out/case/read-bookmark-delegate/ets",
+        "--ets",
+        "--report",
+        "out/case/read-bookmark-delegate/adapt-report.json",
+        "--fail-on-residual"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    }
+  ]
+}

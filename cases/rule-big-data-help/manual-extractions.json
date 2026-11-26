@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "io.legado.app.data.appDb",
+    "io.legado.app.data.AppDatabase",
+    "io.legado.app.data.BookDao",
+    "io.legado.app.data.RssSourceDao",
+    "io.legado.app.utils.FileUtils",
+    "io.legado.app.utils.externalFiles",
+    "io.legado.app.utils.getFile",
+    "splitties.init",
+    "kotlinx.coroutines",
+    "cn.hutool.core.codec.Base64"
+  ],
+  "stubs": [
+    {
+      "symbol": "splitties.init",
+      "path": "stubs/splittiesInit.kt",
+      "content": "package splitties.init\n\nimport java.io.File\n\n/** 边界替身：闭包只用 appCtx 的 externalFiles/filesDir（真实 splitties 给的是 Application Context）。 */\nclass StubContext {\n    var filesDir: File = File(\".\")\n    var externalFilesDir: File? = null\n}\n\nval appCtx: StubContext = StubContext()\n"
+    },
+    {
+      "symbol": "io.legado.app.utils.FileUtils",
+      "path": "stubs/fileUtils.kt",
+      "content": "package io.legado.app.utils\n\nimport splitties.init.StubContext\nimport java.io.File\n\n/** 边界替身：对应 ContextExtensions.kt 的 val Context.externalFiles（getExternalFilesDir(null) ?: filesDir）。 */\nval StubContext.externalFiles: File\n    get() = externalFilesDir ?: filesDir\n\n/** 边界替身：对应 FileExtensions.kt 的 fun File.getFile(vararg subDirFiles: String): File。 */\nfun File.getFile(vararg subDirFiles: String): File = File(FileUtils.getPath(this, *subDirFiles))\n\n/**\n * 边界替身：按 FileUtils.kt 的真实实现建模（getPath 纯拼接、createXxx 按需 mkdirs、\n * delete 的 deleteRootDir 语义）。未建模 deleteResolveEBUSY 的「先改名再删」workaround\n * ——那只是绕过 EBUSY 的手段，对可观察结果无影响。\n */\nobject FileUtils {\n\n    fun getPath(rootPath: String, vararg subDirFiles: String): String {\n        val path = StringBuilder(rootPath)\n        subDirFiles.forEach {\n            if (it.isNotEmpty()) {\n                if (!path.endsWith(File.separator)) {\n                    path.append(File.separator)\n                }\n                path.append(it)\n            }\n        }\n        return path.toString()\n    }\n\n    fun getPath(root: File, vararg subDirFiles: String): String {\n        val path = StringBuilder(root.absolutePath)\n        subDirFiles.forEach {\n            if (it.isNotEmpty()) {\n                path.append(File.separator).append(it)\n            }\n        }\n        return path.toString()\n    }\n\n    fun createFolderIfNotExist(root: File, vararg subDirs: String): File =\n        createFolderIfNotExist(getPath(root, *subDirs))\n\n    fun createFolderIfNotExist(filePath: String): File {\n        val file = File(filePath)\n        if (!file.exists()) {\n            file.mkdirs()\n        }\n        return file\n    }\n\n    fun createFileIfNotExist(root: File, vararg subDirFiles: String): File =\n        createFileIfNotExist(getPath(root, *subDirFiles))\n\n    fun createFileIfNotExist(filePath: String): File {\n        val file = File(filePath)\n        if (!file.exists()) {\n            file.parent?.let { createFolderIfNotExist(it) }\n            file.createNewFile()\n        }\n        return file\n    }\n\n    fun delete(file: File, deleteRootDir: Boolean = false): Boolean {\n        if (file.isFile) {\n            return file.delete()\n        }\n        if (!file.isDirectory) {\n            return false\n        }\n        val children = file.listFiles() ?: return false\n        var result = false\n        for (child in children) {\n            delete(child, deleteRootDir)\n            result = child.delete()\n        }\n        if (deleteRootDir) {\n            result = file.delete()\n        }\n        return result\n    }\n\n    fun delete(path: String, deleteRootDir: Boolean = true): Boolean {\n        val file = File(path)\n        return if (file.exists()) delete(file, deleteRootDir) else false\n    }\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.data.appDb",
+      "path": "stubs/appDb.kt",
+      "content": "package io.legado.app.data\n\n/** 边界替身：闭包只调 bookDao.has / rssSourceDao.has（clearInvalid 里判有效）。 */\ninterface BookDao {\n    suspend fun has(bookUrl: String): Boolean\n}\n\ninterface RssSourceDao {\n    suspend fun has(key: String): Boolean\n}\n\nclass AppDatabase {\n    private var book: BookDao? = null\n    private var rss: RssSourceDao? = null\n\n    var bookDao: BookDao\n        get() = book ?: error(\"stub: bookDao 未设置\")\n        set(value) {\n            book = value\n        }\n\n    var rssSourceDao: RssSourceDao\n        get() = rss ?: error(\"stub: rssSourceDao 未设置\")\n        set(value) {\n            rss = value\n        }\n}\n\nobject AppDbHolder {\n    var current: AppDatabase? = null\n}\n\nval appDb: AppDatabase\n    get() = AppDbHolder.current ?: error(\"stub: appDb 未设置\")\n"
+    },
+    {
+      "symbol": "kotlinx.coroutines",
+      "path": "stubs/kotlinxCoroutines.kt",
+      "content": "package kotlinx.coroutines\n\nimport kotlin.coroutines.CoroutineContext\n\n/** 边界替身：闭包只用 Dispatchers.IO 与 withContext；替身直接在当前线程执行块（不建模调度/挂起）。 */\nobject Dispatchers {\n    val IO: CoroutineContext = kotlin.coroutines.EmptyCoroutineContext\n    val Default: CoroutineContext = kotlin.coroutines.EmptyCoroutineContext\n    val Main: CoroutineContext = kotlin.coroutines.EmptyCoroutineContext\n}\n\nsuspend fun <T> withContext(context: CoroutineContext, block: suspend () -> T): T = block()\n"
+    },
+    {
+      "symbol": "cn.hutool.core.codec.Base64",
+      "path": "stubs/hutool.kt",
+      "content": "package cn.hutool.core.codec\n\n/** 边界替身：CryptoUtils.base64ToByteArray 调 cn.hutool.core.codec.Base64.decode（宽松解码）。 */\nobject Base64 {\n    fun decode(text: String): ByteArray = java.util.Base64.getDecoder().decode(text)\n}\n"
+    }
+  ]
+}

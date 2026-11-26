@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "id": "translation-manager",
+  "title": "章节翻译任务管理（S 档切片：10 文件闭包 / 每章 StateFlow + 异步翻译生命周期）",
+  "lang": "jvm",
+  "mode": "stages",
+  "upstream": {
+    "paths": [
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/model/translation"
+    ],
+    "license": "GPL-3.0",
+    "inRepo": false,
+    "note": "上游源码不入库；闭包由 extract-closure 依据 ${refs}/b2/translation-manager/closure-min 提供（3b 已删 tools/ 路径）"
+  },
+  "external": {
+    "refsEnv": "ARKTS_PORT_CASE_REFS",
+    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+  },
+  "defaults": {
+    "sdkEnv": "OHOS_BASE_SDK_HOME",
+    "hvigorEnv": "HVIGOR_HOME"
+  },
+  "stages": [
+    {
+      "name": "prepare",
+      "title": "harness 就位 + store-only 落盘 + stub 镜像校验",
+      "argv": [
+        "node",
+        "cases/translation-manager/prepare.mjs",
+        "--refs",
+        "${refs}"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "golden",
+      "title": "golden 稳定（14 场景）",
+      "argv": [
+        "node",
+        "cli/gen-golden.ts",
+        "--lang",
+        "jvm",
+        "--src",
+        "${refs}/b2/translation-manager/closure-min",
+        "--main",
+        "${refs}/b2/translation-manager/closure-min/Main.kt",
+        "--manual-extractions",
+        "cases/translation-manager/manual-extractions.json",
+        "--out",
+        "out/case/translation-manager/golden",
+        "--json"
+      ],
+      "optional": true,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "replay",
+      "title": "重放 14 场景（36 项）",
+      "argv": [
+        "node",
+        "--experimental-strip-types",
+        "cases/translation-manager/src/replay.ts"
+      ],
+      "stdoutFile": "out/case/translation-manager/actual.json",
+      "optional": false
+    },
+    {
+      "name": "fidelity",
+      "title": "保真 100%（36/36 项、14/14 场景）",
+      "argv": [
+        "node",
+        "cli/verify-fidelity.ts",
+        "--golden",
+        "cases/translation-manager/golden.json",
+        "--actual",
+        "out/case/translation-manager/actual.json",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "fidelityPct": 100,
+          "sameItems": 36,
+          "totalItems": 36
+        }
+      }
+    },
+    {
+      "name": "adapt",
+      "title": "适配残留 0",
+      "argv": [
+        "node",
+        "cli/adapt-arkts.ts",
+        "--src",
+        "cases/translation-manager/src/store-only",
+        "--out",
+        "out/case/translation-manager/ets",
+        "--ets",
+        "--report",
+        "out/case/translation-manager/adapt-report.json",
+        "--fail-on-residual"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    }
+  ]
+}

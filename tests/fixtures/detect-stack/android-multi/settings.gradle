@@ -1,0 +1,4 @@
+rootProject.name = 'multi'
+include ':app'
+include ':lib'
+include ':legacy'

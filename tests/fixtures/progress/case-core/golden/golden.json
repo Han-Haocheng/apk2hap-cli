@@ -1,0 +1,24 @@
+[
+  {
+    "scenario": "s1",
+    "pages": [
+      {
+        "text": "a"
+      },
+      {
+        "text": "b"
+      }
+    ]
+  },
+  {
+    "scenario": "s2",
+    "pages": [
+      {
+        "text": "c"
+      },
+      {
+        "text": "d"
+      }
+    ]
+  }
+]

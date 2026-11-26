@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "io.legado.app.model.analyzeRule.AnalyzeUrl",
+    "io.legado.app.help.glide.progress.ProgressResponseBody",
+    "kotlinx.coroutines.flow",
+    "kotlinx.coroutines.channels"
+  ],
+  "stubs": [
+    {
+      "symbol": "io.legado.app.model.analyzeRule.AnalyzeUrl",
+      "path": "stubs/analyzeUrl.kt",
+      "content": "package io.legado.app.model.analyzeRule\n\n/**\n * 边界替身（boundary stub）：闭包只用 AnalyzeUrl.paramPattern 一处——\n * 切掉 URL 尾部的书源选项（`,` 后紧跟 `{` 的部分）。真实类 1073 行、含 android.util.Base64\n * 等平台 import，不进闭包。\n */\nclass AnalyzeUrl {\n    companion object {\n        val paramPattern: Regex = Regex(\"\\\\s*,\\\\s*(?=\\\\{)\")\n    }\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.help.glide.progress.ProgressResponseBody",
+      "path": "stubs/progressResponseBody.kt",
+      "content": "package io.legado.app.help.glide.progress\n\n/**\n * 边界替身（boundary stub）：闭包只用嵌套监听器接口。真实类依赖 android.os.Handler/Looper\n * 做主线程节流，属平台边界，不进闭包。\n */\nclass ProgressResponseBody {\n    interface InternalProgressListener {\n        fun onProgress(url: String, bytesRead: Long, totalBytes: Long)\n    }\n}\n"
+    },
+    {
+      "symbol": "kotlinx.coroutines.flow",
+      "path": "stubs/kotlinxCoroutinesFlow.kt",
+      "content": "package kotlinx.coroutines.flow\n\nimport kotlinx.coroutines.channels.BufferOverflow\n\n/**\n * 边界替身（boundary stub）：只保留闭包用到的三个成员——\n * subscriptionCount（hasConsumer 判据）、tryEmit、asSharedFlow。\n * 另外暴露 drain()/SubscriptionCounter.increment() 供 harness 观察发射与模拟订阅者，\n * 这两项是替身专属测试钩子，真实 kotlinx 没有。\n */\nclass SubscriptionCounter {\n    var value: Int = 0\n        private set\n\n    fun increment() {\n        value += 1\n    }\n\n    fun decrement() {\n        value -= 1\n    }\n}\n\ninterface SharedFlow<T> {\n    val subscriptionCount: SubscriptionCounter\n    fun tryEmit(value: T): Boolean\n    fun drain(): List<T>\n}\n\nclass MutableSharedFlow<T>(\n    replay: Int = 0,\n    extraBufferCapacity: Int = 0,\n    onBufferOverflow: BufferOverflow = BufferOverflow.SUSPEND,\n) : SharedFlow<T> {\n    override val subscriptionCount = SubscriptionCounter()\n    private val buffer = ArrayList<T>()\n\n    override fun tryEmit(value: T): Boolean {\n        buffer.add(value)\n        return true\n    }\n\n    override fun drain(): List<T> {\n        val copy = buffer.toList()\n        buffer.clear()\n        return copy\n    }\n}\n\nfun <T> MutableSharedFlow<T>.asSharedFlow(): SharedFlow<T> = this\n"
+    },
+    {
+      "symbol": "kotlinx.coroutines.channels.BufferOverflow",
+      "path": "stubs/kotlinxCoroutinesChannels.kt",
+      "content": "package kotlinx.coroutines.channels\n\n/** 边界替身（boundary stub）：闭包只用 DROP_OLDEST 这一个常量。 */\nenum class BufferOverflow {\n    SUSPEND,\n    DROP_OLDEST,\n    DROP_LATEST,\n}\n"
+    }
+  ]
+}

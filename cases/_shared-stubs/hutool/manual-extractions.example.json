@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "cn.hutool.core.codec"
+  ],
+  "stubs": [
+    {
+      "symbol": "cn.hutool.core.codec",
+      "path": "stubs-hutool/cn/hutool/core/codec/Base64.java",
+      "stub": "cn/hutool/core/codec/Base64.java"
+    }
+  ]
+}

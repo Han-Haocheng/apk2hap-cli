@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "kotlinx.coroutines",
+    "io.legado.app.constant.AppLog",
+    "io.legado.app.data.appDb",
+    "io.legado.app.data.entities",
+    "io.legado.app.data.dao"
+  ],
+  "stubs": [
+    {
+      "symbol": "kotlinx.coroutines",
+      "path": "stubs/kotlinx_coroutines.kt",
+      "content": "package kotlinx.coroutines\n\nimport kotlin.coroutines.Continuation\nimport kotlin.coroutines.EmptyCoroutineContext\nimport kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED\nimport kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn\nimport kotlin.coroutines.startCoroutine\n\nobject Dispatchers {\n    val IO: Any = Any()\n    val Default: Any = Any()\n}\n\nsuspend fun <T> withContext(context: Any, block: suspend () -> T): T = block()\n\nprivate class Done<T> : Continuation<T> {\n    var value: T? = null\n    override val context = EmptyCoroutineContext\n    @Suppress(\"UNCHECKED_CAST\")\n    override fun resumeWith(result: Result<T>) { value = result.getOrThrow() }\n}\n\n@Suppress(\"UNCHECKED_CAST\")\nfun <T> runBlocking(block: suspend () -> T): T {\n    val done = Done<T>()\n    val immediate = block.startCoroutineUninterceptedOrReturn(done)\n    if (immediate === COROUTINE_SUSPENDED) return done.value as T\n    return immediate as T\n}"
+    },
+    {
+      "symbol": "io.legado.app.constant.AppLog",
+      "path": "stubs/AppLog.kt",
+      "content": "package io.legado.app.constant\n\nobject AppLog {\n    val lines = mutableListOf<String>()\n    fun put(msg: String) { lines += msg }\n    fun e(tag: String, msg: String) { lines += msg }\n    fun e(tag: String, msg: String, tr: Throwable) { lines += msg }\n    fun i(tag: String, msg: String) { lines += msg }\n}"
+    },
+    {
+      "symbol": "io.legado.app.data.entities",
+      "path": "stubs/entities.kt",
+      "content": "package io.legado.app.data.entities\n\ndata class RegexCastRule(\n    var id: Long = 0L,\n    var name: String = \"\",\n    var pattern: String = \"\",\n    var useRegex: Boolean = true,\n    var poolKind: String = POOL_ROLE,\n    var poolId: String = \"\",\n    var itemId: String = \"\",\n    var voiceEffect: String = \"\",\n    var groupId: String = \"\",\n    var order: Int = 0,\n    var enabled: Boolean = true,\n    var updatedAt: Long = 0L,\n) {\n    companion object {\n        const val POOL_ROLE = \"role\"\n        const val POOL_BGM = \"bgm\"\n    }\n}\n\ndata class RegexCastGroup(\n    var id: String = \"\",\n    var name: String = \"\",\n    var parentId: String = \"\",\n    var order: Int = 0,\n    var enabled: Boolean = true,\n    var updatedAt: Long = 0L,\n)\n\ndata class VoicePool(var id: String = \"\", var name: String = \"\")\ndata class BgmPool(var id: String = \"\", var name: String = \"\")\ndata class ReadAloudVoice(var id: String = \"\", var displayName: String = \"\", var enabled: Boolean = true)\ndata class PoolMember(var enabled: Boolean = true, var trackId: String = \"\", var voiceId: String = \"\")\ndata class PoolTrack(var id: String = \"\", var path: String = \"\", var name: String = \"\", var enabled: Boolean = true)\ndata class Book(var name: String = \"\", var origin: String = \"\")"
+    },
+    {
+      "symbol": "io.legado.app.data.dao",
+      "path": "stubs/daos.kt",
+      "content": "package io.legado.app.data.dao\n\nimport io.legado.app.data.entities.*\n\ninterface RegexCastRuleDao {\n    suspend fun all(): List<RegexCastRule>\n    suspend fun getById(id: Long): RegexCastRule?\n    suspend fun insert(rule: RegexCastRule)\n    suspend fun update(rule: RegexCastRule)\n    suspend fun updateRules(rules: List<RegexCastRule>)\n    suspend fun delete(rule: RegexCastRule)\n    suspend fun setEnabled(id: Long, enabled: Boolean)\n    suspend fun getGroups(): List<RegexCastGroup>\n    suspend fun getGroup(id: String): RegexCastGroup?\n    suspend fun getGroupByName(parentId: String, name: String): RegexCastGroup?\n    suspend fun insertGroup(group: RegexCastGroup)\n    suspend fun updateGroups(groups: List<RegexCastGroup>)\n    suspend fun setGroupEnabled(id: String, enabled: Boolean)\n    suspend fun moveRulesOutOfGroup(from: String, to: String)\n    suspend fun moveChildGroupsOutOfGroup(from: String, to: String)\n    suspend fun deleteGroupById(id: String)\n    suspend fun findEnabledForBook(bookName: String, bookOrigin: String): List<RegexCastRule>\n}\n\ninterface VoicePoolDao {\n    suspend fun getAll(): List<VoicePool>\n    suspend fun getMembers(poolId: String): List<PoolMember>\n    suspend fun getTrack(trackId: String): PoolTrack?\n}\n\ninterface BgmPoolDao {\n    suspend fun getPools(): List<BgmPool>\n    suspend fun getAll(): List<BgmPool>\n    suspend fun getMembers(poolId: String): List<PoolMember>\n    suspend fun getTrack(trackId: String): PoolTrack?\n}\n\ninterface ReadAloudVoiceDao {\n    suspend fun getVoices(): List<ReadAloudVoice>\n}\n\ninterface BookDao {\n    suspend fun getBook(bookUrl: String): Book?\n}"
+    },
+    {
+      "symbol": "io.legado.app.data.appDb",
+      "path": "stubs/appdb.kt",
+      "content": "package io.legado.app.data\n\nimport io.legado.app.data.dao.*\n\nobject appDb {\n    lateinit var regexCastRuleDao: RegexCastRuleDao\n    lateinit var voicePoolDao: VoicePoolDao\n    lateinit var bgmPoolDao: BgmPoolDao\n    lateinit var readAloudVoiceDao: ReadAloudVoiceDao\n    lateinit var bookDao: BookDao\n}"
+    }
+  ]
+}

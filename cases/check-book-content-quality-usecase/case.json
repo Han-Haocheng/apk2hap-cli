@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "id": "check-book-content-quality-usecase",
+  "title": "书籍内容质量检测用例（S 档半自动切片：11 文件闭包 / 区间解析与关键词统计）",
+  "lang": "jvm",
+  "mode": "stages",
+  "upstream": {
+    "paths": [
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/domain/usecase/CheckBookContentQualityUseCase.kt"
+    ],
+    "license": "GPL-3.0",
+    "inRepo": false,
+    "note": "闭包由 extract-closure 抽到 ${refs}/b2/check-book-content-quality-usecase/closure-min（--root 限定为 app/）"
+  },
+  "external": {
+    "refsEnv": "ARKTS_PORT_CASE_REFS",
+    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+  },
+  "defaults": {
+    "sdkEnv": "OHOS_BASE_SDK_HOME",
+    "hvigorEnv": "HVIGOR_HOME"
+  },
+  "stages": [
+    {
+      "name": "prepare",
+      "title": "harness 就位（闭包保持干净）",
+      "argv": [
+        "node",
+        "cases/check-book-content-quality-usecase/prepare.mjs",
+        "--refs",
+        "${refs}"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "golden",
+      "title": "golden 稳定（13 场景 / 34 项）",
+      "argv": [
+        "node",
+        "cli/gen-golden.ts",
+        "--lang",
+        "jvm",
+        "--src",
+        "${refs}/b2/check-book-content-quality-usecase/closure-min",
+        "--main",
+        "${refs}/b2/check-book-content-quality-usecase/closure-min/Main.kt",
+        "--manual-extractions",
+        "cases/check-book-content-quality-usecase/manual-extractions.json",
+        "--out",
+        "out/case/check-book-content-quality-usecase/golden",
+        "--json"
+      ],
+      "optional": true,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "replay",
+      "title": "重放 13 场景（34 项）",
+      "argv": [
+        "node",
+        "--experimental-strip-types",
+        "cases/check-book-content-quality-usecase/src/replay.ts"
+      ],
+      "stdoutFile": "out/case/check-book-content-quality-usecase/actual.json",
+      "optional": false
+    },
+    {
+      "name": "fidelity",
+      "title": "保真 100%（34/34）",
+      "argv": [
+        "node",
+        "cli/verify-fidelity.ts",
+        "--golden",
+        "cases/check-book-content-quality-usecase/golden.json",
+        "--actual",
+        "out/case/check-book-content-quality-usecase/actual.json",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "fidelityPct": 100,
+          "sameItems": 34,
+          "totalItems": 34
+        }
+      }
+    },
+    {
+      "name": "adapt",
+      "title": "适配残留 0",
+      "argv": [
+        "node",
+        "cli/adapt-arkts.ts",
+        "--src",
+        "cases/check-book-content-quality-usecase/src/store-only",
+        "--out",
+        "out/case/check-book-content-quality-usecase/ets",
+        "--ets",
+        "--report",
+        "out/case/check-book-content-quality-usecase/adapt-report.json",
+        "--fail-on-residual"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "diff",
+      "title": "类型层漂移 0",
+      "argv": [
+        "node",
+        "cli/diff-gate.ts",
+        "--before",
+        "cases/check-book-content-quality-usecase/src/store-only",
+        "--after",
+        "out/case/check-book-content-quality-usecase/ets",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "counts": {
+            "typeOnly": 0,
+            "importPath": 0,
+            "needsReview": 0,
+            "cannotPair": 0
+          }
+        }
+      }
+    }
+  ]
+}

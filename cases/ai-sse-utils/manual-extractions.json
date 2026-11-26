@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "io.legado.app.data.entities.rule.BookInfoRule",
+    "io.legado.app.data.entities.rule.ContentRule",
+    "io.legado.app.data.entities.rule.ExploreRule",
+    "io.legado.app.data.entities.rule.ReviewRule",
+    "io.legado.app.data.entities.rule.SearchRule",
+    "io.legado.app.data.entities.rule.TocRule",
+    "com.google.gson",
+    "okhttp3",
+    "okio",
+    "kotlinx.coroutines",
+    "androidx.annotation"
+  ],
+  "stubs": [
+    {
+      "symbol": "gson/JsonParseException",
+      "path": "stubs/gson/JsonParseException.java",
+      "content": "package com.google.gson;\n\npublic class JsonParseException extends RuntimeException {\n    public JsonParseException(String msg) { super(msg); }\n    public JsonParseException(String msg, Throwable cause) { super(msg, cause); }\n    public JsonParseException(Throwable cause) { super(cause); }\n}\n"
+    },
+    {
+      "symbol": "gson/JsonSyntaxException",
+      "path": "stubs/gson/JsonSyntaxException.java",
+      "content": "package com.google.gson;\n\npublic class JsonSyntaxException extends JsonParseException {\n    public JsonSyntaxException(String msg) { super(msg); }\n    public JsonSyntaxException(String msg, Throwable cause) { super(msg, cause); }\n    public JsonSyntaxException(Throwable cause) { super(cause); }\n}\n"
+    },
+    {
+      "symbol": "gson/JsonElement",
+      "path": "stubs/gson/JsonElement.java",
+      "content": "package com.google.gson;\n\npublic class JsonElement {\n    public boolean isJsonNull() { return false; }\n    public boolean isJsonObject() { return false; }\n    public boolean isJsonArray() { return false; }\n    public boolean isJsonPrimitive() { return false; }\n    public JsonObject getAsJsonObject() { throw new JsonSyntaxException(\"Not a JSON Object\"); }\n    public JsonArray getAsJsonArray() { throw new JsonSyntaxException(\"Not a JSON Array\"); }\n    public JsonPrimitive getAsJsonPrimitive() { throw new JsonSyntaxException(\"Not a JSON Primitive\"); }\n    public String getAsString() { throw new JsonSyntaxException(\"Not a JSON String\"); }\n}\n"
+    },
+    {
+      "symbol": "gson/JsonObject",
+      "path": "stubs/gson/JsonObject.java",
+      "content": "package com.google.gson;\n\nimport java.util.LinkedHashMap;\nimport java.util.Map;\nimport java.util.Set;\n\npublic class JsonObject extends JsonElement {\n    private final Map<String, JsonElement> members = new LinkedHashMap<String, JsonElement>();\n\n    @Override public boolean isJsonObject() { return true; }\n    @Override public JsonObject getAsJsonObject() { return this; }\n\n    public JsonObject add(String name, JsonElement value) {\n        members.put(name, value);\n        return this;\n    }\n\n    public JsonElement get(String name) { return members.get(name); }\n    public boolean has(String name) { return members.containsKey(name); }\n    public Set<Map.Entry<String, JsonElement>> entrySet() { return members.entrySet(); }\n    public int size() { return members.size(); }\n\n    @Override public String toString() {\n        StringBuilder b = new StringBuilder(\"{\");\n        boolean first = true;\n        for (Map.Entry<String, JsonElement> e : members.entrySet()) {\n            if (!first) b.append(',');\n            first = false;\n            b.append('\"').append(e.getKey()).append(\"\\\":\").append(e.getValue());\n        }\n        return b.append('}').toString();\n    }\n}\n"
+    },
+    {
+      "symbol": "gson/JsonArray",
+      "path": "stubs/gson/JsonArray.java",
+      "content": "package com.google.gson;\n\nimport java.util.ArrayList;\nimport java.util.Iterator;\nimport java.util.List;\n\npublic class JsonArray extends JsonElement implements Iterable<JsonElement> {\n    private final List<JsonElement> items = new ArrayList<JsonElement>();\n\n    @Override public boolean isJsonArray() { return true; }\n    @Override public JsonArray getAsJsonArray() { return this; }\n\n    public JsonArray add(JsonElement element) {\n        items.add(element);\n        return this;\n    }\n\n    public int size() { return items.size(); }\n    public JsonElement get(int index) { return items.get(index); }\n    @Override public Iterator<JsonElement> iterator() { return items.iterator(); }\n\n    @Override public String toString() {\n        StringBuilder b = new StringBuilder(\"[\");\n        for (int i = 0; i < items.size(); i++) {\n            if (i > 0) b.append(',');\n            b.append(items.get(i));\n        }\n        return b.append(']').toString();\n    }\n}\n"
+    },
+    {
+      "symbol": "gson/JsonPrimitive",
+      "path": "stubs/gson/JsonPrimitive.java",
+      "content": "package com.google.gson;\n\npublic class JsonPrimitive extends JsonElement {\n    private final Object value;\n\n    public JsonPrimitive(Object value) { this.value = value; }\n\n    @Override public boolean isJsonPrimitive() { return true; }\n    @Override public JsonPrimitive getAsJsonPrimitive() { return this; }\n\n    public boolean isString() { return value instanceof String; }\n    public boolean isBoolean() { return value instanceof Boolean; }\n    public boolean isNumber() { return value instanceof Number; }\n    @Override public String getAsString() { return value == null ? \"null\" : String.valueOf(value); }\n    public Number getAsNumber() { return value instanceof Number ? (Number) value : Double.valueOf(getAsString()); }\n\n    public boolean getAsBoolean() {\n        if (value instanceof Boolean) return ((Boolean) value).booleanValue();\n        return Boolean.parseBoolean(String.valueOf(value));\n    }\n\n    @Override public String toString() {\n        return value instanceof String ? \"\\\"\" + value + \"\\\"\" : String.valueOf(value);\n    }\n}\n"
+    },
+    {
+      "symbol": "gson/JsonDeserializer",
+      "path": "stubs/gson/JsonDeserializer.java",
+      "content": "package com.google.gson;\n\nimport java.lang.reflect.Type;\n\npublic interface JsonDeserializer<T> {\n    T deserialize(JsonElement json, Type typeOfT, JsonDeserializationContext context);\n}\n"
+    },
+    {
+      "symbol": "gson/JsonDeserializationContext",
+      "path": "stubs/gson/JsonDeserializationContext.java",
+      "content": "package com.google.gson;\n\npublic interface JsonDeserializationContext {\n}\n"
+    },
+    {
+      "symbol": "gson/Gson",
+      "path": "stubs/gson/Gson.kt",
+      "content": "package com.google.gson\n\nimport java.io.Reader\nimport java.lang.reflect.Type\n\n// 最小替身：只实现 AiSseUtils/GsonExtensions 用到的 JsonObject/JsonElement 解析面\nobject JsonNull : JsonElement() {\n    override fun isJsonNull(): Boolean = true\n    override fun toString(): String = \"null\"\n}\n\nenum class Strictness { LEGACY_STRICT, STRICT, LENIENT }\n\nenum class ToNumberPolicy { DOUBLE, LAZY_PARSING, LONG_OR_DOUBLE, BIG_DECIMAL }\n\nclass Gson internal constructor() {\n    fun <T> fromJson(json: String, classOfT: Class<T>): T? {\n        val element = parseJsonText(json)\n        if (classOfT.name == JsonObject::class.java.name) {\n            return if (element is JsonObject) element as T else null\n        }\n        if (classOfT.name == JsonElement::class.java.name) {\n            return element as T\n        }\n        throw JsonSyntaxException(\"stub: unsupported class \" + classOfT.name)\n    }\n\n    fun <T> fromJson(json: String, typeOfT: Type): T {\n        throw JsonSyntaxException(\"stub: unsupported Type target\")\n    }\n\n    fun <T> fromJson(reader: Reader, typeOfT: Type): T {\n        throw JsonSyntaxException(\"stub: unsupported Type target\")\n    }\n\n    fun toJson(src: Any, typeOfSrc: Type, writer: com.google.gson.stream.JsonWriter) {\n        writer.value(src.toString())\n    }\n\n    fun newBuilder(): GsonBuilder = GsonBuilder(this)\n}\n\nclass GsonBuilder internal constructor(private val base: Gson?) {\n    constructor() : this(null)\n\n    fun registerTypeAdapter(type: Type, typeAdapter: Any): GsonBuilder = this\n\n    fun setObjectToNumberStrategy(policy: ToNumberPolicy): GsonBuilder = this\n\n    fun disableHtmlEscaping(): GsonBuilder = this\n\n    fun setPrettyPrinting(): GsonBuilder = this\n\n    fun setStrictness(strictness: Strictness): GsonBuilder = this\n\n    fun create(): Gson = base ?: Gson()\n}\n\nprivate fun parseJsonText(text: String): JsonElement {\n    val parser = JsonTextParser(text)\n    val value = parser.parseValue()\n    parser.skipWhitespace()\n    if (!parser.atEnd()) throw JsonSyntaxException(\"trailing content\")\n    return value\n}\n\nprivate class JsonTextParser(private val text: String) {\n    private var pos = 0\n\n    fun atEnd(): Boolean = pos >= text.length\n\n    fun skipWhitespace() {\n        while (pos < text.length && text[pos].isWhitespace()) pos++\n    }\n\n    fun parseValue(): JsonElement {\n        skipWhitespace()\n        if (pos >= text.length) throw JsonSyntaxException(\"end of input\")\n        val c = text[pos]\n        return when {\n            c == '{' -> parseObject()\n            c == '[' -> parseArray()\n            c == '\"' -> JsonPrimitive(parseString())\n            c == 't' -> {\n                expect(\"true\")\n                JsonPrimitive(true)\n            }\n            c == 'f' -> {\n                expect(\"false\")\n                JsonPrimitive(false)\n            }\n            c == 'n' -> {\n                expect(\"null\")\n                JsonNull\n            }\n            c == '-' || c.isDigit() -> JsonPrimitive(parseNumber())\n            else -> throw JsonSyntaxException(\"unexpected char \" + c)\n        }\n    }\n\n    private fun expect(word: String) {\n        if (!text.startsWith(word, pos)) throw JsonSyntaxException(\"expected \" + word)\n        pos += word.length\n    }\n\n    private fun parseObject(): JsonObject {\n        val obj = JsonObject()\n        pos++\n        skipWhitespace()\n        if (pos < text.length && text[pos] == '}') {\n            pos++\n            return obj\n        }\n        while (true) {\n            skipWhitespace()\n            val name = parseString()\n            skipWhitespace()\n            if (pos >= text.length || text[pos] != ':') throw JsonSyntaxException(\"expected :\")\n            pos++\n            obj.add(name, parseValue())\n            skipWhitespace()\n            if (pos >= text.length) throw JsonSyntaxException(\"unterminated object\")\n            val c = text[pos]\n            pos++\n            if (c == '}') return obj\n            if (c != ',') throw JsonSyntaxException(\"expected , or }\")\n        }\n    }\n\n    private fun parseArray(): JsonArray {\n        val arr = JsonArray()\n        pos++\n        skipWhitespace()\n        if (pos < text.length && text[pos] == ']') {\n            pos++\n            return arr\n        }\n        while (true) {\n            arr.add(parseValue())\n            skipWhitespace()\n            if (pos >= text.length) throw JsonSyntaxException(\"unterminated array\")\n            val c = text[pos]\n            pos++\n            if (c == ']') return arr\n            if (c != ',') throw JsonSyntaxException(\"expected , or ]\")\n        }\n    }\n\n    private fun parseString(): String {\n        if (pos >= text.length || text[pos] != '\"') throw JsonSyntaxException(\"expected string\")\n        pos++\n        val sb = StringBuilder()\n        while (pos < text.length) {\n            val c = text[pos]\n            pos++\n            when {\n                c == '\"' -> return sb.toString()\n                c == '\\\\' -> {\n                    if (pos >= text.length) throw JsonSyntaxException(\"bad escape\")\n                    val e = text[pos]\n                    pos++\n                    when (e) {\n                        '\"' -> sb.append('\"')\n                        '\\\\' -> sb.append('\\\\')\n                        '/' -> sb.append('/')\n                        'b' -> sb.append('\\b')\n                        'f' -> sb.append('\\u000C')\n                        'n' -> sb.append('\\n')\n                        'r' -> sb.append('\\r')\n                        't' -> sb.append('\\t')\n                        'u' -> {\n                            if (pos + 4 > text.length) throw JsonSyntaxException(\"bad unicode escape\")\n                            sb.append(text.substring(pos, pos + 4).toInt(16).toChar())\n                            pos += 4\n                        }\n                        else -> throw JsonSyntaxException(\"bad escape \" + e)\n                    }\n                }\n                else -> sb.append(c)\n            }\n        }\n        throw JsonSyntaxException(\"unterminated string\")\n    }\n\n    private fun parseNumber(): Number {\n        val start = pos\n        if (pos < text.length && text[pos] == '-') pos++\n        while (pos < text.length && (text[pos].isDigit() || text[pos] == '.' || text[pos] == 'e' || text[pos] == 'E' || text[pos] == '+' || text[pos] == '-')) pos++\n        val raw = text.substring(start, pos)\n        if (raw.isEmpty()) throw JsonSyntaxException(\"bad number\")\n        return if (raw.contains('.') || raw.contains('e') || raw.contains('E')) raw.toDouble() else raw.toLong()\n    }\n}\n"
+    },
+    {
+      "symbol": "gson/TypeToken",
+      "path": "stubs/gson/TypeToken.kt",
+      "content": "package com.google.gson.reflect\n\nimport java.lang.reflect.Type\n\nopen class TypeToken<T> protected constructor(private val rawType: Type?) {\n    protected constructor() : this(null)\n\n    val type: Type get() = rawType ?: Any::class.java\n\n    companion object {\n        @JvmStatic\n        fun getParameterized(rawType: Type, vararg typeArguments: Type): TypeToken<*> = TypeToken<Any>(rawType)\n    }\n}\n"
+    },
+    {
+      "symbol": "gson/JsonWriter",
+      "path": "stubs/gson/JsonWriter.kt",
+      "content": "package com.google.gson.stream\n\nimport java.io.Writer\n\nclass JsonWriter(private val writer: Writer) {\n    fun setIndent(indent: String) {}\n\n    fun beginArray() {}\n\n    fun endArray() {}\n\n    fun value(v: String?) {}\n\n    fun close() {\n        writer.close()\n    }\n}\n"
+    },
+    {
+      "symbol": "gson/LinkedTreeMap",
+      "path": "stubs/gson/LinkedTreeMap.kt",
+      "content": "package com.google.gson.internal\n\nclass LinkedTreeMap<K, V> : java.util.LinkedHashMap<K, V>()\n"
+    },
+    {
+      "symbol": "entities/RuleEntities",
+      "path": "stubs/entities/RuleEntities.kt",
+      "content": "package io.legado.app.data.entities.rule\n\nimport com.google.gson.JsonDeserializationContext\nimport com.google.gson.JsonDeserializer\nimport com.google.gson.JsonElement\nimport java.lang.reflect.Type\n\n// 最小替身：GsonExtensions 只按类型注册这些反序列化器，字段不参与本切片\nclass BookInfoRule {\n    companion object {\n        val jsonDeserializer: JsonDeserializer<BookInfoRule> = object : JsonDeserializer<BookInfoRule> {\n            override fun deserialize(json: JsonElement, typeOfT: Type, context: JsonDeserializationContext?): BookInfoRule = BookInfoRule()\n        }\n    }\n}\n\nclass ContentRule {\n    companion object {\n        val jsonDeserializer: JsonDeserializer<ContentRule> = object : JsonDeserializer<ContentRule> {\n            override fun deserialize(json: JsonElement, typeOfT: Type, context: JsonDeserializationContext?): ContentRule = ContentRule()\n        }\n    }\n}\n\nclass ExploreRule {\n    companion object {\n        val jsonDeserializer: JsonDeserializer<ExploreRule> = object : JsonDeserializer<ExploreRule> {\n            override fun deserialize(json: JsonElement, typeOfT: Type, context: JsonDeserializationContext?): ExploreRule = ExploreRule()\n        }\n    }\n}\n\nclass ReviewRule {\n    companion object {\n        val jsonDeserializer: JsonDeserializer<ReviewRule> = object : JsonDeserializer<ReviewRule> {\n            override fun deserialize(json: JsonElement, typeOfT: Type, context: JsonDeserializationContext?): ReviewRule = ReviewRule()\n        }\n    }\n}\n\nclass SearchRule {\n    companion object {\n        val jsonDeserializer: JsonDeserializer<SearchRule> = object : JsonDeserializer<SearchRule> {\n            override fun deserialize(json: JsonElement, typeOfT: Type, context: JsonDeserializationContext?): SearchRule = SearchRule()\n        }\n    }\n}\n\nclass TocRule {\n    companion object {\n        val jsonDeserializer: JsonDeserializer<TocRule> = object : JsonDeserializer<TocRule> {\n            override fun deserialize(json: JsonElement, typeOfT: Type, context: JsonDeserializationContext?): TocRule = TocRule()\n        }\n    }\n}\n"
+    },
+    {
+      "symbol": "annotation/Keep",
+      "path": "stubs/annotation/Keep.kt",
+      "content": "package androidx.annotation\n\n@Retention(AnnotationRetention.BINARY)\n@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)\nannotation class Keep\n"
+    },
+    {
+      "symbol": "okio/BufferedSource",
+      "path": "stubs/okio/BufferedSource.kt",
+      "content": "package okio\n\ninterface BufferedSource {\n    fun exhausted(): Boolean\n    fun readUtf8Line(): String?\n    fun close()\n}\n"
+    },
+    {
+      "symbol": "okhttp/Response",
+      "path": "stubs/okhttp/Response.kt",
+      "content": "package okhttp3\n\nimport okio.BufferedSource\n\nclass ResponseBody(private val inner: BufferedSource) {\n    fun source(): BufferedSource = inner\n\n    fun close() {\n        inner.close()\n    }\n}\n\nclass Response(val body: ResponseBody) {\n    fun close() {\n        body.close()\n    }\n}\n"
+    },
+    {
+      "symbol": "coroutines/Channel",
+      "path": "stubs/coroutines/Channel.kt",
+      "content": "package kotlinx.coroutines.channels\n\n// 最小替身：UNLIMITED 缓冲 + 同步 trySend/receive；launch 在本替身里是即时执行\nclass Channel<T>(val capacity: Int) {\n    private val pending = ArrayDeque<T>()\n    private var closed = false\n\n    fun trySend(element: T): Boolean {\n        if (closed) return false\n        pending.addLast(element)\n        return true\n    }\n\n    suspend fun receive(): T {\n        if (pending.isEmpty()) throw IllegalStateException(\"channel closed for receive\")\n        return pending.removeFirst()\n    }\n\n    fun close() {\n        closed = true\n    }\n\n    companion object {\n        const val UNLIMITED = -1\n    }\n}\n"
+    },
+    {
+      "symbol": "coroutines/Coroutines",
+      "path": "stubs/coroutines/Coroutines.kt",
+      "content": "package kotlinx.coroutines\n\ninterface CoroutineScope\n\nprivate object EagerScope : CoroutineScope\n\nsuspend fun <T> coroutineScope(block: suspend CoroutineScope.() -> T): T = block(EagerScope)\n\nsuspend fun CoroutineScope.launch(block: suspend CoroutineScope.() -> Unit) {\n    block(EagerScope)\n}\n"
+    }
+  ]
+}

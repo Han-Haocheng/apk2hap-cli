@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "kotlinx.coroutines.sync"
+  ],
+  "stubs": [
+    {
+      "symbol": "kotlinx.coroutines.sync",
+      "path": "stubs/kotlinx_coroutines_sync.kt",
+      "content": "package kotlinx.coroutines.sync\n\nimport java.util.concurrent.locks.ReentrantLock\n\n/**\n * apk2hap 边界替身：只提供 BookImageFileStore 用到的 `Mutex` 与 `withLock`。\n * 语义边界：真实 kotlinx Mutex 是挂起式互斥；这里用同线程可重入锁，只保证「同一时刻只有\n * 一个持有者、释放后条目可回收」，不承诺协程挂起/恢复与公平性。\n */\npublic class Mutex {\n    private val lock = ReentrantLock()\n\n    public fun lock() {\n        lock.lock()\n    }\n\n    public fun unlock() {\n        lock.unlock()\n    }\n\n    public val isLocked: Boolean\n        get() = lock.isLocked\n}\n\npublic suspend fun <T> Mutex.withLock(owner: Any? = null, action: suspend () -> T): T {\n    lock()\n    try {\n        return action()\n    } finally {\n        unlock()\n    }\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "id": "resolve-bookshelf-conflict-usecase",
+  "title": "加入书架冲突处理（S 档切片：13 文件闭包 / 共存复制 vs 迁移换源）",
+  "lang": "jvm",
+  "mode": "stages",
+  "upstream": {
+    "paths": [
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/domain/usecase/ResolveBookshelfConflictUseCase.kt"
+    ],
+    "license": "GPL-3.0",
+    "inRepo": false,
+    "note": "上游源码不入库；闭包用 --root <repo>/app 缩根抽取（无 tools/ 路径，3b 无需删文件）"
+  },
+  "external": {
+    "refsEnv": "ARKTS_PORT_CASE_REFS",
+    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+  },
+  "defaults": {
+    "sdkEnv": "OHOS_BASE_SDK_HOME",
+    "hvigorEnv": "HVIGOR_HOME"
+  },
+  "stages": [
+    {
+      "name": "prepare",
+      "title": "harness 就位 + store-only 落盘 + stub 镜像校验",
+      "argv": [
+        "node",
+        "cases/resolve-bookshelf-conflict-usecase/prepare.mjs",
+        "--refs",
+        "${refs}"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "golden",
+      "title": "golden 稳定（12 场景）",
+      "argv": [
+        "node",
+        "cli/gen-golden.ts",
+        "--lang",
+        "jvm",
+        "--src",
+        "${refs}/b2/resolve-bookshelf-conflict-usecase/closure-min",
+        "--main",
+        "${refs}/b2/resolve-bookshelf-conflict-usecase/closure-min/Main.kt",
+        "--manual-extractions",
+        "cases/resolve-bookshelf-conflict-usecase/manual-extractions.json",
+        "--out",
+        "out/case/resolve-bookshelf-conflict-usecase/golden",
+        "--json"
+      ],
+      "optional": true,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "replay",
+      "title": "重放 12 场景（14 项）",
+      "argv": [
+        "node",
+        "--experimental-strip-types",
+        "cases/resolve-bookshelf-conflict-usecase/src/replay.ts"
+      ],
+      "stdoutFile": "out/case/resolve-bookshelf-conflict-usecase/actual.json",
+      "optional": false
+    },
+    {
+      "name": "fidelity",
+      "title": "保真 100%（14/14 项、12/12 场景）",
+      "argv": [
+        "node",
+        "cli/verify-fidelity.ts",
+        "--golden",
+        "cases/resolve-bookshelf-conflict-usecase/golden.json",
+        "--actual",
+        "out/case/resolve-bookshelf-conflict-usecase/actual.json",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "fidelityPct": 100,
+          "sameItems": 14,
+          "totalItems": 14
+        }
+      }
+    },
+    {
+      "name": "adapt",
+      "title": "适配残留 0",
+      "argv": [
+        "node",
+        "cli/adapt-arkts.ts",
+        "--src",
+        "cases/resolve-bookshelf-conflict-usecase/src/store-only",
+        "--out",
+        "out/case/resolve-bookshelf-conflict-usecase/ets",
+        "--ets",
+        "--report",
+        "out/case/resolve-bookshelf-conflict-usecase/adapt-report.json",
+        "--fail-on-residual"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    }
+  ]
+}

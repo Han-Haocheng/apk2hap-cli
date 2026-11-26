@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "io.legado.app.data.appDb",
+    "io.legado.app.data.AppDatabase",
+    "io.legado.app.data.ReadAloudAudioDownloadDao",
+    "io.legado.app.utils.FileUtils",
+    "splitties.init",
+    "kotlinx.coroutines.flow",
+    "androidx.room.Entity",
+    "cn.hutool.core.codec.Base64"
+  ],
+  "stubs": [
+    {
+      "symbol": "androidx.room.Entity",
+      "path": "stubs/androidxRoom.kt",
+      "content": "package androidx.room\n\n/** 边界替身：闭包内的 ReadAloudAudioDownload 带 @Entity（Room 注解，纯标记，无运行时行为）。 */\n@Retention(AnnotationRetention.BINARY)\n@Target(AnnotationTarget.CLASS)\nannotation class Entity(\n    val tableName: String = \"\",\n    val primaryKeys: Array<String> = [],\n)\n"
+    },
+    {
+      "symbol": "splitties.init",
+      "path": "stubs/splittiesInit.kt",
+      "content": "package splitties.init\n\nimport java.io.File\n\n/** 边界替身：闭包只用 appCtx.filesDir。真实 splitties 提供的是 Application Context。 */\nobject appCtx {\n    var filesDir: File = File(\".\")\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.data.appDb",
+      "path": "stubs/appDb.kt",
+      "content": "package io.legado.app.data\n\nimport io.legado.app.data.entities.ReadAloudAudioDownload\nimport kotlinx.coroutines.flow.Flow\n\n/** 边界替身：闭包只用这 7 个 DAO 方法（@Query/@Upsert 的 SQL 不进替身）。 */\ninterface ReadAloudAudioDownloadDao {\n    suspend fun getForBook(bookUrl: String): List<ReadAloudAudioDownload>\n    suspend fun getDownloadedChapters(bookUrl: String): List<Int>\n    fun flowDownloadedChapters(bookUrl: String): Flow<List<Int>>\n    suspend fun getOne(bookUrl: String, chapterIndex: Int): ReadAloudAudioDownload?\n    suspend fun upsert(vararg item: ReadAloudAudioDownload)\n    suspend fun delete(bookUrl: String, chapterIndex: Int)\n    suspend fun deleteForBook(bookUrl: String)\n}\n\nclass AppDatabase {\n    private var dao: ReadAloudAudioDownloadDao? = null\n\n    var readAloudAudioDownloadDao: ReadAloudAudioDownloadDao\n        get() = dao ?: error(\"stub: readAloudAudioDownloadDao 未设置\")\n        set(value) {\n            dao = value\n        }\n}\n\nobject AppDbHolder {\n    var current: AppDatabase? = null\n}\n\nval appDb: AppDatabase\n    get() = AppDbHolder.current ?: error(\"stub: appDb 未设置\")\n"
+    },
+    {
+      "symbol": "io.legado.app.utils.FileUtils",
+      "path": "stubs/fileUtils.kt",
+      "content": "package io.legado.app.utils\n\nimport java.io.File\n\n/** 边界替身：闭包只用 FileUtils.delete(path)。 */\nobject FileUtils {\n    fun delete(path: String): Boolean = File(path).delete()\n}\n"
+    },
+    {
+      "symbol": "kotlinx.coroutines.flow",
+      "path": "stubs/kotlinxCoroutinesFlow.kt",
+      "content": "package kotlinx.coroutines.flow\n\n/** 边界替身：只保留闭包用到的 value / update / map；不建模订阅、背压与并发。 */\ninterface StateFlow<T> {\n    val value: T\n}\n\nclass MutableStateFlow<T>(initial: T) : StateFlow<T> {\n    override var value: T = initial\n}\n\nfun <T> MutableStateFlow<T>.update(transform: (T) -> T) {\n    value = transform(value)\n}\n\ninterface Flow<T> {\n    /** 替身专属钩子：取当前值（真实 Flow 没有这个 API，仅用于 harness 观察）。 */\n    fun last(): T\n}\n\nclass MappedFlow<T>(private val producer: () -> T) : Flow<T> {\n    override fun last(): T = producer()\n}\n\n/** 与真实 API 一致：map 是顶层扩展函数（闭包用 import kotlinx.coroutines.flow.map）。 */\nfun <T, R> Flow<T>.map(transform: (T) -> R): Flow<R> = MappedFlow { transform(this.last()) }\n\nfun <T> flowOf(producer: () -> T): Flow<T> = MappedFlow(producer)\n"
+    },
+    {
+      "symbol": "cn.hutool.core.codec.Base64",
+      "path": "stubs/hutool.kt",
+      "content": "package cn.hutool.core.codec\n\n/** 边界替身：CryptoUtils.base64ToByteArray 调 cn.hutool.core.codec.Base64.decode（宽松解码）。 */\nobject Base64 {\n    fun decode(text: String): ByteArray = java.util.Base64.getDecoder().decode(text)\n}\n"
+    }
+  ]
+}

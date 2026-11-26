@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "id": "coroutine",
+  "title": "链式协程（S 档切片 b1：3 文件闭包 / 回调链与取消语义）",
+  "lang": "jvm",
+  "mode": "stages",
+  "upstream": {
+    "paths": [
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/help/coroutine"
+    ],
+    "license": "GPL-3.0",
+    "inRepo": false,
+    "note": "上游源码不入库；闭包由 prepare.mjs 依据 ${refs}/b1/coroutine/closure-min"
+  },
+  "external": {
+    "refsEnv": "ARKTS_PORT_CASE_REFS",
+    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+  },
+  "defaults": {
+    "sdkEnv": "OHOS_BASE_SDK_HOME",
+    "hvigorEnv": "HVIGOR_HOME"
+  },
+  "stages": [
+    {
+      "name": "prepare",
+      "title": "harness 就位 + 3b 去污染（闭包保持干净）",
+      "argv": [
+        "node",
+        "cases/coroutine/prepare.mjs",
+        "--refs",
+        "${refs}"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "golden",
+      "title": "golden 稳定（12 场景）",
+      "argv": [
+        "node",
+        "cli/gen-golden.ts",
+        "--lang",
+        "jvm",
+        "--src",
+        "${refs}/b1/coroutine/closure-min",
+        "--main",
+        "${refs}/b1/coroutine/closure-min/Main.kt",
+        "--manual-extractions",
+        "cases/coroutine/manual-extractions.json",
+        "--out",
+        "out/case/coroutine/golden",
+        "--json"
+      ],
+      "optional": true,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "replay",
+      "title": "重放 12 场景（18 项）",
+      "argv": [
+        "node",
+        "--experimental-strip-types",
+        "cases/coroutine/src/replay.ts"
+      ],
+      "stdoutFile": "out/case/coroutine/actual.json",
+      "optional": false
+    },
+    {
+      "name": "fidelity",
+      "title": "保真 100%（18/18）",
+      "argv": [
+        "node",
+        "cli/verify-fidelity.ts",
+        "--golden",
+        "cases/coroutine/golden.json",
+        "--actual",
+        "out/case/coroutine/actual.json",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "fidelityPct": 100,
+          "sameItems": 18,
+          "totalItems": 18
+        }
+      }
+    },
+    {
+      "name": "adapt",
+      "title": "适配残留 0",
+      "argv": [
+        "node",
+        "cli/adapt-arkts.ts",
+        "--src",
+        "cases/coroutine/src/store-only",
+        "--out",
+        "out/case/coroutine/ets",
+        "--ets",
+        "--report",
+        "out/case/coroutine/adapt-report.json",
+        "--fail-on-residual"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+rootProject.name = 'vendor-scope'
+include ':app'
+include ':vendor:core'
+include ':secret'
+
+project(':secret').projectDir = file('.hidden/lib')

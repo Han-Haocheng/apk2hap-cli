@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "kotlinx.coroutines",
+    "kotlinx.coroutines.flow",
+    "io.legado.app.data.entities.Book",
+    "io.legado.app.data.local.preferences.LocalPreferencesKeys",
+    "io.legado.app.data.repository.ReadRecordRepository",
+    "io.legado.app.data.repository.SettingsRepository",
+    "androidx.room"
+  ],
+  "stubs": [
+    {
+      "symbol": "kotlinx.coroutines",
+      "path": "stubs/kotlinx_coroutines.kt",
+      "content": "package kotlinx.coroutines\n\nimport kotlin.coroutines.Continuation\nimport kotlin.coroutines.EmptyCoroutineContext\nimport kotlin.coroutines.startCoroutine\n\n/**\n * 最小替身：协程调度折叠成同步执行（launch 立刻跑完再返回已完成的 Job）。\n * 语义约定：`launch` 阻塞式执行 block；`runBlocking` 直接以 startCoroutine 同步跑完 suspend 块。\n */\ninterface CoroutineDispatcher {\n    val name: String\n}\n\nprivate object DefaultDispatcher : CoroutineDispatcher {\n    override val name: String = \"Default\"\n}\n\nobject Dispatchers {\n    val Default: CoroutineDispatcher = DefaultDispatcher\n}\n\nclass Job {\n    var isActive: Boolean = true\n        private set\n\n    private var completed = false\n    private var onCompletion: (() -> Unit)? = null\n\n    fun cancel() {\n        completed = true\n        isActive = false\n        onCompletion = null\n    }\n\n    fun invokeOnCompletion(handler: () -> Unit) {\n        if (completed) handler() else onCompletion = handler\n    }\n\n    internal fun complete() {\n        if (completed) return\n        completed = true\n        isActive = false\n        val handler = onCompletion\n        onCompletion = null\n        handler?.invoke()\n    }\n}\n\nclass CoroutineScope(val coroutineContext: CoroutineDispatcher = Dispatchers.Default)\n\nfun CoroutineScope.launch(\n    dispatcher: CoroutineDispatcher = Dispatchers.Default,\n    block: suspend CoroutineScope.() -> Unit,\n): Job {\n    val job = Job()\n    var failure: Throwable? = null\n    block.startCoroutine(this, Continuation(EmptyCoroutineContext) { result ->\n        failure = result.exceptionOrNull()\n    })\n    job.complete()\n    failure?.let { throw it }\n    return job\n}\n\nfun <T> runBlocking(block: suspend CoroutineScope.() -> T): T {\n    var outcome: Any? = null\n    var failure: Throwable? = null\n    block.startCoroutine(CoroutineScope(Dispatchers.Default), Continuation(EmptyCoroutineContext) { result ->\n        result.onSuccess { outcome = it }\n        result.onFailure { failure = it }\n    })\n    failure?.let { throw it }\n    @Suppress(\"UNCHECKED_CAST\")\n    return outcome as T\n}\n"
+    },
+    {
+      "symbol": "kotlinx.coroutines.flow",
+      "path": "stubs/kotlinx_coroutines_flow.kt",
+      "content": "package kotlinx.coroutines.flow\n\n/** 替身：把 first() 折叠成同步取值；真实 Flow 没有 current()。 */\ninterface Flow<T> {\n    fun current(): T\n}\n\nclass ValueFlow<T>(private val reader: () -> T) : Flow<T> {\n    override fun current(): T = reader()\n}\n\nsuspend fun <T> Flow<T>.first(): T = current()\n"
+    },
+    {
+      "symbol": "io.legado.app.data.entities.Book",
+      "path": "stubs/io_legado_app_data_entities_Book.kt",
+      "content": "package io.legado.app.data.entities\n\n/** 最小替身：只保留 ReadRecordAliasDelegate 读取的字段（真实 Book 是 515 行 Room 实体）。 */\ndata class Book(\n    val name: String = \"\",\n    val author: String = \"\",\n    val bookUrl: String = \"\",\n)\n"
+    },
+    {
+      "symbol": "io.legado.app.data.local.preferences.LocalPreferencesKeys",
+      "path": "stubs/io_legado_app_data_local_preferences_LocalPreferencesKeys.kt",
+      "content": "package io.legado.app.data.local.preferences\n\n/** 替身：DataStore 的 Preferences.Key 只被用到 .name。 */\nclass PreferenceKey<T>(val name: String)\n\nobject LocalPreferencesKeys {\n    val READ_RECORD_ALIAS_DECISIONS: PreferenceKey<String> = PreferenceKey(\"readRecordAliasDecisions\")\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.data.repository.ReadRecordRepository",
+      "path": "stubs/io_legado_app_data_repository_ReadRecordRepository.kt",
+      "content": "package io.legado.app.data.repository\n\nimport io.legado.app.data.entities.readRecord.ReadRecord\n\n/** 观测用的合并调用记录。 */\ndata class MergeCall(val target: ReadRecord, val sources: List<ReadRecord>)\n\n/**\n * 替身：真实 ReadRecordRepository 是 990 行 Room 仓储，这里只保留 delegate 用到的三个方法，\n * 并用进程内字段把输入/调用暴露给 harness。\n */\nclass ReadRecordRepository {\n    var unknownAuthorRecords: List<ReadRecord> = emptyList()\n    var shelfCopies: Int = 0\n    val unknownAuthorQueries = ArrayList<String>()\n    val countShelfCopiesQueries = ArrayList<String>()\n    val mergeCalls = ArrayList<MergeCall>()\n\n    suspend fun getUnknownAuthorRecords(bookName: String): List<ReadRecord> {\n        unknownAuthorQueries.add(bookName)\n        return unknownAuthorRecords\n    }\n\n    suspend fun countShelfCopies(bookName: String, bookAuthor: String): Int {\n        countShelfCopiesQueries.add(bookName + \"/\" + bookAuthor)\n        return shelfCopies\n    }\n\n    suspend fun mergeIndependentReadRecordsInto(\n        targetRecord: ReadRecord,\n        sourceRecords: List<ReadRecord>,\n    ): Boolean {\n        mergeCalls.add(MergeCall(targetRecord, sourceRecords))\n        return true\n    }\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.data.repository.SettingsRepository",
+      "path": "stubs/io_legado_app_data_repository_SettingsRepository.kt",
+      "content": "package io.legado.app.data.repository\n\nimport kotlinx.coroutines.flow.Flow\nimport kotlinx.coroutines.flow.ValueFlow\n\n/** 替身：真实 SettingsRepository 是 DataStore 封装；这里用进程内 Map，写入顺序全部暴露。 */\nclass SettingsRepository {\n    val strings = HashMap<String, String>()\n    val writes = ArrayList<Pair<String, String>>()\n\n    fun getString(key: String, defaultValue: String = \"\"): Flow<String> =\n        ValueFlow { strings[key] ?: defaultValue }\n\n    suspend fun putString(key: String, value: String) {\n        writes.add(key to value)\n        strings[key] = value\n    }\n}\n"
+    }
+  ],
+  "replacements": [
+    {
+      "symbol": "androidx.room",
+      "file": "src/main/java/io/legado/app/data/entities/readRecord/ReadRecord.kt",
+      "find": "import androidx.room.ColumnInfo\nimport androidx.room.Entity\n\n",
+      "replace": ""
+    },
+    {
+      "symbol": "androidx.room",
+      "file": "src/main/java/io/legado/app/data/entities/readRecord/ReadRecord.kt",
+      "find": "@Entity(tableName = \"readRecord\", primaryKeys = [\"deviceId\", \"bookName\", \"bookAuthor\"])\n",
+      "replace": ""
+    },
+    {
+      "symbol": "androidx.room",
+      "file": "src/main/java/io/legado/app/data/entities/readRecord/ReadRecord.kt",
+      "find": "    @ColumnInfo(defaultValue = \"\")\n",
+      "replace": ""
+    },
+    {
+      "symbol": "androidx.room",
+      "file": "src/main/java/io/legado/app/data/entities/readRecord/ReadRecord.kt",
+      "find": "    @ColumnInfo(defaultValue = \"0\")\n",
+      "replace": "",
+      "count": 2
+    }
+  ]
+}

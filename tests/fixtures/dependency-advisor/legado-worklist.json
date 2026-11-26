@@ -1,0 +1,2275 @@
+{
+  "schema": 1,
+  "_meta": {
+    "note": "dependency-advisor 的 legado 冻结扫描结果；默认用例只读本文件、不读外部树。生成与复算说明见同目录 README.md。",
+    "generatedAt": "2026-11-23",
+    "generatedBy": "node cli/dependency-advisor.ts --root /mnt/d/Project/legado-with-MD3 --out <tmp> 后按字段抽取（见 README）",
+    "legadoRoot": "/mnt/d/Project/legado-with-MD3",
+    "legadoHead": "d82246f01",
+    "legadoBranch": "harmony/ohos7"
+  },
+  "summary": {
+    "byStatus": {
+      "auto": 6,
+      "partial": 75,
+      "manual": 16,
+      "none": 153
+    },
+    "dependencies": 250,
+    "gradleFiles": 600,
+    "sourceFiles": 133625,
+    "versionCatalogs": 173
+  },
+  "dependencies": [
+    {
+      "id": "androidx.activity",
+      "status": "none",
+      "usage": {
+        "files": 4180,
+        "importLines": 7656,
+        "usageLines": 12452
+      }
+    },
+    {
+      "id": "androidx.annotation",
+      "status": "auto",
+      "usage": {
+        "files": 5988,
+        "importLines": 6912,
+        "usageLines": 17646
+      }
+    },
+    {
+      "id": "androidx.appcompat",
+      "status": "none",
+      "usage": {
+        "files": 2685,
+        "importLines": 2993,
+        "usageLines": 4886
+      }
+    },
+    {
+      "id": "androidx.benchmark:benchmark-macro-junit4",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.biometric:biometric",
+      "status": "partial",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.collection:collection",
+      "status": "partial",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.compose",
+      "status": "none",
+      "usage": {
+        "files": 30202,
+        "importLines": 524757,
+        "usageLines": 1462235
+      }
+    },
+    {
+      "id": "androidx.constraintlayout",
+      "status": "none",
+      "usage": {
+        "files": 176,
+        "importLines": 264,
+        "usageLines": 1672
+      }
+    },
+    {
+      "id": "androidx.core",
+      "status": "partial",
+      "usage": {
+        "files": 5808,
+        "importLines": 8316,
+        "usageLines": 17864
+      }
+    },
+    {
+      "id": "androidx.datastore",
+      "status": "partial",
+      "usage": {
+        "files": 1276,
+        "importLines": 4048,
+        "usageLines": 19140
+      }
+    },
+    {
+      "id": "androidx.fragment",
+      "status": "none",
+      "usage": {
+        "files": 968,
+        "importLines": 1056,
+        "usageLines": 3036
+      }
+    },
+    {
+      "id": "androidx.lifecycle",
+      "status": "partial",
+      "usage": {
+        "files": 11573,
+        "importLines": 19185,
+        "usageLines": 53989
+      }
+    },
+    {
+      "id": "androidx.media3:media3-datasource-okhttp",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.media3:media3-exoplayer",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.media3:media3-exoplayer-dash",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.media3:media3-exoplayer-hls",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.media3:media3-ui",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.media:media",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.navigation3:navigation3-runtime",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.navigation3:navigation3-ui",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.navigation:navigation-compose",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.navigationevent:navigationevent",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.navigationevent:navigationevent-compose",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.palette:palette",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.preference",
+      "status": "partial",
+      "usage": {
+        "files": 616,
+        "importLines": 924,
+        "usageLines": 1056
+      }
+    },
+    {
+      "id": "androidx.profileinstaller",
+      "status": "auto",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.recyclerview",
+      "status": "partial",
+      "usage": {
+        "files": 836,
+        "importLines": 1628,
+        "usageLines": 6116
+      }
+    },
+    {
+      "id": "androidx.room",
+      "status": "none",
+      "usage": {
+        "files": 6072,
+        "importLines": 18656,
+        "usageLines": 67716
+      }
+    },
+    {
+      "id": "androidx.room3:room3-common",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.room3:room3-runtime",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.sqlite:sqlite-bundled",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.startup:startup-runtime",
+      "status": "auto",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.swiperefreshlayout",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 44,
+        "usageLines": 44
+      }
+    },
+    {
+      "id": "androidx.test.espresso:espresso-core",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.test.ext:junit",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.test.uiautomator:uiautomator",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.test:runner",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.viewpager2:viewpager2",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "androidx.webkit:webkit",
+      "status": "partial",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "cn.hutool:hutool-crypto",
+      "status": "partial",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "cn.wanghaomiao:JsoupXpath",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.android.tools:desugar_jdk_libs_nio",
+      "status": "auto",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.caverock:androidsvg-aar",
+      "status": "partial",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.github.Moriafly:LyricViewX",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.github.bumptech.glide:glide",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.github.bumptech.glide:ksp",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.github.bumptech.glide:okhttp3-integration",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.github.bumptech.glide:recyclerview-integration",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.github.jenly1314:zxing-lite",
+      "status": "partial",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.github.liuyueyi.quick-chinese-transfer:quick-transfer-core",
+      "status": "partial",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.github.michaellee123:LiveEventBus",
+      "status": "partial",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.github.qoqa:glide-svg",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.github.skydoves:colorpicker-compose",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.google.accompanist:accompanist-webview",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.google.android.flexbox:flexbox",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.google.android.gms",
+      "status": "manual",
+      "usage": {
+        "files": 1,
+        "importLines": 1,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.google.android.material",
+      "status": "partial",
+      "usage": {
+        "files": 1408,
+        "importLines": 1848,
+        "usageLines": 4708
+      }
+    },
+    {
+      "id": "com.google.code.gson",
+      "status": "none",
+      "usage": {
+        "files": 2864,
+        "importLines": 4675,
+        "usageLines": 16622
+      }
+    },
+    {
+      "id": "com.google.firebase",
+      "status": "manual",
+      "usage": {
+        "files": 44,
+        "importLines": 88,
+        "usageLines": 264
+      }
+    },
+    {
+      "id": "com.google.protobuf:protobuf-javalite",
+      "status": "partial",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.jakewharton.timber:timber",
+      "status": "partial",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.jaredrummler:colorpicker",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.jayway.jsonpath:json-path",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.louiscad.splitties:splitties-appctx",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.louiscad.splitties:splitties-systemservices",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.louiscad.splitties:splitties-views",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.materialkolor:material-kolor",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.mikepenz:aboutlibraries-core",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "com.squareup.okhttp3",
+      "status": "partial",
+      "usage": {
+        "files": 2291,
+        "importLines": 8106,
+        "usageLines": 32269
+      }
+    },
+    {
+      "id": "dev.chrisbanes.haze:haze",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "dev.chrisbanes.haze:haze-blur",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "import:ai.onnxruntime",
+      "status": "partial",
+      "usage": {
+        "files": 132,
+        "importLines": 308,
+        "usageLines": 4268
+      }
+    },
+    {
+      "id": "import:android",
+      "status": "partial",
+      "usage": {
+        "files": 264,
+        "importLines": 264,
+        "usageLines": 308
+      }
+    },
+    {
+      "id": "import:android.animation",
+      "status": "partial",
+      "usage": {
+        "files": 308,
+        "importLines": 572,
+        "usageLines": 880
+      }
+    },
+    {
+      "id": "import:android.annotation",
+      "status": "partial",
+      "usage": {
+        "files": 3609,
+        "importLines": 3609,
+        "usageLines": 5986
+      }
+    },
+    {
+      "id": "import:android.app",
+      "status": "partial",
+      "usage": {
+        "files": 10656,
+        "importLines": 11492,
+        "usageLines": 16546
+      }
+    },
+    {
+      "id": "import:android.content",
+      "status": "partial",
+      "usage": {
+        "files": 12147,
+        "importLines": 16855,
+        "usageLines": 47788
+      }
+    },
+    {
+      "id": "import:android.database",
+      "status": "partial",
+      "usage": {
+        "files": 308,
+        "importLines": 352,
+        "usageLines": 968
+      }
+    },
+    {
+      "id": "import:android.graphics",
+      "status": "partial",
+      "usage": {
+        "files": 8096,
+        "importLines": 19404,
+        "usageLines": 87252
+      }
+    },
+    {
+      "id": "import:android.hardware",
+      "status": "partial",
+      "usage": {
+        "files": 132,
+        "importLines": 264,
+        "usageLines": 352
+      }
+    },
+    {
+      "id": "import:android.icu",
+      "status": "partial",
+      "usage": {
+        "files": 88,
+        "importLines": 132,
+        "usageLines": 176
+      }
+    },
+    {
+      "id": "import:android.media",
+      "status": "partial",
+      "usage": {
+        "files": 440,
+        "importLines": 660,
+        "usageLines": 2156
+      }
+    },
+    {
+      "id": "import:android.net",
+      "status": "partial",
+      "usage": {
+        "files": 5369,
+        "importLines": 5633,
+        "usageLines": 14125
+      }
+    },
+    {
+      "id": "import:android.opengl",
+      "status": "none",
+      "usage": {
+        "files": 88,
+        "importLines": 88,
+        "usageLines": 13816
+      }
+    },
+    {
+      "id": "import:android.os",
+      "status": "partial",
+      "usage": {
+        "files": 8056,
+        "importLines": 10124,
+        "usageLines": 18616
+      }
+    },
+    {
+      "id": "import:android.provider",
+      "status": "none",
+      "usage": {
+        "files": 836,
+        "importLines": 924,
+        "usageLines": 2816
+      }
+    },
+    {
+      "id": "import:android.security",
+      "status": "partial",
+      "usage": {
+        "files": 132,
+        "importLines": 308,
+        "usageLines": 792
+      }
+    },
+    {
+      "id": "import:android.service",
+      "status": "partial",
+      "usage": {
+        "files": 44,
+        "importLines": 88,
+        "usageLines": 264
+      }
+    },
+    {
+      "id": "import:android.speech",
+      "status": "partial",
+      "usage": {
+        "files": 308,
+        "importLines": 572,
+        "usageLines": 2860
+      }
+    },
+    {
+      "id": "import:android.support",
+      "status": "none",
+      "usage": {
+        "files": 220,
+        "importLines": 440,
+        "usageLines": 3388
+      }
+    },
+    {
+      "id": "import:android.system",
+      "status": "partial",
+      "usage": {
+        "files": 220,
+        "importLines": 484,
+        "usageLines": 1848
+      }
+    },
+    {
+      "id": "import:android.telephony",
+      "status": "partial",
+      "usage": {
+        "files": 44,
+        "importLines": 88,
+        "usageLines": 352
+      }
+    },
+    {
+      "id": "import:android.text",
+      "status": "partial",
+      "usage": {
+        "files": 1895,
+        "importLines": 3171,
+        "usageLines": 16198
+      }
+    },
+    {
+      "id": "import:android.util",
+      "status": "partial",
+      "usage": {
+        "files": 5412,
+        "importLines": 5720,
+        "usageLines": 11880
+      }
+    },
+    {
+      "id": "import:android.view",
+      "status": "partial",
+      "usage": {
+        "files": 4840,
+        "importLines": 10120,
+        "usageLines": 27192
+      }
+    },
+    {
+      "id": "import:android.webkit",
+      "status": "partial",
+      "usage": {
+        "files": 1321,
+        "importLines": 4137,
+        "usageLines": 14485
+      }
+    },
+    {
+      "id": "import:android.widget",
+      "status": "none",
+      "usage": {
+        "files": 2295,
+        "importLines": 3894,
+        "usageLines": 7348
+      }
+    },
+    {
+      "id": "import:android.window",
+      "status": "partial",
+      "usage": {
+        "files": 44,
+        "importLines": 44,
+        "usageLines": 44
+      }
+    },
+    {
+      "id": "import:androidx.benchmark",
+      "status": "none",
+      "usage": {
+        "files": 88,
+        "importLines": 308,
+        "usageLines": 484
+      }
+    },
+    {
+      "id": "import:androidx.biometric",
+      "status": "partial",
+      "usage": {
+        "files": 88,
+        "importLines": 176,
+        "usageLines": 1056
+      }
+    },
+    {
+      "id": "import:androidx.collection",
+      "status": "partial",
+      "usage": {
+        "files": 308,
+        "importLines": 308,
+        "usageLines": 440
+      }
+    },
+    {
+      "id": "import:androidx.coordinatorlayout",
+      "status": "none",
+      "usage": {
+        "files": 88,
+        "importLines": 88,
+        "usageLines": 176
+      }
+    },
+    {
+      "id": "import:androidx.documentfile",
+      "status": "partial",
+      "usage": {
+        "files": 660,
+        "importLines": 660,
+        "usageLines": 2420
+      }
+    },
+    {
+      "id": "import:androidx.exifinterface",
+      "status": "none",
+      "usage": {
+        "files": 176,
+        "importLines": 176,
+        "usageLines": 572
+      }
+    },
+    {
+      "id": "import:androidx.media",
+      "status": "none",
+      "usage": {
+        "files": 176,
+        "importLines": 308,
+        "usageLines": 484
+      }
+    },
+    {
+      "id": "import:androidx.media3",
+      "status": "none",
+      "usage": {
+        "files": 660,
+        "importLines": 2992,
+        "usageLines": 6776
+      }
+    },
+    {
+      "id": "import:androidx.navigation3",
+      "status": "none",
+      "usage": {
+        "files": 1144,
+        "importLines": 3388,
+        "usageLines": 10252
+      }
+    },
+    {
+      "id": "import:androidx.navigationevent",
+      "status": "none",
+      "usage": {
+        "files": 88,
+        "importLines": 264,
+        "usageLines": 308
+      }
+    },
+    {
+      "id": "import:androidx.room3",
+      "status": "none",
+      "usage": {
+        "files": 2591,
+        "importLines": 8560,
+        "usageLines": 24860
+      }
+    },
+    {
+      "id": "import:androidx.savedstate",
+      "status": "none",
+      "usage": {
+        "files": 132,
+        "importLines": 352,
+        "usageLines": 220
+      }
+    },
+    {
+      "id": "import:androidx.sqlite",
+      "status": "none",
+      "usage": {
+        "files": 177,
+        "importLines": 177,
+        "usageLines": 1981
+      }
+    },
+    {
+      "id": "import:androidx.test",
+      "status": "none",
+      "usage": {
+        "files": 880,
+        "importLines": 2068,
+        "usageLines": 2640
+      }
+    },
+    {
+      "id": "import:androidx.transition",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 44,
+        "usageLines": 132
+      }
+    },
+    {
+      "id": "import:androidx.vectordrawable",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 44,
+        "usageLines": 44
+      }
+    },
+    {
+      "id": "import:androidx.viewbinding",
+      "status": "none",
+      "usage": {
+        "files": 352,
+        "importLines": 352,
+        "usageLines": 1012
+      }
+    },
+    {
+      "id": "import:androidx.viewpager",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 44,
+        "usageLines": 88
+      }
+    },
+    {
+      "id": "import:androidx.viewpager2",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 44,
+        "usageLines": 220
+      }
+    },
+    {
+      "id": "import:androidx.webkit",
+      "status": "partial",
+      "usage": {
+        "files": 44,
+        "importLines": 88,
+        "usageLines": 352
+      }
+    },
+    {
+      "id": "import:androidx.window",
+      "status": "none",
+      "usage": {
+        "files": 176,
+        "importLines": 176,
+        "usageLines": 1144
+      }
+    },
+    {
+      "id": "import:cnames.structs",
+      "status": "manual",
+      "usage": {
+        "files": 63,
+        "importLines": 126,
+        "usageLines": 377
+      }
+    },
+    {
+      "id": "import:coil3",
+      "status": "none",
+      "usage": {
+        "files": 1144,
+        "importLines": 1804,
+        "usageLines": 3476
+      }
+    },
+    {
+      "id": "import:coil3.compose",
+      "status": "none",
+      "usage": {
+        "files": 1320,
+        "importLines": 1364,
+        "usageLines": 1628
+      }
+    },
+    {
+      "id": "import:coil3.decode",
+      "status": "none",
+      "usage": {
+        "files": 396,
+        "importLines": 572,
+        "usageLines": 1364
+      }
+    },
+    {
+      "id": "import:coil3.disk",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 44,
+        "usageLines": 88
+      }
+    },
+    {
+      "id": "import:coil3.fetch",
+      "status": "none",
+      "usage": {
+        "files": 132,
+        "importLines": 308,
+        "usageLines": 572
+      }
+    },
+    {
+      "id": "import:coil3.gif",
+      "status": "partial",
+      "usage": {
+        "files": 44,
+        "importLines": 88,
+        "usageLines": 88
+      }
+    },
+    {
+      "id": "import:coil3.intercept",
+      "status": "none",
+      "usage": {
+        "files": 88,
+        "importLines": 88,
+        "usageLines": 132
+      }
+    },
+    {
+      "id": "import:coil3.memory",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 44,
+        "usageLines": 44
+      }
+    },
+    {
+      "id": "import:coil3.request",
+      "status": "none",
+      "usage": {
+        "files": 1012,
+        "importLines": 2508,
+        "usageLines": 4532
+      }
+    },
+    {
+      "id": "import:coil3.size",
+      "status": "none",
+      "usage": {
+        "files": 616,
+        "importLines": 1012,
+        "usageLines": 1628
+      }
+    },
+    {
+      "id": "import:coil3.svg",
+      "status": "partial",
+      "usage": {
+        "files": 44,
+        "importLines": 44,
+        "usageLines": 44
+      }
+    },
+    {
+      "id": "import:coil3.transform",
+      "status": "none",
+      "usage": {
+        "files": 132,
+        "importLines": 132,
+        "usageLines": 220
+      }
+    },
+    {
+      "id": "import:com.bumptech.glide",
+      "status": "none",
+      "usage": {
+        "files": 836,
+        "importLines": 3520,
+        "usageLines": 6248
+      }
+    },
+    {
+      "id": "import:com.caverock.androidsvg",
+      "status": "partial",
+      "usage": {
+        "files": 132,
+        "importLines": 176,
+        "usageLines": 528
+      }
+    },
+    {
+      "id": "import:com.github.liuyueyi",
+      "status": "partial",
+      "usage": {
+        "files": 88,
+        "importLines": 176,
+        "usageLines": 528
+      }
+    },
+    {
+      "id": "import:com.google.android",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 44,
+        "usageLines": 44
+      }
+    },
+    {
+      "id": "import:com.google.mlkit",
+      "status": "partial",
+      "usage": {
+        "files": 44,
+        "importLines": 308,
+        "usageLines": 264
+      }
+    },
+    {
+      "id": "import:com.google.zxing",
+      "status": "partial",
+      "usage": {
+        "files": 220,
+        "importLines": 792,
+        "usageLines": 1672
+      }
+    },
+    {
+      "id": "import:com.jaredrummler.android",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 44,
+        "usageLines": 12188
+      }
+    },
+    {
+      "id": "import:com.jeremyliao.liveeventbus",
+      "status": "partial",
+      "usage": {
+        "files": 264,
+        "importLines": 352,
+        "usageLines": 748
+      }
+    },
+    {
+      "id": "import:com.king.camera",
+      "status": "partial",
+      "usage": {
+        "files": 44,
+        "importLines": 88,
+        "usageLines": 88
+      }
+    },
+    {
+      "id": "import:com.king.zxing",
+      "status": "partial",
+      "usage": {
+        "files": 88,
+        "importLines": 220,
+        "usageLines": 440
+      }
+    },
+    {
+      "id": "import:com.kyant.backdrop",
+      "status": "none",
+      "usage": {
+        "files": 880,
+        "importLines": 2728,
+        "usageLines": 4664
+      }
+    },
+    {
+      "id": "import:com.kyant.capsule",
+      "status": "none",
+      "usage": {
+        "files": 176,
+        "importLines": 176,
+        "usageLines": 748
+      }
+    },
+    {
+      "id": "import:com.materialkolor",
+      "status": "none",
+      "usage": {
+        "files": 220,
+        "importLines": 352,
+        "usageLines": 968
+      }
+    },
+    {
+      "id": "import:com.materialkolor.dynamiccolor",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 44,
+        "usageLines": 132
+      }
+    },
+    {
+      "id": "import:com.materialkolor.quantize",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 44,
+        "usageLines": 44
+      }
+    },
+    {
+      "id": "import:com.materialkolor.score",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 44,
+        "usageLines": 44
+      }
+    },
+    {
+      "id": "import:com.mikepenz.aboutlibraries",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 132,
+        "usageLines": 132
+      }
+    },
+    {
+      "id": "import:dev.chrisbanes.haze",
+      "status": "none",
+      "usage": {
+        "files": 616,
+        "importLines": 1408,
+        "usageLines": 2552
+      }
+    },
+    {
+      "id": "import:io.ktor.client",
+      "status": "none",
+      "usage": {
+        "files": 82,
+        "importLines": 533,
+        "usageLines": 1356
+      }
+    },
+    {
+      "id": "import:io.ktor.http",
+      "status": "none",
+      "usage": {
+        "files": 85,
+        "importLines": 211,
+        "usageLines": 6368
+      }
+    },
+    {
+      "id": "import:io.ktor.serialization",
+      "status": "none",
+      "usage": {
+        "files": 85,
+        "importLines": 85,
+        "usageLines": 6245
+      }
+    },
+    {
+      "id": "import:io.ktor.server",
+      "status": "none",
+      "usage": {
+        "files": 176,
+        "importLines": 528,
+        "usageLines": 9372
+      }
+    },
+    {
+      "id": "import:io.ktor.utils",
+      "status": "none",
+      "usage": {
+        "files": 85,
+        "importLines": 126,
+        "usageLines": 126
+      }
+    },
+    {
+      "id": "import:io.ktor.websocket",
+      "status": "none",
+      "usage": {
+        "files": 132,
+        "importLines": 308,
+        "usageLines": 3520
+      }
+    },
+    {
+      "id": "import:io.noties.markwon",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 176,
+        "usageLines": 176
+      }
+    },
+    {
+      "id": "import:kotlinx.atomicfu",
+      "status": "manual",
+      "usage": {
+        "files": 41,
+        "importLines": 41,
+        "usageLines": 41
+      }
+    },
+    {
+      "id": "import:kotlinx.atomicfu.locks",
+      "status": "manual",
+      "usage": {
+        "files": 2,
+        "importLines": 4,
+        "usageLines": 6
+      }
+    },
+    {
+      "id": "import:kotlinx.cinterop",
+      "status": "manual",
+      "usage": {
+        "files": 364,
+        "importLines": 1246,
+        "usageLines": 15930
+      }
+    },
+    {
+      "id": "import:kotlinx.datetime",
+      "status": "partial",
+      "usage": {
+        "files": 132,
+        "importLines": 528,
+        "usageLines": 440
+      }
+    },
+    {
+      "id": "import:kotlinx.parcelize",
+      "status": "partial",
+      "usage": {
+        "files": 880,
+        "importLines": 1100,
+        "usageLines": 1628
+      }
+    },
+    {
+      "id": "import:me.saket.telephoto",
+      "status": "none",
+      "usage": {
+        "files": 264,
+        "importLines": 880,
+        "usageLines": 2156
+      }
+    },
+    {
+      "id": "import:me.zhanghai.android",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 132,
+        "usageLines": 2596
+      }
+    },
+    {
+      "id": "import:okio",
+      "status": "partial",
+      "usage": {
+        "files": 752,
+        "importLines": 1544,
+        "usageLines": 3305
+      }
+    },
+    {
+      "id": "import:okio.Path.Companion",
+      "status": "partial",
+      "usage": {
+        "files": 132,
+        "importLines": 132,
+        "usageLines": 132
+      }
+    },
+    {
+      "id": "import:org.apache.commons",
+      "status": "partial",
+      "usage": {
+        "files": 399,
+        "importLines": 399,
+        "usageLines": 711
+      }
+    },
+    {
+      "id": "import:org.chromium.base",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 44,
+        "usageLines": 44
+      }
+    },
+    {
+      "id": "import:org.chromium.net",
+      "status": "none",
+      "usage": {
+        "files": 396,
+        "importLines": 792,
+        "usageLines": 1716
+      }
+    },
+    {
+      "id": "import:org.intellij.lang",
+      "status": "auto",
+      "usage": {
+        "files": 265,
+        "importLines": 265,
+        "usageLines": 1585
+      }
+    },
+    {
+      "id": "import:org.intellij.markdown",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 396,
+        "usageLines": 3696
+      }
+    },
+    {
+      "id": "import:org.jetbrains.skia",
+      "status": "manual",
+      "usage": {
+        "files": 1,
+        "importLines": 5,
+        "usageLines": 7
+      }
+    },
+    {
+      "id": "import:org.json",
+      "status": "partial",
+      "usage": {
+        "files": 705,
+        "importLines": 837,
+        "usageLines": 2906
+      }
+    },
+    {
+      "id": "import:org.koin.android",
+      "status": "partial",
+      "usage": {
+        "files": 352,
+        "importLines": 396,
+        "usageLines": 1936
+      }
+    },
+    {
+      "id": "import:org.koin.androidx",
+      "status": "partial",
+      "usage": {
+        "files": 3212,
+        "importLines": 3212,
+        "usageLines": 8536
+      }
+    },
+    {
+      "id": "import:org.koin.compose",
+      "status": "partial",
+      "usage": {
+        "files": 1100,
+        "importLines": 1100,
+        "usageLines": 1452
+      }
+    },
+    {
+      "id": "import:org.koin.core",
+      "status": "partial",
+      "usage": {
+        "files": 4665,
+        "importLines": 6161,
+        "usageLines": 18967
+      }
+    },
+    {
+      "id": "import:org.koin.dsl",
+      "status": "partial",
+      "usage": {
+        "files": 1144,
+        "importLines": 1144,
+        "usageLines": 1144
+      }
+    },
+    {
+      "id": "import:org.koin.java",
+      "status": "partial",
+      "usage": {
+        "files": 220,
+        "importLines": 220,
+        "usageLines": 2112
+      }
+    },
+    {
+      "id": "import:org.mozilla.javascript",
+      "status": "none",
+      "usage": {
+        "files": 1320,
+        "importLines": 3300,
+        "usageLines": 29788
+      }
+    },
+    {
+      "id": "import:org.robolectric",
+      "status": "none",
+      "usage": {
+        "files": 5896,
+        "importLines": 10824,
+        "usageLines": 16764
+      }
+    },
+    {
+      "id": "import:org.robolectric.Shadows",
+      "status": "none",
+      "usage": {
+        "files": 484,
+        "importLines": 484,
+        "usageLines": 1320
+      }
+    },
+    {
+      "id": "import:org.robolectric.annotation",
+      "status": "none",
+      "usage": {
+        "files": 5896,
+        "importLines": 8932,
+        "usageLines": 16148
+      }
+    },
+    {
+      "id": "import:org.seimicrawler.xpath",
+      "status": "none",
+      "usage": {
+        "files": 88,
+        "importLines": 132,
+        "usageLines": 616
+      }
+    },
+    {
+      "id": "import:org.xmlpull.v1",
+      "status": "partial",
+      "usage": {
+        "files": 353,
+        "importLines": 531,
+        "usageLines": 2118
+      }
+    },
+    {
+      "id": "import:platform.ArkTS.ArkTS_Napi_NativeModule",
+      "status": "manual",
+      "usage": {
+        "files": 85,
+        "importLines": 170,
+        "usageLines": 85
+      }
+    },
+    {
+      "id": "import:platform.posix",
+      "status": "manual",
+      "usage": {
+        "files": 189,
+        "importLines": 1124,
+        "usageLines": 10546
+      }
+    },
+    {
+      "id": "import:quickjs",
+      "status": "manual",
+      "usage": {
+        "files": 94,
+        "importLines": 94,
+        "usageLines": 12351
+      }
+    },
+    {
+      "id": "import:sh.calvin.reorderable",
+      "status": "none",
+      "usage": {
+        "files": 1144,
+        "importLines": 1760,
+        "usageLines": 2024
+      }
+    },
+    {
+      "id": "import:splitties.init",
+      "status": "none",
+      "usage": {
+        "files": 9288,
+        "importLines": 9288,
+        "usageLines": 25969
+      }
+    },
+    {
+      "id": "import:splitties.resources",
+      "status": "none",
+      "usage": {
+        "files": 44,
+        "importLines": 44,
+        "usageLines": 220
+      }
+    },
+    {
+      "id": "import:splitties.systemservices",
+      "status": "none",
+      "usage": {
+        "files": 1012,
+        "importLines": 1540,
+        "usageLines": 2596
+      }
+    },
+    {
+      "id": "import:splitties.views",
+      "status": "none",
+      "usage": {
+        "files": 440,
+        "importLines": 528,
+        "usageLines": 880
+      }
+    },
+    {
+      "id": "import:timber.log",
+      "status": "partial",
+      "usage": {
+        "files": 132,
+        "importLines": 132,
+        "usageLines": 352
+      }
+    },
+    {
+      "id": "import:top.yukonga.miuix",
+      "status": "none",
+      "usage": {
+        "files": 2948,
+        "importLines": 8536,
+        "usageLines": 17204
+      }
+    },
+    {
+      "id": "import:typography",
+      "status": "manual",
+      "usage": {
+        "files": 1,
+        "importLines": 16,
+        "usageLines": 16
+      }
+    },
+    {
+      "id": "import:ui.feice.mochi",
+      "status": "none",
+      "usage": {
+        "files": 1320,
+        "importLines": 4048,
+        "usageLines": 5060
+      }
+    },
+    {
+      "id": "io.coil-kt.coil3:coil-compose",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.coil-kt.coil3:coil-gif",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.coil-kt.coil3:coil-network-okhttp",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.coil-kt.coil3:coil-svg",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.github.feice11:mochi-compose",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.github.feice11:mochi-ios",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.github.kyant0:backdrop",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.github.kyant0:capsule",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.insert-koin:koin-android",
+      "status": "partial",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.insert-koin:koin-androidx-compose",
+      "status": "partial",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.insert-koin:koin-bom",
+      "status": "partial",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.insert-koin:koin-compose-viewmodel",
+      "status": "partial",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.insert-koin:koin-core",
+      "status": "partial",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.ktor:ktor-client-cio",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.ktor:ktor-client-content-negotiation",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.ktor:ktor-client-core",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.ktor:ktor-client-logging",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.ktor:ktor-client-websockets",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.ktor:ktor-serialization-gson",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.ktor:ktor-serialization-kotlinx-json",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.ktor:ktor-server-cio",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.ktor:ktor-server-content-negotiation",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.ktor:ktor-server-core",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.ktor:ktor-server-cors",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.ktor:ktor-server-websockets",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.noties.markwon:core",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.noties.markwon:ext-tables",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.noties.markwon:html",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "io.noties.markwon:image-glide",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "junit:junit",
+      "status": "none",
+      "usage": {
+        "files": 21472,
+        "importLines": 77572,
+        "usageLines": 726220
+      }
+    },
+    {
+      "id": "legado-cmp:shared",
+      "status": "manual",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "me.saket.telephoto:zoomable-image-coil3",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "me.zhanghai.android.libarchive:library",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "org.apache.commons:commons-text",
+      "status": "partial",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "org.jetbrains.compose.export:export",
+      "status": "manual",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "org.jetbrains.compose.runtime:runtime",
+      "status": "manual",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "org.jetbrains.compose.ui:ui",
+      "status": "manual",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "org.jetbrains.kotlin:kotlin-stdlib",
+      "status": "auto",
+      "usage": {
+        "files": 14525,
+        "importLines": 23758,
+        "usageLines": 55238
+      }
+    },
+    {
+      "id": "org.jetbrains.kotlinx:atomicfu",
+      "status": "manual",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "org.jetbrains.kotlinx:kotlinx-collections-immutable",
+      "status": "none",
+      "usage": {
+        "files": 8389,
+        "importLines": 17668,
+        "usageLines": 36750
+      }
+    },
+    {
+      "id": "org.jetbrains.kotlinx:kotlinx-coroutines",
+      "status": "partial",
+      "usage": {
+        "files": 36328,
+        "importLines": 139185,
+        "usageLines": 451257
+      }
+    },
+    {
+      "id": "org.jetbrains.kotlinx:kotlinx-datetime",
+      "status": "partial",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "org.jetbrains.kotlinx:kotlinx-serialization-json",
+      "status": "none",
+      "usage": {
+        "files": 2573,
+        "importLines": 5922,
+        "usageLines": 57516
+      }
+    },
+    {
+      "id": "org.jetbrains:markdown-jvm",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "org.jsoup:jsoup",
+      "status": "none",
+      "usage": {
+        "files": 1058,
+        "importLines": 2379,
+        "usageLines": 6780
+      }
+    },
+    {
+      "id": "org.mozilla:rhino",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "org.robolectric:robolectric",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "sh.calvin.reorderable:reorderable",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "top.yukonga.miuix.kmp:miuix-blur-android",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "top.yukonga.miuix.kmp:miuix-core",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "top.yukonga.miuix.kmp:miuix-icons-android",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "top.yukonga.miuix.kmp:miuix-preference-android",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    },
+    {
+      "id": "top.yukonga.miuix.kmp:miuix-ui-android",
+      "status": "none",
+      "usage": {
+        "files": 0,
+        "importLines": 0,
+        "usageLines": 0
+      }
+    }
+  ]
+}

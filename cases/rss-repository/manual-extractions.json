@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "RssSourceDao",
+    "BookSourceDao",
+    "RssArticleDao",
+    "CacheDao",
+    "AppDatabase",
+    "appDb",
+    "RssSource",
+    "BookSource",
+    "BookSourcePart",
+    "BaseSource",
+    "SourceConfig",
+    "AppCacheManager",
+    "Coroutine",
+    "ReadBook",
+    "AudioPlay",
+    "NetworkUtils",
+    "EncoderUtils",
+    "splitties.init",
+    "android.content",
+    "androidx.annotation.IntDef",
+    "kotlinx.coroutines"
+  ],
+  "stubs": [
+    {
+      "symbol": "android/Context",
+      "path": "stubs/android/Context.kt",
+      "content": "package android.content\n\nimport java.io.InputStream\n\n// 最小替身：SourceHelp 只用到 appCtx.assets.open(name)\nclass AssetManager {\n    val files: MutableMap<String, ByteArray> = mutableMapOf()\n\n    fun open(name: String): InputStream {\n        val content = files[name] ?: throw IllegalStateException(\"stub assets: missing \" + name)\n        return content.inputStream()\n    }\n}\n\nopen class Context {\n    val assets: AssetManager = AssetManager()\n}\n"
+    },
+    {
+      "symbol": "annotation/IntDef",
+      "path": "stubs/annotation/IntDef.kt",
+      "content": "package androidx.annotation\n\n// 平台模式缺口（#25）：SourceType 是 include 文件且用 @IntDef\n@Retention(AnnotationRetention.SOURCE)\n@Target(AnnotationTarget.CLASS)\nannotation class IntDef(vararg val value: Int)\n"
+    },
+    {
+      "symbol": "coroutines/Coroutines",
+      "path": "stubs/coroutines/Coroutines.kt",
+      "content": "package kotlinx.coroutines\n\nimport kotlin.coroutines.CoroutineContext\nimport kotlin.coroutines.EmptyCoroutineContext\n\n// 最小替身：withContext 直接在当前线程执行\ninterface CoroutineScope\n\nprivate object SyncScope : CoroutineScope\n\nobject Dispatchers {\n    val IO: CoroutineContext = EmptyCoroutineContext\n    val Default: CoroutineContext = EmptyCoroutineContext\n    val Main: CoroutineContext = EmptyCoroutineContext\n}\n\nsuspend fun <T> withContext(context: CoroutineContext, block: suspend CoroutineScope.() -> T): T =\n    block(SyncScope)\n"
+    },
+    {
+      "symbol": "coroutines/Flow",
+      "path": "stubs/coroutines/Flow.kt",
+      "content": "package kotlinx.coroutines.flow\n\n// 最小替身：仓库只把 dao 的 Flow 原样返回，不收集\ninterface Flow<T>\n"
+    },
+    {
+      "symbol": "dao/OtherDaos",
+      "path": "stubs/dao/OtherDaos.kt",
+      "content": "package io.legado.app.data.dao\n\nimport io.legado.app.data.entities.BookSource\nimport io.legado.app.data.entities.BookSourcePart\n\n// 最小替身：SourceHelp 的 book/文章/缓存三个 dao 的用面子集（上游均非挂起）\ninterface BookSourceDao {\n    val maxOrder: Int\n    val minOrder: Int\n    val hasDuplicateOrder: Boolean\n    val allPart: List<BookSourcePart>\n    fun getBookSource(key: String): BookSource?\n    fun delete(key: String)\n    fun enable(key: String, enable: Boolean)\n    fun insert(vararg bookSource: BookSource)\n    fun upOrder(sources: List<BookSourcePart>)\n}\n\nclass BookSourceDaoStub : BookSourceDao {\n    val calls: MutableList<String> = mutableListOf()\n    var maxOrderValue = 0\n    var minOrderValue = 0\n    var duplicateOrder = false\n    var allPartValue: List<BookSourcePart> = emptyList()\n    var byKey: BookSource? = null\n\n    override val maxOrder: Int get() = maxOrderValue\n    override val minOrder: Int get() = minOrderValue\n    override val hasDuplicateOrder: Boolean get() = duplicateOrder\n    override val allPart: List<BookSourcePart> get() = allPartValue\n\n    override fun getBookSource(key: String): BookSource? {\n        calls.add(\"getBookSource:\" + key)\n        return byKey\n    }\n\n    override fun delete(key: String) {\n        calls.add(\"delete:\" + key)\n    }\n\n    override fun enable(key: String, enable: Boolean) {\n        calls.add(\"enable:\" + key + \":\" + enable)\n    }\n\n    override fun insert(vararg bookSource: BookSource) {\n        calls.add(\"insert:\" + bookSource.joinToString(\",\") { it.bookSourceUrl })\n    }\n\n    override fun upOrder(sources: List<BookSourcePart>) {\n        calls.add(\"upOrder:\" + sources.joinToString(\",\") { it.bookSourceUrl + \"#\" + it.customOrder })\n    }\n}\n\ninterface RssArticleDao {\n    fun delete(key: String)\n}\n\nclass RssArticleDaoStub : RssArticleDao {\n    val calls: MutableList<String> = mutableListOf()\n\n    override fun delete(key: String) {\n        calls.add(\"delete:\" + key)\n    }\n}\n\ninterface CacheDao {\n    fun deleteSourceVariables(key: String)\n}\n\nclass CacheDaoStub : CacheDao {\n    val calls: MutableList<String> = mutableListOf()\n\n    override fun deleteSourceVariables(key: String) {\n        calls.add(\"deleteSourceVariables:\" + key)\n    }\n}\n"
+    },
+    {
+      "symbol": "dao/RssSourceDao",
+      "path": "stubs/dao/RssSourceDao.kt",
+      "content": "package io.legado.app.data.dao\n\nimport io.legado.app.data.entities.RssSource\nimport kotlinx.coroutines.flow.Flow\n\n// 最小替身：真实 @Dao 160 行；签名按 RssRepository/SourceHelp 的用面子集（非挂起方法按上游保持非挂起）\ninterface RssSourceDao {\n    val all: List<RssSource>\n    val minOrder: Int\n    val maxOrder: Int\n\n    fun flowEnabled(): Flow<List<RssSource>>\n    fun flowEnabled(searchKey: String): Flow<List<RssSource>>\n    fun flowEnabledByGroup(group: String): Flow<List<RssSource>>\n    fun flowEnabledGroups(): Flow<List<String>>\n    fun flowAll(): Flow<List<RssSource>>\n    fun flowGroups(): Flow<List<String>>\n\n    fun getByKey(key: String): RssSource?\n    fun getRssSources(vararg sourceUrls: String): List<RssSource>\n    fun getByGroup(group: String): List<RssSource>\n    fun insert(vararg rssSource: RssSource)\n    fun update(vararg rssSource: RssSource)\n    suspend fun updateRedirectPolicy(sourceUrl: String, redirectPolicy: String)\n    fun delete(sourceUrl: String)\n    fun enable(sourceUrl: String, enable: Boolean)\n}\n\nclass EmptyFlow<T> : Flow<T>\n\n// 可观测替身：记录调用序与参数，数据由场景配置\nclass RssSourceDaoStub : RssSourceDao {\n    val calls: MutableList<String> = mutableListOf()\n    var allValue: List<RssSource> = emptyList()\n    var minOrderValue: Int = 0\n    var maxOrderValue: Int = 0\n    var byKey: RssSource? = null\n    var byIds: List<RssSource> = emptyList()\n    var byGroup: List<RssSource> = emptyList()\n\n    fun reset() {\n        calls.clear()\n        allValue = emptyList()\n        minOrderValue = 0\n        maxOrderValue = 0\n        byKey = null\n        byIds = emptyList()\n        byGroup = emptyList()\n    }\n\n    override val all: List<RssSource> get() = allValue\n    override val minOrder: Int get() = minOrderValue\n    override val maxOrder: Int get() = maxOrderValue\n\n    override fun flowEnabled(): Flow<List<RssSource>> {\n        calls.add(\"flowEnabled\")\n        return EmptyFlow()\n    }\n\n    override fun flowEnabled(searchKey: String): Flow<List<RssSource>> {\n        calls.add(\"flowEnabled:\" + searchKey)\n        return EmptyFlow()\n    }\n\n    override fun flowEnabledByGroup(group: String): Flow<List<RssSource>> {\n        calls.add(\"flowEnabledByGroup:\" + group)\n        return EmptyFlow()\n    }\n\n    override fun flowEnabledGroups(): Flow<List<String>> {\n        calls.add(\"flowEnabledGroups\")\n        return EmptyFlow()\n    }\n\n    override fun flowAll(): Flow<List<RssSource>> {\n        calls.add(\"flowAll\")\n        return EmptyFlow()\n    }\n\n    override fun flowGroups(): Flow<List<String>> {\n        calls.add(\"flowGroups\")\n        return EmptyFlow()\n    }\n\n    override fun getByKey(key: String): RssSource? {\n        calls.add(\"getByKey:\" + key)\n        return byKey\n    }\n\n    override fun getRssSources(vararg sourceUrls: String): List<RssSource> {\n        calls.add(\"getRssSources:\" + sourceUrls.joinToString(\",\"))\n        return byIds\n    }\n\n    override fun getByGroup(group: String): List<RssSource> {\n        calls.add(\"getByGroup:\" + group)\n        return byGroup\n    }\n\n    override fun insert(vararg rssSource: RssSource) {\n        calls.add(\"insert:\" + rssSource.joinToString(\",\") { it.sourceUrl })\n    }\n\n    override fun update(vararg rssSource: RssSource) {\n        calls.add(\"update:\" + rssSource.joinToString(\",\") { it.sourceUrl + \"#\" + it.customOrder + \"#\" + it.enabled + \"#\" + it.sourceGroup })\n    }\n\n    override suspend fun updateRedirectPolicy(sourceUrl: String, redirectPolicy: String) {\n        calls.add(\"updateRedirectPolicy:\" + sourceUrl + \":\" + redirectPolicy)\n    }\n\n    override fun delete(sourceUrl: String) {\n        calls.add(\"delete:\" + sourceUrl)\n    }\n\n    override fun enable(sourceUrl: String, enable: Boolean) {\n        calls.add(\"enable:\" + sourceUrl + \":\" + enable)\n    }\n}\n"
+    },
+    {
+      "symbol": "db/AppDatabase",
+      "path": "stubs/db/AppDatabase.kt",
+      "content": "package io.legado.app.data\n\nimport io.legado.app.data.dao.BookSourceDao\nimport io.legado.app.data.dao.BookSourceDaoStub\nimport io.legado.app.data.dao.CacheDao\nimport io.legado.app.data.dao.CacheDaoStub\nimport io.legado.app.data.dao.RssArticleDao\nimport io.legado.app.data.dao.RssArticleDaoStub\nimport io.legado.app.data.dao.RssSourceDao\nimport io.legado.app.data.dao.RssSourceDaoStub\n\n// 最小替身：真实 appDb 是 Room 单例；runInTransaction 直接执行\nclass AppDatabase {\n    val rssSourceDao: RssSourceDao = RssSourceDaoStub()\n    val bookSourceDao: BookSourceDao = BookSourceDaoStub()\n    val rssArticleDao: RssArticleDao = RssArticleDaoStub()\n    val cacheDao: CacheDao = CacheDaoStub()\n\n    fun <T> runInTransaction(block: () -> T): T = block()\n}\n\nval appDb: AppDatabase by lazy { AppDatabase() }\n"
+    },
+    {
+      "symbol": "entities/BaseSource",
+      "path": "stubs/entities/BaseSource.kt",
+      "content": "package io.legado.app.data.entities\n\n// 最小替身：只保留 SourceHelp.getSource 需要的 getKey()\ninterface BaseSource {\n    fun getKey(): String\n}\n"
+    },
+    {
+      "symbol": "entities/BookSource",
+      "path": "stubs/entities/BookSource.kt",
+      "content": "package io.legado.app.data.entities\n\n// 最小替身：SourceHelp 只读 bookSourceUrl / bookSourceName 与排序字段\ndata class BookSource(\n    var bookSourceUrl: String = \"\",\n    var bookSourceName: String = \"\",\n    var customOrder: Int = 0,\n) : BaseSource {\n    override fun getKey(): String = bookSourceUrl\n}\n"
+    },
+    {
+      "symbol": "entities/BookSourcePart",
+      "path": "stubs/entities/BookSourcePart.kt",
+      "content": "package io.legado.app.data.entities\n\n// 最小替身：adjustSortNumber 用 allPart + customOrder\ndata class BookSourcePart(\n    var bookSourceUrl: String = \"\",\n    var customOrder: Int = 0,\n)\n"
+    },
+    {
+      "symbol": "entities/RssSource",
+      "path": "stubs/entities/RssSource.kt",
+      "content": "package io.legado.app.data.entities\n\n// 最小替身：字段按上游 RssSource 的用面子集；addGroup/removeGroup 复刻上游实现\n// （splitNotBlank(AppPattern.splitGroupRegex) + toHashSet + TextUtils.join(\",\")）\ndata class RssSource(\n    var sourceUrl: String = \"\",\n    var sourceName: String = \"\",\n    var sourceGroup: String? = null,\n    var sourceComment: String? = null,\n    var enabled: Boolean = true,\n    var customOrder: Int = 0,\n) : BaseSource {\n\n    override fun getKey(): String = sourceUrl\n\n    fun addGroup(groups: String): RssSource {\n        sourceGroup?.splitNotBlank(Regex(\"[,;，；]\"))?.toHashSet()?.let { set ->\n            set.addAll(groups.splitNotBlank(Regex(\"[,;，；]\")))\n            sourceGroup = set.joinToString(\",\")\n        }\n        if (sourceGroup.isNullOrBlank()) sourceGroup = groups\n        return this\n    }\n\n    fun removeGroup(groups: String): RssSource {\n        sourceGroup?.splitNotBlank(Regex(\"[,;，；]\"))?.toHashSet()?.let { set ->\n            set.removeAll(groups.splitNotBlank(Regex(\"[,;，；]\")).toSet())\n            sourceGroup = set.joinToString(\",\")\n        }\n        return this\n    }\n}\n\n// 与上游 StringExtensions.splitNotBlank(regex) 等价\nprivate fun String.splitNotBlank(regex: Regex): List<String> =\n    split(regex).map { it.trim() }.filterNot { it.isBlank() }\n"
+    },
+    {
+      "symbol": "help/AppCacheManager",
+      "path": "stubs/help/AppCacheManager.kt",
+      "content": "package io.legado.app.help\n\n// 最小替身：只保留 clearSourceVariables，并记录调用\nobject AppCacheManager {\n    val calls: MutableList<String> = mutableListOf()\n\n    fun clearSourceVariables() {\n        calls.add(\"clearSourceVariables\")\n    }\n}\n"
+    },
+    {
+      "symbol": "help/Coroutine",
+      "path": "stubs/help/Coroutine.kt",
+      "content": "package io.legado.app.help.coroutine\n\n// 最小替身：SourceHelp 只用到 Coroutine.async { ... }；这里同步执行\nobject Coroutine {\n    fun <T> async(block: suspend () -> T): T? = null\n}\n"
+    },
+    {
+      "symbol": "help/SourceConfig",
+      "path": "stubs/help/SourceConfig.kt",
+      "content": "package io.legado.app.help.config\n\n// 最小替身：只保留 removeSource，并记录被删的 key\nobject SourceConfig {\n    val removed: MutableList<String> = mutableListOf()\n\n    fun removeSource(key: String) {\n        removed.add(key)\n    }\n}\n"
+    },
+    {
+      "symbol": "model/Runtime",
+      "path": "stubs/model/Runtime.kt",
+      "content": "package io.legado.app.model\n\nimport io.legado.app.data.entities.BookSource\n\n// 最小替身：SourceHelp.getSource 先看正在阅读/播放的源\nobject ReadBook {\n    var bookSource: BookSource? = null\n}\n\nobject AudioPlay {\n    var bookSource: BookSource? = null\n}\n"
+    },
+    {
+      "symbol": "splitties/Init",
+      "path": "stubs/splitties/Init.kt",
+      "content": "package splitties.init\n\nimport android.content.Context\n\n// 最小替身：真实 splitties 的 appCtx 由 AndroidX Startup 注入\nval appCtx: Context = Context()\n"
+    },
+    {
+      "symbol": "utils/Helpers",
+      "path": "stubs/utils/Helpers.kt",
+      "content": "package io.legado.app.utils\n\nimport android.content.Context\n\n// 最小替身：EncoderUtils/NetworkUtils/splitNotBlank/toastOnUi 的用面子集\nobject EncoderUtils {\n    fun base64Decode(text: String): String = \"decoded:\" + text\n}\n\nobject NetworkUtils {\n    var baseUrl: String? = null\n\n    fun getBaseUrl(url: String?): String? = baseUrl\n}\n\nfun String.splitNotBlank(regex: Regex, limit: Int = 0): Array<String> =\n    split(regex, limit).map { it.trim() }.filterNot { it.isBlank() }.toTypedArray()\n\nfun String.splitNotBlank(vararg delimiter: String, limit: Int = 0): Array<String> =\n    split(*delimiter, limit = limit).map { it.trim() }.filterNot { it.isBlank() }.toTypedArray()\n\nfun Context.toastOnUi(message: CharSequence?) {\n    ToastLog.messages.add(message?.toString() ?: \"null\")\n}\n\nfun Context.toastOnUi(message: Int) {\n    ToastLog.messages.add(\"res:\" + message)\n}\n\nobject ToastLog {\n    val messages: MutableList<String> = mutableListOf()\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "id": "regex-cast-store",
+  "title": "正则角色规则 Store（S 档半自动切片：9 文件闭包 / 197 行 TS / 11 场景）",
+  "lang": "jvm",
+  "mode": "stages",
+  "upstream": {
+    "paths": [
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/help/readaloud/cast"
+    ],
+    "license": "GPL-3.0",
+    "inRepo": false,
+    "note": "上游 Kotlin 源码不入库；闭包由 prepare.mjs 依据 ${refs}/s1/closure-min 就位（缺失时 golden stage SKIP）"
+  },
+  "external": {
+    "refsEnv": "ARKTS_PORT_CASE_REFS",
+    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+  },
+  "defaults": {
+    "sdkEnv": "OHOS_BASE_SDK_HOME",
+    "hvigorEnv": "HVIGOR_HOME"
+  },
+  "stages": [
+    {
+      "name": "prepare",
+      "title": "harness 与 stub 就位（闭包内）",
+      "argv": [
+        "node",
+        "cases/regex-cast-store/prepare.mjs",
+        "--refs",
+        "${refs}"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "golden",
+      "title": "golden 稳定（11 场景，两次逐字节一致）",
+      "argv": [
+        "node",
+        "cli/gen-golden.ts",
+        "--lang",
+        "jvm",
+        "--src",
+        "${refs}/s1/closure-min",
+        "--main",
+        "${refs}/s1/closure-min/Main.kt",
+        "--manual-extractions",
+        "cases/regex-cast-store/manual-extractions.json",
+        "--out",
+        "out/case/regex-cast-store/golden",
+        "--json"
+      ],
+      "optional": true,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "replay",
+      "title": "重放 11 场景（13 项）",
+      "argv": [
+        "node",
+        "--experimental-strip-types",
+        "cases/regex-cast-store/src/replay.ts"
+      ],
+      "stdoutFile": "out/case/regex-cast-store/actual.json",
+      "optional": false
+    },
+    {
+      "name": "fidelity",
+      "title": "保真 100%（13/13）",
+      "argv": [
+        "node",
+        "cli/verify-fidelity.ts",
+        "--golden",
+        "cases/regex-cast-store/golden.json",
+        "--actual",
+        "out/case/regex-cast-store/actual.json",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "fidelityPct": 100,
+          "sameItems": 13,
+          "totalItems": 13
+        }
+      }
+    },
+    {
+      "name": "adapt",
+      "title": "适配残留 0",
+      "argv": [
+        "node",
+        "cli/adapt-arkts.ts",
+        "--src",
+        "cases/regex-cast-store/src/store-only",
+        "--out",
+        "out/case/regex-cast-store/ets",
+        "--ets",
+        "--report",
+        "out/case/regex-cast-store/adapt-report.json",
+        "--fail-on-residual"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    }
+  ]
+}

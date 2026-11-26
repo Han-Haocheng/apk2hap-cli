@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "id": "http-tts-synthesis-limiter",
+  "title": "TTS 合成并发限流（S 档切片：1 文件闭包 / 配额窗口·唤醒重检·取消路径）",
+  "lang": "jvm",
+  "mode": "stages",
+  "upstream": {
+    "paths": [
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/help/readaloud/playback"
+    ],
+    "license": "GPL-3.0",
+    "inRepo": false,
+    "note": "上游源码不入库；闭包由 prepare.mjs 依据 ${refs}/b2/http-tts-synthesis-limiter/closure-min"
+  },
+  "external": {
+    "refsEnv": "ARKTS_PORT_CASE_REFS",
+    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+  },
+  "defaults": {
+    "sdkEnv": "OHOS_BASE_SDK_HOME",
+    "hvigorEnv": "HVIGOR_HOME"
+  },
+  "stages": [
+    {
+      "name": "prepare",
+      "title": "harness 就位（闭包保持干净）",
+      "argv": [
+        "node",
+        "cases/http-tts-synthesis-limiter/prepare.mjs",
+        "--refs",
+        "${refs}"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "golden",
+      "title": "golden 稳定（9 场景 / 12 项）",
+      "argv": [
+        "node",
+        "cli/gen-golden.ts",
+        "--lang",
+        "jvm",
+        "--src",
+        "${refs}/b2/http-tts-synthesis-limiter/closure-min",
+        "--main",
+        "${refs}/b2/http-tts-synthesis-limiter/closure-min/Main.kt",
+        "--manual-extractions",
+        "cases/http-tts-synthesis-limiter/manual-extractions.json",
+        "--out",
+        "out/case/http-tts-synthesis-limiter/golden",
+        "--json"
+      ],
+      "optional": true,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "replay",
+      "title": "重放 9 场景（12 项）",
+      "argv": [
+        "node",
+        "--experimental-strip-types",
+        "cases/http-tts-synthesis-limiter/src/replay.ts"
+      ],
+      "stdoutFile": "out/case/http-tts-synthesis-limiter/actual.json",
+      "optional": false
+    },
+    {
+      "name": "fidelity",
+      "title": "保真 100%（12/12）",
+      "argv": [
+        "node",
+        "cli/verify-fidelity.ts",
+        "--golden",
+        "cases/http-tts-synthesis-limiter/golden.json",
+        "--actual",
+        "out/case/http-tts-synthesis-limiter/actual.json",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "fidelityPct": 100,
+          "sameItems": 12,
+          "totalItems": 12
+        }
+      }
+    },
+    {
+      "name": "adapt",
+      "title": "适配残留 0",
+      "argv": [
+        "node",
+        "cli/adapt-arkts.ts",
+        "--src",
+        "cases/http-tts-synthesis-limiter/src/store-only",
+        "--out",
+        "out/case/http-tts-synthesis-limiter/ets",
+        "--ets",
+        "--report",
+        "out/case/http-tts-synthesis-limiter/adapt-report.json",
+        "--fail-on-residual"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    }
+  ]
+}

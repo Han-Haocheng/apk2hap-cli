@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "id": "cache-download-state-store",
+  "title": "缓存下载状态机（S 档切片 2：2 文件闭包 / 状态聚合与重算）",
+  "lang": "jvm",
+  "mode": "stages",
+  "upstream": {
+    "paths": [
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/model/cache"
+    ],
+    "license": "GPL-3.0",
+    "inRepo": false,
+    "note": "上游源码不入库；闭包由 prepare.mjs 依据 ${refs}/s2/closure-min"
+  },
+  "external": {
+    "refsEnv": "ARKTS_PORT_CASE_REFS",
+    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+  },
+  "defaults": {
+    "sdkEnv": "OHOS_BASE_SDK_HOME",
+    "hvigorEnv": "HVIGOR_HOME"
+  },
+  "stages": [
+    {
+      "name": "prepare",
+      "title": "harness 就位（闭包保持干净）",
+      "argv": [
+        "node",
+        "cases/cache-download-state-store/prepare.mjs",
+        "--refs",
+        "${refs}"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "golden",
+      "title": "golden 稳定（10 场景）",
+      "argv": [
+        "node",
+        "cli/gen-golden.ts",
+        "--lang",
+        "jvm",
+        "--src",
+        "${refs}/s2/closure-min",
+        "--main",
+        "${refs}/s2/closure-min/Main.kt",
+        "--manual-extractions",
+        "cases/cache-download-state-store/manual-extractions.json",
+        "--out",
+        "out/case/cache-download-state-store/golden",
+        "--json"
+      ],
+      "optional": true,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "replay",
+      "title": "重放 10 场景（11 项）",
+      "argv": [
+        "node",
+        "--experimental-strip-types",
+        "cases/cache-download-state-store/src/replay.ts"
+      ],
+      "stdoutFile": "out/case/cache-download-state-store/actual.json",
+      "optional": false
+    },
+    {
+      "name": "fidelity",
+      "title": "保真 100%（11/11）",
+      "argv": [
+        "node",
+        "cli/verify-fidelity.ts",
+        "--golden",
+        "cases/cache-download-state-store/golden.json",
+        "--actual",
+        "out/case/cache-download-state-store/actual.json",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "fidelityPct": 100,
+          "sameItems": 11,
+          "totalItems": 11
+        }
+      }
+    },
+    {
+      "name": "adapt",
+      "title": "适配残留 0",
+      "argv": [
+        "node",
+        "cli/adapt-arkts.ts",
+        "--src",
+        "cases/cache-download-state-store/src/store-only",
+        "--out",
+        "out/case/cache-download-state-store/ets",
+        "--ets",
+        "--report",
+        "out/case/cache-download-state-store/adapt-report.json",
+        "--fail-on-residual"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    }
+  ]
+}

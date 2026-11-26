@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "kotlinx.coroutines.flow",
+    "io.legado.app.data.entities.Book",
+    "io.legado.app.model.LegacyReaderSnapshot",
+    "io.legado.app.model.ReadBook"
+  ],
+  "stubs": [
+    {
+      "symbol": "kotlinx.coroutines.flow",
+      "path": "stubs/kotlinx_coroutines_flow.kt",
+      "content": "package kotlinx.coroutines.flow\n\n/**\n * 最小替身：只承载 ReaderSession 用到的接口面（构造 / 订阅 / tryEmit / 快照读取）。\n *\n * 语义约定（与真实 SharedFlow(replay=0, extraBufferCapacity=16) 的可观察面一致）：\n * - 没有订阅者时 tryEmit 丢弃事件（返回 true），丢弃次数由 droppedCount 累计；\n * - 有订阅者时按订阅顺序把事件追加到每个订阅者的队列。\n */\ninterface SharedFlow<T> {\n    fun subscribe(): MutableList<T>\n    fun droppedCount(): Int\n}\n\nclass MutableSharedFlow<T>(val extraBufferCapacity: Int = 0) : SharedFlow<T> {\n    private val subscribers = ArrayList<MutableList<T>>()\n    private var dropped = 0\n\n    fun tryEmit(value: T): Boolean {\n        if (subscribers.isEmpty()) {\n            dropped++\n            return true\n        }\n        for (subscriber in subscribers) subscriber.add(value)\n        return true\n    }\n\n    override fun subscribe(): MutableList<T> = ArrayList<T>().also { subscribers.add(it) }\n\n    override fun droppedCount(): Int = dropped\n}\n\nfun <T> MutableSharedFlow<T>.asSharedFlow(): SharedFlow<T> = this\n\ninterface StateFlow<T> {\n    val value: T\n}\n\nclass MutableStateFlow<T>(initial: T) : StateFlow<T> {\n    private var current: T = initial\n    override val value: T get() = current\n    fun set(value: T) {\n        current = value\n    }\n}\n\nfun <T> MutableStateFlow<T>.asStateFlow(): StateFlow<T> = this\n"
+    },
+    {
+      "symbol": "io.legado.app.data.entities.Book",
+      "path": "stubs/io_legado_app_data_entities_Book.kt",
+      "content": "package io.legado.app.data.entities\n\n/**\n * 最小替身：只保留 ReaderSession / BookProgress 读取的字段。\n * 真实 Book 是 Room 实体（515 行，带 Parcelable/Index）。\n */\ndata class Book(\n    val bookUrl: String,\n    val name: String,\n    val author: String,\n    val durChapterIndex: Int = 0,\n    val durChapterPos: Int = 0,\n    val durChapterTime: Long = 0L,\n    val durChapterTitle: String? = null,\n)\n"
+    },
+    {
+      "symbol": "io.legado.app.model.LegacyReaderSnapshot",
+      "path": "stubs/io_legado_app_model_LegacyReaderSnapshot.kt",
+      "content": "package io.legado.app.model\n\n/** 与上游 ReadBook.kt:112 的声明逐字段一致（纯标量 data class，无平台依赖）。 */\ndata class LegacyReaderSnapshot(\n    val bookUrl: String? = null,\n    val bookName: String? = null,\n    val chapterIndex: Int = 0,\n    val chapterPos: Int = 0,\n    val chapterCount: Int = 0,\n    val simulatedChapterCount: Int = 0,\n    val isLocalBook: Boolean = true,\n)\n"
+    },
+    {
+      "symbol": "io.legado.app.model.ReadBook",
+      "path": "stubs/io_legado_app_model_ReadBook.kt",
+      "content": "package io.legado.app.model\n\nimport io.legado.app.data.entities.Book\nimport io.legado.app.data.entities.BookProgress\nimport kotlinx.coroutines.flow.MutableStateFlow\nimport kotlinx.coroutines.flow.StateFlow\n\n/**\n * 最小替身：保留 ReaderSession 委托到的受控 mutator 与它们的可观察副作用。\n *\n * 语义对齐上游 ReadBook（ReadBook.kt）：\n * - register：先对旧持有者 callBack?.notifyBookChanged()，再替换槽位（2106-2109）；\n * - next/prev 成功：先 callBack?.upMenuView() 再 publishSnapshot()（1135-1153 / 1189-1220）；\n * - openChapter：index 越界静默忽略（1253+ 的 index < chapterCount 守卫）；\n * - updateReadingPosition(position, publish)：写字段，publish=true 时发布快照（320-323）；\n * - isCurrentBook：book?.bookUrl 相等判定（287）。\n */\nobject ReadBook {\n    var book: Book? = null\n    var callBack: CallBack? = null\n    var chapterSize = 0\n    var simulatedChapterSize = 0\n    var isLocalBook = true\n    var durChapterIndex = 0\n    var durChapterPos = 0\n\n    private val _snapshot = MutableStateFlow(LegacyReaderSnapshot())\n    val snapshot: StateFlow<LegacyReaderSnapshot> = _snapshot\n\n    private fun buildSnapshot() = LegacyReaderSnapshot(\n        bookUrl = book?.bookUrl,\n        bookName = book?.name,\n        chapterIndex = durChapterIndex,\n        chapterPos = durChapterPos,\n        chapterCount = chapterSize,\n        simulatedChapterCount = simulatedChapterSize,\n        isLocalBook = isLocalBook,\n    )\n\n    private fun publishSnapshot() {\n        _snapshot.set(buildSnapshot())\n    }\n\n    /** 测试夹具入口：上游由 resetData(book) 完成同等初始化。 */\n    fun resetForTest(book: Book?, chapterCount: Int, index: Int = 0, position: Int = 0) {\n        this.book = book\n        this.chapterSize = chapterCount\n        this.simulatedChapterSize = chapterCount\n        this.durChapterIndex = index\n        this.durChapterPos = position\n        publishSnapshot()\n    }\n\n    fun register(cb: CallBack) {\n        callBack?.notifyBookChanged()\n        callBack = cb\n    }\n\n    fun unregister(cb: CallBack) {\n        if (callBack === cb) callBack = null\n    }\n\n    fun isCurrentBook(bookUrl: String): Boolean = book?.bookUrl == bookUrl\n\n    fun openChapter(index: Int, durChapterPos: Int = 0) {\n        if (index < chapterSize) {\n            durChapterIndex = index\n            this.durChapterPos = durChapterPos\n            publishSnapshot()\n        }\n    }\n\n    fun moveToNextChapter(upContent: Boolean, upContentInPlace: Boolean = true): Boolean {\n        if (durChapterIndex < simulatedChapterSize - 1) {\n            durChapterIndex += 1\n            durChapterPos = 0\n            callBack?.upMenuView()\n            publishSnapshot()\n            return true\n        }\n        return false\n    }\n\n    fun moveToPrevChapter(\n        upContent: Boolean,\n        toLast: Boolean = true,\n        upContentInPlace: Boolean = true,\n    ): Boolean {\n        if (durChapterIndex > 0) {\n            durChapterIndex -= 1\n            durChapterPos = 0\n            callBack?.upMenuView()\n            publishSnapshot()\n            return true\n        }\n        return false\n    }\n\n    fun updateReadingPosition(position: Int, publish: Boolean = true) {\n        durChapterPos = position\n        if (publish) publishSnapshot()\n    }\n\n    interface CallBack {\n        fun upMenuView()\n\n        fun loadChapterList(book: Book)\n\n        fun notifyBookChanged()\n\n        fun sureNewProgress(progress: BookProgress)\n    }\n}\n"
+    }
+  ]
+}

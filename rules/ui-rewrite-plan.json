@@ -1,0 +1,2939 @@
+{
+  "schema": 1,
+  "generatedAt": "2026-11-22T12:44:36.819Z",
+  "source": {
+    "repo": "gedoor/legado",
+    "ref": "main@2e2c63c3a",
+    "measuredAt": "2026-11-22",
+    "baseline": {
+      "composeFiles": 606,
+      "composeLines": 164977,
+      "composableFns": 1264
+    }
+  },
+  "buckets": [
+    {
+      "id": "page",
+      "count": 231,
+      "files": 145,
+      "bodyLines": 32581,
+      "sharePct": 19.7,
+      "difficulty": {
+        "custom": 9,
+        "animation": 63,
+        "state": 132,
+        "list": 72,
+        "overlay": 77,
+        "navigation": 78
+      },
+      "phase": 1,
+      "rationale": "页面是调用图根：从 231 个页面静态可达 1,156 个函数 / 97,232 行（59.0%），且状态 91%、导航 54%、弹层 53%、列表 50% 的页面文件共现，ArkUI 侧要验证的能力集中在此。"
+    },
+    {
+      "id": "high",
+      "count": 125,
+      "files": 105,
+      "bodyLines": 9717,
+      "sharePct": 5.9,
+      "difficulty": {
+        "custom": 4,
+        "animation": 34,
+        "state": 60,
+        "list": 15,
+        "overlay": 25,
+        "navigation": 9
+      },
+      "phase": 1,
+      "rationale": "125 个名字承接 4,884 次跨文件调用，Top50 占 4,211 次（86%）；组件与页面同批落地，否则会被页面内联重写。"
+    },
+    {
+      "id": "mid",
+      "count": 152,
+      "files": 116,
+      "bodyLines": 10575,
+      "sharePct": 6.4,
+      "difficulty": {
+        "custom": 7,
+        "animation": 42,
+        "state": 80,
+        "list": 14,
+        "overlay": 35,
+        "navigation": 11
+      },
+      "phase": 2,
+      "rationale": "2–4 次引用，多为跨模块小组件；待页面壳与 Top50 契约稳定后一次成批，返工风险最低。"
+    },
+    {
+      "id": "leaf",
+      "count": 756,
+      "files": 262,
+      "bodyLines": 52444,
+      "sharePct": 31.8,
+      "difficulty": {
+        "custom": 17,
+        "animation": 124,
+        "state": 206,
+        "list": 92,
+        "overlay": 130,
+        "navigation": 78
+      },
+      "phase": 3,
+      "rationale": "756 个中 571 个（75.5%）跨文件 0 引用、平均 69 行，是页面私有内部件；随页面就地转写，独立先做必返工。"
+    }
+  ],
+  "pages": [
+    {
+      "name": "BookshelfManageScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/manage/BookshelfManageScreen.kt",
+      "bodyLines": 1198,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "ThemeConfigScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/themeConfig/ThemeConfigScreen.kt",
+      "bodyLines": 1000,
+      "flags": [
+        "custom",
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ReadBookRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/ReadBookRouteScreen.kt",
+      "bodyLines": 861,
+      "flags": [
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "MainScreen",
+      "file": "app/src/main/java/io/legado/app/ui/main/MainScreen.kt",
+      "bodyLines": 721,
+      "flags": [
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookshelfScreen",
+      "file": "app/src/main/java/io/legado/app/ui/main/bookshelf/BookshelfScreen.kt",
+      "bodyLines": 692,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "SearchScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/search/SearchScreen.kt",
+      "bodyLines": 691,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookSourceScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/source/manage/BookSourceScreen.kt",
+      "bodyLines": 592,
+      "flags": [
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "TocScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/toc/TocScreen.kt",
+      "bodyLines": 567,
+      "flags": [
+        "animation",
+        "state",
+        "list"
+      ]
+    },
+    {
+      "name": "ReadConfigScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/readConfig/ReadConfigScreen.kt",
+      "bodyLines": 564,
+      "flags": [
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "CloudTtsScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/cloudtts/CloudTtsScreen.kt",
+      "bodyLines": 548,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ReadRecordScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readRecord/ReadRecordScreen.kt",
+      "bodyLines": 525,
+      "flags": [
+        "custom",
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "RssReadRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/rss/read/RssReadRouteScreen.kt",
+      "bodyLines": 499,
+      "flags": [
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "AiChatScreen",
+      "file": "app/src/main/java/io/legado/app/ui/ai/chat/AiChatScreen.kt",
+      "bodyLines": 465,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ReplaceRuleScreen",
+      "file": "app/src/main/java/io/legado/app/ui/replace/ReplaceRuleScreen.kt",
+      "bodyLines": 402,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "VideoPlayerScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/video/VideoPlayerScreen.kt",
+      "bodyLines": 400,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "AudioPlayScreenContent",
+      "file": "app/src/main/java/io/legado/app/ui/book/audio/AudioPlayScreen.kt",
+      "bodyLines": 388,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "TxtRuleScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/toc/rule/TxtRuleScreen.kt",
+      "bodyLines": 387,
+      "flags": [
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "GlobalThemePage",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/sheet/GlobalThemePage.kt",
+      "bodyLines": 386,
+      "flags": [
+        "animation",
+        "state",
+        "list"
+      ]
+    },
+    {
+      "name": "SourceBrowseDetailPage",
+      "file": "app/src/main/java/io/legado/app/ui/main/homepage/manage/SourceBrowseDetailPage.kt",
+      "bodyLines": 350,
+      "flags": [
+        "state",
+        "list"
+      ]
+    },
+    {
+      "name": "BookInfoScreenContent",
+      "file": "app/src/main/java/io/legado/app/ui/book/info/BookInfoScreen.kt",
+      "bodyLines": 348,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ExploreShowScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/explore/ExploreShowScreen.kt",
+      "bodyLines": 346,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "RssSourceScreen",
+      "file": "app/src/main/java/io/legado/app/ui/rss/source/manage/RssSourceScreen.kt",
+      "bodyLines": 341,
+      "flags": [
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "ReadAloudPlayerScreenContent",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/player/ReadAloudPlayerScreen.kt",
+      "bodyLines": 340,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "DictRuleScreen",
+      "file": "app/src/main/java/io/legado/app/ui/dict/rule/DictRuleScreen.kt",
+      "bodyLines": 320,
+      "flags": [
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "MangaPageImage",
+      "file": "app/src/main/java/io/legado/app/ui/book/manga/MangaReaderScreen.kt",
+      "bodyLines": 313,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "MangaReaderRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/manga/MangaReaderRouteScreen.kt",
+      "bodyLines": 302,
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "HighlightTagRuleScreen",
+      "file": "app/src/main/java/io/legado/app/ui/highlightTagRule/HighlightTagRuleScreen.kt",
+      "bodyLines": 302,
+      "flags": [
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "CoverConfigScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/coverConfig/CoverConfigScreen.kt",
+      "bodyLines": 301,
+      "flags": [
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BgmPoolScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/BgmPoolScreen.kt",
+      "bodyLines": 288,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "TypographyPage",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/sheet/TypographyPage.kt",
+      "bodyLines": 284,
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "AiProviderEditScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/ai/AiProviderEditScreen.kt",
+      "bodyLines": 280,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "WebViewRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/browser/WebViewRouteScreen.kt",
+      "bodyLines": 279,
+      "flags": [
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "RssSortScreen",
+      "file": "app/src/main/java/io/legado/app/ui/rss/article/RssSortScreen.kt",
+      "bodyLines": 279,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "OtherConfigScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/otherConfig/OtherConfigScreen.kt",
+      "bodyLines": 269,
+      "flags": [
+        "navigation"
+      ]
+    },
+    {
+      "name": "DownloadCacheConfigScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/downloadCacheConfig/DownloadCacheConfigScreen.kt",
+      "bodyLines": 265,
+      "flags": [
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ExploreMainRoute",
+      "file": "app/src/main/java/io/legado/app/feature/explore/ExploreMainRoute.kt",
+      "bodyLines": 263,
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "MangaReaderScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/manga/MangaReaderScreen.kt",
+      "bodyLines": 262,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ReadBookScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/ReadBookScreen.kt",
+      "bodyLines": 260,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "HomeScreen",
+      "file": "app/src/main/java/io/legado/app/ui/main/home/HomeScreen.kt",
+      "bodyLines": 253,
+      "flags": [
+        "custom",
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "ReplaceEditScreen",
+      "file": "app/src/main/java/io/legado/app/ui/replace/edit/ReplaceEditScreen.kt",
+      "bodyLines": 247,
+      "flags": [
+        "animation",
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "HomeRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/main/home/HomeScreen.kt",
+      "bodyLines": 246,
+      "flags": [
+        "custom",
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "PrivateConfigScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/privateConfig/PrivateConfigScreen.kt",
+      "bodyLines": 241,
+      "flags": [
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookshelfPage",
+      "file": "app/src/main/java/io/legado/app/ui/main/bookshelf/BookshelfScreen.kt",
+      "bodyLines": 235,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "MangaConfigScreen",
+      "file": "app/src/main/java/io/legado/app/feature/settings/manga/MangaConfigScreen.kt",
+      "bodyLines": 231,
+      "flags": [
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ReaderPageCanvas",
+      "file": "app/src/main/java/io/legado/app/feature/reader/ReaderCanvasSurface.kt",
+      "bodyLines": 229,
+      "flags": [
+        "custom",
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "SearchContentScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/searchContent/SearchContentScreen.kt",
+      "bodyLines": 227,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookInfoRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/info/BookInfoRouteScreen.kt",
+      "bodyLines": 225,
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "RssFavoritesScreen",
+      "file": "app/src/main/java/io/legado/app/ui/rss/favorites/RssFavoritesScreen.kt",
+      "bodyLines": 211,
+      "flags": [
+        "state",
+        "list"
+      ]
+    },
+    {
+      "name": "AllBookmarkScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/bookmark/AllBookmarkScreen.kt",
+      "bodyLines": 208,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "HorizontalMangaPager",
+      "file": "app/src/main/java/io/legado/app/ui/book/manga/MangaReaderScreen.kt",
+      "bodyLines": 204,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "VoicePoolScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/VoicePoolScreen.kt",
+      "bodyLines": 202,
+      "flags": [
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookCacheManageScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/cache/manage/BookCacheManageScreen.kt",
+      "bodyLines": 200,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "ExploreScreen",
+      "file": "app/src/main/java/io/legado/app/ui/main/explore/ExploreScreen.kt",
+      "bodyLines": 198,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "AiCastPresetManagePage",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/sheet/AiCastDialogSheet.kt",
+      "bodyLines": 192,
+      "flags": [
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "CastCapsuleStyleRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/CastCapsuleStyleScreen.kt",
+      "bodyLines": 192,
+      "flags": [
+        "custom",
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ThemeManageScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/themeManage/ThemeManageScreen.kt",
+      "bodyLines": 187,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "RegexCastRuleScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/RegexCastRuleScreen.kt",
+      "bodyLines": 186,
+      "flags": [
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "TxtTocRulePreviewScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/toc/rule/preview/TxtTocRulePreviewScreen.kt",
+      "bodyLines": 184,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "SimulationPageStack",
+      "file": "app/src/main/java/io/legado/app/feature/reader/ReaderCanvasSurface.kt",
+      "bodyLines": 175,
+      "flags": [
+        "custom",
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "RssArticlesPage",
+      "file": "app/src/main/java/io/legado/app/ui/rss/article/RssArticlesCompose.kt",
+      "bodyLines": 175,
+      "flags": [
+        "state",
+        "list"
+      ]
+    },
+    {
+      "name": "BackupConfigScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/backupConfig/BackupConfigScreen.kt",
+      "bodyLines": 173,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "AiModelEditScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/ai/AiModelEditScreen.kt",
+      "bodyLines": 168,
+      "flags": [
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "RssSortRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/rss/article/RssSortRouteScreen.kt",
+      "bodyLines": 164,
+      "flags": [
+        "state"
+      ]
+    },
+    {
+      "name": "VoiceEffectScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/VoiceEffectScreen.kt",
+      "bodyLines": 162,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "SetDetailPage",
+      "file": "app/src/main/java/io/legado/app/ui/main/homepage/manage/SetDetailPage.kt",
+      "bodyLines": 162,
+      "flags": [
+        "state",
+        "list"
+      ]
+    },
+    {
+      "name": "MainNavigationSettingsSheet",
+      "file": "app/src/main/java/io/legado/app/ui/config/themeConfig/MainNavigationSettingsSheet.kt",
+      "bodyLines": 161,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BubbleConfigScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/bubble/BubbleConfigScreen.kt",
+      "bodyLines": 156,
+      "flags": [
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "AiConfigScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/ai/AiConfigScreen.kt",
+      "bodyLines": 155,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "RemoteBookRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/import/remote/RemoteBookScreen.kt",
+      "bodyLines": 152,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "MaterialAboutScreen",
+      "file": "app/src/main/java/io/legado/app/ui/about/AboutScreen.kt",
+      "bodyLines": 151,
+      "flags": [
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "RssScreen",
+      "file": "app/src/main/java/io/legado/app/ui/main/rss/RssScreen.kt",
+      "bodyLines": 147,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "ReaderBookTocPage",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/sheet/ReaderBookSheet.kt",
+      "bodyLines": 146,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "TtsCacheScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/cache/TtsCacheScreen.kt",
+      "bodyLines": 144,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "CustomThemeScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/customTheme/CustomThemeScreen.kt",
+      "bodyLines": 142,
+      "flags": [
+        "navigation"
+      ]
+    },
+    {
+      "name": "SystemMenuPage",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/sheet/SystemMenuPage.kt",
+      "bodyLines": 141,
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "MyScreen",
+      "file": "app/src/main/java/io/legado/app/ui/main/my/MyScreen.kt",
+      "bodyLines": 141,
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "RssSourceDebugScreen",
+      "file": "app/src/main/java/io/legado/app/ui/rss/source/debug/RssSourceDebugScreen.kt",
+      "bodyLines": 136,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ReplaceRulesPage",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/sheet/TextProcessingSheet.kt",
+      "bodyLines": 134,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "AiSummaryConfigScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/ai/summary/AiSummaryConfigScreen.kt",
+      "bodyLines": 134,
+      "flags": [
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "CacheMaintenanceScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/cache/manage/CacheMaintenanceScreen.kt",
+      "bodyLines": 133,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookSourceEditScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/source/edit/BookSourceEditScreen.kt",
+      "bodyLines": 131,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "AiPromptConfigScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/ai/prompt/AiPromptConfigScreen.kt",
+      "bodyLines": 128,
+      "flags": [
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ScrollPageStack",
+      "file": "app/src/main/java/io/legado/app/feature/reader/ReaderCanvasSurface.kt",
+      "bodyLines": 126,
+      "flags": [
+        "custom",
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "RemoteBookScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/import/remote/RemoteBookScreen.kt",
+      "bodyLines": 123,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "CoverPage",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/player/ReadAloudPlayerScreen.kt",
+      "bodyLines": 122,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ChapterTextPage",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/player/ReadAloudPlayerScreen.kt",
+      "bodyLines": 122,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "PlayerTocPage",
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/player/PlayerTocPage.kt",
+      "bodyLines": 122,
+      "flags": [
+        "state",
+        "list"
+      ]
+    },
+    {
+      "name": "MangaReaderPageActionsSheet",
+      "file": "app/src/main/java/io/legado/app/ui/book/manga/MangaReaderSheets.kt",
+      "bodyLines": 115,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "RuleSubScreen",
+      "file": "app/src/main/java/io/legado/app/ui/rss/subscription/RuleSubScreen.kt",
+      "bodyLines": 113,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "PageKeyConfigSheet",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/sheet/PageKeyConfigSheet.kt",
+      "bodyLines": 111,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "PrivateConfigRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/privateConfig/PrivateConfigRouteScreen.kt",
+      "bodyLines": 107,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "ConfigNavScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/ConfigNavScreen.kt",
+      "bodyLines": 106,
+      "flags": [
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "OtherConfigRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/otherConfig/OtherConfigRouteScreen.kt",
+      "bodyLines": 103,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "BookSourceDebugScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/source/debug/BookSourceDebugScreen.kt",
+      "bodyLines": 102,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookCharacterListScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/knowledge/BookCharacterListScreen.kt",
+      "bodyLines": 101,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "GoogleCurlPageStack",
+      "file": "app/src/main/java/io/legado/app/feature/reader/components/googlecurl/GoogleCurlPageStack.kt",
+      "bodyLines": 99,
+      "flags": [
+        "custom",
+        "state"
+      ]
+    },
+    {
+      "name": "BookInfoScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/info/BookInfoScreen.kt",
+      "bodyLines": 99,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookEventListScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/knowledge/BookEventListScreen.kt",
+      "bodyLines": 99,
+      "flags": [
+        "animation",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookKnowledgeListScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/knowledge/BookKnowledgeListScreen.kt",
+      "bodyLines": 99,
+      "flags": [
+        "animation",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "VerticalMangaPager",
+      "file": "app/src/main/java/io/legado/app/ui/book/manga/MangaReaderScreen.kt",
+      "bodyLines": 99,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ReadRecordOverviewScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readRecord/ReadRecordOverviewScreen.kt",
+      "bodyLines": 99,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ThemeConfigRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/themeConfig/ThemeConfigRouteScreen.kt",
+      "bodyLines": 98,
+      "flags": [
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "PrivateAppStartVerifyScreen",
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/privacy/PrivateAppStartGate.kt",
+      "bodyLines": 98,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "ImportBookRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/import/local/ImportBookScreen.kt",
+      "bodyLines": 97,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "NavIconManageSheet",
+      "file": "app/src/main/java/io/legado/app/ui/config/themeConfig/NavIconManageSheet.kt",
+      "bodyLines": 97,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "CoverAlbumManageScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/coverConfig/CoverAlbumManageScreen.kt",
+      "bodyLines": 95,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "PageKeySheet",
+      "file": "app/src/main/java/io/legado/app/ui/config/readConfig/PageKeySheet.kt",
+      "bodyLines": 95,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "SetListPage",
+      "file": "app/src/main/java/io/legado/app/ui/main/homepage/manage/SetListPage.kt",
+      "bodyLines": 95,
+      "flags": [
+        "state",
+        "list"
+      ]
+    },
+    {
+      "name": "ReaderBookSheetRoute",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/sheet/ReaderBookSheet.kt",
+      "bodyLines": 93,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "OnboardingScreen",
+      "file": "app/src/main/java/io/legado/app/feature/onboarding/OnboardingScreen.kt",
+      "bodyLines": 91,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "MiuixAboutScreen",
+      "file": "app/src/main/java/io/legado/app/ui/about/MiuixAboutScreen.kt",
+      "bodyLines": 91,
+      "flags": [
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ImportBookScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/import/local/ImportBookScreen.kt",
+      "bodyLines": 90,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "MultiRoleRuleRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/MultiRoleRuleScreen.kt",
+      "bodyLines": 86,
+      "flags": [
+        "navigation"
+      ]
+    },
+    {
+      "name": "MultiRoleRecognitionScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/MultiRoleRecognitionScreen.kt",
+      "bodyLines": 83,
+      "flags": [
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ThemeManageRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/themeManage/ThemeManageRouteScreen.kt",
+      "bodyLines": 81,
+      "flags": [
+        "state"
+      ]
+    },
+    {
+      "name": "PageControlSettings",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/sheet/MoreConfigSheet.kt",
+      "bodyLines": 80,
+      "flags": [
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "DictPagerContent",
+      "file": "app/src/main/java/io/legado/app/ui/dict/DictSheet.kt",
+      "bodyLines": 80,
+      "flags": [
+        "animation",
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "CrashReportScreen",
+      "file": "app/src/main/java/io/legado/app/ui/about/CrashReportScreen.kt",
+      "bodyLines": 79,
+      "flags": [
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookCharacterDetailScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/knowledge/BookCharacterDetailScreen.kt",
+      "bodyLines": 79,
+      "flags": [
+        "animation",
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookKnowledgeDetailScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/knowledge/BookKnowledgeDetailScreen.kt",
+      "bodyLines": 79,
+      "flags": [
+        "animation",
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "TranslationConfigScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/translation/TranslationConfigScreen.kt",
+      "bodyLines": 79,
+      "flags": [
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "IosCurlPageStack",
+      "file": "app/src/main/java/io/legado/app/feature/reader/components/ioscurl/IosCurlPageStack.kt",
+      "bodyLines": 77,
+      "flags": [
+        "custom",
+        "state"
+      ]
+    },
+    {
+      "name": "RssRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/main/rss/RssScreen.kt",
+      "bodyLines": 77,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "AppNavigationBarItem",
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/navigation/AppNavigationBar.kt",
+      "bodyLines": 74,
+      "flags": [
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookVoiceCastingScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/casting/BookVoiceCastingScreen.kt",
+      "bodyLines": 73,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "LabConfigScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/labConfig/LabConfigScreen.kt",
+      "bodyLines": 71,
+      "flags": [
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ContentProcessesPage",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/sheet/TextProcessingSheet.kt",
+      "bodyLines": 70,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "AudioLyricPage",
+      "file": "app/src/main/java/io/legado/app/ui/book/audio/AudioPlayScreen.kt",
+      "bodyLines": 69,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "PathNavigationBar",
+      "file": "app/src/main/java/io/legado/app/ui/book/import/remote/RemoteBookScreen.kt",
+      "bodyLines": 67,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BackupConfigRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/backupConfig/BackupConfigScreen.kt",
+      "bodyLines": 67,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "CustomSetAddModulesPage",
+      "file": "app/src/main/java/io/legado/app/ui/main/homepage/manage/CustomSetAddModulesPage.kt",
+      "bodyLines": 67,
+      "flags": [
+        "state",
+        "list"
+      ]
+    },
+    {
+      "name": "BookCharacterNetworkScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/knowledge/BookCharacterNetworkScreen.kt",
+      "bodyLines": 66,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ScreenSettings",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/sheet/MoreConfigSheet.kt",
+      "bodyLines": 66,
+      "flags": [
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "AppNavigationBar",
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/navigation/AppNavigationBar.kt",
+      "bodyLines": 66,
+      "flags": [
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "SettingsSearchRouteScreen",
+      "file": "app/src/main/java/io/legado/app/feature/settings/search/SettingsSearchScreen.kt",
+      "bodyLines": 62,
+      "flags": [
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "SettingsSearchScreen",
+      "file": "app/src/main/java/io/legado/app/feature/settings/search/SettingsSearchScreen.kt",
+      "bodyLines": 62,
+      "flags": [
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookSourceRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/source/manage/BookSourceScreen.kt",
+      "bodyLines": 62,
+      "flags": [
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "AudioCoverPage",
+      "file": "app/src/main/java/io/legado/app/ui/book/audio/AudioPlayScreen.kt",
+      "bodyLines": 61,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ImportPathNavigationBar",
+      "file": "app/src/main/java/io/legado/app/ui/book/import/local/ImportBookScreen.kt",
+      "bodyLines": 61,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "BookEventDetailScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/knowledge/BookEventDetailScreen.kt",
+      "bodyLines": 59,
+      "flags": [
+        "navigation"
+      ]
+    },
+    {
+      "name": "ReaderBookBookmarksPage",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/sheet/ReaderBookSheet.kt",
+      "bodyLines": 59,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "DateNavigator",
+      "file": "app/src/main/java/io/legado/app/ui/book/readRecord/ReadRecordOverviewScreen.kt",
+      "bodyLines": 59,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookSourceEditRoute",
+      "file": "app/src/main/java/io/legado/app/ui/book/source/edit/BookSourceEditRoute.kt",
+      "bodyLines": 59,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "ReadBookOverlayRoute",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/ReadBookScreen.kt",
+      "bodyLines": 58,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "NavigationIconSlot",
+      "file": "app/src/main/java/io/legado/app/ui/config/themeConfig/NavIconManageSheet.kt",
+      "bodyLines": 58,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "rememberPagerAnimatedHeight",
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/pager/PagerHeight.kt",
+      "bodyLines": 55,
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "ThirdPartyLicensesScreen",
+      "file": "app/src/main/java/io/legado/app/feature/about/ThirdPartyLicensesScreen.kt",
+      "bodyLines": 54,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "WebDavPage",
+      "file": "app/src/main/java/io/legado/app/feature/onboarding/OnboardingScreen.kt",
+      "bodyLines": 53,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "ReadBookMenuRoutePage",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/ReadBookMenuBar.kt",
+      "bodyLines": 53,
+      "flags": [
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookInfoEditScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/info/edit/BookInfoEditScreen.kt",
+      "bodyLines": 52,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "MoreActionsPager",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/sheet/ReaderMoreActionsSheet.kt",
+      "bodyLines": 52,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "RssSourceEditScreen",
+      "file": "app/src/main/java/io/legado/app/ui/rss/source/edit/RssSourceEditScreen.kt",
+      "bodyLines": 52,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ExploreRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/main/explore/ExploreScreen.kt",
+      "bodyLines": 50,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "PageLayer",
+      "file": "app/src/main/java/io/legado/app/feature/reader/ReaderCanvasSurface.kt",
+      "bodyLines": 49,
+      "flags": [
+        "custom",
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookshelfRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/main/bookshelf/BookshelfScreen.kt",
+      "bodyLines": 49,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "TocRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/toc/TocScreen.kt",
+      "bodyLines": 48,
+      "flags": [
+        "animation",
+        "state",
+        "list"
+      ]
+    },
+    {
+      "name": "SourceLoginRoute",
+      "file": "app/src/main/java/io/legado/app/ui/login/SourceLoginRoute.kt",
+      "bodyLines": 47,
+      "flags": [
+        "state"
+      ]
+    },
+    {
+      "name": "BubbleConfigRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/bubble/BubbleConfigRouteScreen.kt",
+      "bodyLines": 46,
+      "flags": [
+        "state"
+      ]
+    },
+    {
+      "name": "ExploreShowRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/explore/ExploreShowScreen.kt",
+      "bodyLines": 45,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "RssSourceEditRoute",
+      "file": "app/src/main/java/io/legado/app/ui/rss/source/edit/RssSourceEditRoute.kt",
+      "bodyLines": 45,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "ReadAloudBatteryOptimizationRoute",
+      "file": "app/src/main/java/io/legado/app/feature/readaloud/battery/ReadAloudBatteryOptimizationRoute.kt",
+      "bodyLines": 44,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "CoverAlbumManageRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/coverConfig/CoverAlbumManageScreen.kt",
+      "bodyLines": 44,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "RuleSubRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/rss/subscription/RuleSubScreen.kt",
+      "bodyLines": 44,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "OnboardingRouteScreen",
+      "file": "app/src/main/java/io/legado/app/feature/onboarding/OnboardingRouteScreen.kt",
+      "bodyLines": 43,
+      "flags": [
+        "state"
+      ]
+    },
+    {
+      "name": "DictPageContent",
+      "file": "app/src/main/java/io/legado/app/ui/dict/DictSheet.kt",
+      "bodyLines": 42,
+      "flags": [
+        "animation",
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "SearchContentRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/searchContent/SearchContentScreen.kt",
+      "bodyLines": 41,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "PageAnimConfigSheet",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/sheet/PageAnimConfigSheet.kt",
+      "bodyLines": 40,
+      "flags": [
+        "overlay"
+      ]
+    },
+    {
+      "name": "ReaderBookMarkingsPage",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/sheet/ReaderBookSheet.kt",
+      "bodyLines": 39,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "AllBookmarkRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/bookmark/AllBookmarkScreen.kt",
+      "bodyLines": 38,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "SearchRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/search/SearchScreen.kt",
+      "bodyLines": 38,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "MyRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/main/my/MyScreen.kt",
+      "bodyLines": 38,
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "AutoReadSettingsPage",
+      "file": "app/src/main/java/io/legado/app/ui/book/manga/MangaSettingsPanel.kt",
+      "bodyLines": 37,
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "MiuixCustomNavigationBarItem",
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/navigation/AppNavigationBar.kt",
+      "bodyLines": 35,
+      "flags": [
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ThemePage",
+      "file": "app/src/main/java/io/legado/app/feature/onboarding/OnboardingScreen.kt",
+      "bodyLines": 34,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "AppMochiNavigationBar",
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/mochi/MochiNavigationBar.kt",
+      "bodyLines": 34,
+      "flags": []
+    },
+    {
+      "name": "AboutScreen",
+      "file": "app/src/main/java/io/legado/app/ui/about/AboutScreen.kt",
+      "bodyLines": 33,
+      "flags": [
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookFolderPage",
+      "file": "app/src/main/java/io/legado/app/feature/onboarding/OnboardingScreen.kt",
+      "bodyLines": 32,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "ReadAloudOverlayPermissionRoute",
+      "file": "app/src/main/java/io/legado/app/feature/readaloud/overlay/ReadAloudOverlayPermissionRoute.kt",
+      "bodyLines": 32,
+      "flags": [
+        "state"
+      ]
+    },
+    {
+      "name": "PageAnimDropdown",
+      "file": "app/src/main/java/io/legado/app/ui/book/read/sheet/ReaderMoreActionsSheet.kt",
+      "bodyLines": 32,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "TxtTocRulePreviewRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/toc/rule/preview/TxtTocRulePreviewScreen.kt",
+      "bodyLines": 31,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "PrivacyPage",
+      "file": "app/src/main/java/io/legado/app/feature/onboarding/OnboardingScreen.kt",
+      "bodyLines": 30,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "CustomThemeRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/customTheme/CustomThemeRouteScreen.kt",
+      "bodyLines": 26,
+      "flags": [
+        "state"
+      ]
+    },
+    {
+      "name": "PrivateGroupLockedPage",
+      "file": "app/src/main/java/io/legado/app/ui/main/bookshelf/BookshelfScreen.kt",
+      "bodyLines": 26,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ReplaceRuleRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/replace/ReplaceRuleScreen.kt",
+      "bodyLines": 26,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "LabConfigRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/labConfig/LabConfigScreen.kt",
+      "bodyLines": 25,
+      "flags": [
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ReadConfigRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/readConfig/ReadConfigRouteScreen.kt",
+      "bodyLines": 25,
+      "flags": [
+        "state"
+      ]
+    },
+    {
+      "name": "BrowseSourcesPage",
+      "file": "app/src/main/java/io/legado/app/ui/main/homepage/manage/BrowseSourcesPage.kt",
+      "bodyLines": 25,
+      "flags": [
+        "state",
+        "list"
+      ]
+    },
+    {
+      "name": "ReadRecordRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readRecord/ReadRecordScreen.kt",
+      "bodyLines": 24,
+      "flags": [
+        "custom",
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "rememberMainPageLifecycleOwner",
+      "file": "app/src/main/java/io/legado/app/ui/main/MainScreen.kt",
+      "bodyLines": 23,
+      "flags": [
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ReplaceEditRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/replace/edit/ReplaceEditScreen.kt",
+      "bodyLines": 23,
+      "flags": [
+        "animation",
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookCacheManageRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/cache/manage/BookCacheManageScreen.kt",
+      "bodyLines": 22,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "PrivateLockedPage",
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/privacy/PrivateLockedContent.kt",
+      "bodyLines": 22,
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "TxtRuleRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/toc/rule/TxtRuleScreen.kt",
+      "bodyLines": 21,
+      "flags": [
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "AiConfigRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/ai/AiConfigScreen.kt",
+      "bodyLines": 21,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "CoverConfigRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/coverConfig/CoverConfigScreen.kt",
+      "bodyLines": 21,
+      "flags": [
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "PageSnapshotLayer",
+      "file": "app/src/main/java/io/legado/app/feature/reader/ReaderCanvasSurface.kt",
+      "bodyLines": 20,
+      "flags": [
+        "custom",
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ConsumeBookPageResult",
+      "file": "app/src/main/java/io/legado/app/ui/main/MainNavGraph.kt",
+      "bodyLines": 20,
+      "flags": [
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "rememberTabPagerState",
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/tabRow/PagerTabSync.kt",
+      "bodyLines": 20,
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "CacheMaintenanceRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/cache/manage/CacheMaintenanceScreen.kt",
+      "bodyLines": 19,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "RegexCastRuleRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/RegexCastRuleScreen.kt",
+      "bodyLines": 19,
+      "flags": [
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookshelfRailGroupMenuRoute",
+      "file": "app/src/main/java/io/legado/app/ui/main/MainScreen.kt",
+      "bodyLines": 19,
+      "flags": [
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BookSourceDebugRoute",
+      "file": "app/src/main/java/io/legado/app/ui/book/source/debug/BookSourceDebugRoute.kt",
+      "bodyLines": 18,
+      "flags": [
+        "state"
+      ]
+    },
+    {
+      "name": "NavigationIcon",
+      "file": "app/src/main/java/io/legado/app/ui/main/MainScreen.kt",
+      "bodyLines": 18,
+      "flags": [
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "RssSourceDebugRoute",
+      "file": "app/src/main/java/io/legado/app/ui/rss/source/debug/RssSourceDebugRoute.kt",
+      "bodyLines": 18,
+      "flags": [
+        "state"
+      ]
+    },
+    {
+      "name": "AiChatRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/ai/chat/AiChatScreen.kt",
+      "bodyLines": 17,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "DictRuleRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/dict/rule/DictRuleScreen.kt",
+      "bodyLines": 17,
+      "flags": [
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "HighlightTagRuleRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/highlightTagRule/HighlightTagRuleScreen.kt",
+      "bodyLines": 17,
+      "flags": [
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "FloatingNavigationContainer",
+      "file": "app/src/main/java/io/legado/app/ui/main/FloatingNavigationContainer.kt",
+      "bodyLines": 17,
+      "flags": [
+        "navigation"
+      ]
+    },
+    {
+      "name": "AiModelEditRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/ai/AiModelEditScreen.kt",
+      "bodyLines": 16,
+      "flags": [
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "RssSourceRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/rss/source/manage/RssSourceScreen.kt",
+      "bodyLines": 16,
+      "flags": [
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "BookshelfManageRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/manage/BookshelfManageScreen.kt",
+      "bodyLines": 15,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "AiProviderEditRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/ai/AiProviderEditScreen.kt",
+      "bodyLines": 15,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "rememberPagerFlingPassThroughConnection",
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/pager/PagerNestedScroll.kt",
+      "bodyLines": 15,
+      "flags": [
+        "state"
+      ]
+    },
+    {
+      "name": "TopBarNavigationButton",
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/topbar/TopBarButton.kt",
+      "bodyLines": 15,
+      "flags": [
+        "custom",
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "mangaPageDecodeSize",
+      "file": "app/src/main/java/io/legado/app/ui/book/manga/MangaReaderScreen.kt",
+      "bodyLines": 14,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ReadRecordOverviewRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readRecord/ReadRecordOverviewScreen.kt",
+      "bodyLines": 14,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "ReaderPageDecorationOverlay",
+      "file": "app/src/main/java/io/legado/app/feature/reader/ReaderCanvasSurface.kt",
+      "bodyLines": 13,
+      "flags": [
+        "custom",
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "RssFavoritesRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/rss/favorites/RssFavoritesScreen.kt",
+      "bodyLines": 13,
+      "flags": [
+        "state",
+        "list"
+      ]
+    },
+    {
+      "name": "MangaConfigRouteScreen",
+      "file": "app/src/main/java/io/legado/app/feature/settings/manga/MangaConfigScreen.kt",
+      "bodyLines": 12,
+      "flags": [
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "BgmPoolRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/BgmPoolScreen.kt",
+      "bodyLines": 12,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "VoiceEffectRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/VoiceEffectScreen.kt",
+      "bodyLines": 12,
+      "flags": [
+        "animation",
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "VoicePoolRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/VoicePoolScreen.kt",
+      "bodyLines": 12,
+      "flags": [
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "DownloadCacheConfigRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/downloadCacheConfig/DownloadCacheConfigScreen.kt",
+      "bodyLines": 12,
+      "flags": [
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "TranslationConfigRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/translation/TranslationConfigScreen.kt",
+      "bodyLines": 12,
+      "flags": [
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "TrackPlayerMorphCoverPage",
+      "file": "app/src/main/java/io/legado/app/core/ui/player/PlayerMorphCover.kt",
+      "bodyLines": 11,
+      "flags": []
+    },
+    {
+      "name": "TtsCacheRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/cache/TtsCacheScreen.kt",
+      "bodyLines": 11,
+      "flags": [
+        "state",
+        "list",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "MultiRoleRecognitionRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/book/readaloud/cast/MultiRoleRecognitionScreen.kt",
+      "bodyLines": 11,
+      "flags": [
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "AiPromptConfigRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/ai/prompt/AiPromptConfigScreen.kt",
+      "bodyLines": 11,
+      "flags": [
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "AiSummaryConfigRouteScreen",
+      "file": "app/src/main/java/io/legado/app/ui/config/ai/summary/AiSummaryConfigScreen.kt",
+      "bodyLines": 11,
+      "flags": [
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "NavigationIconColumnHeader",
+      "file": "app/src/main/java/io/legado/app/ui/config/themeConfig/NavIconManageSheet.kt",
+      "bodyLines": 11,
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "scalePageCorners",
+      "file": "app/src/main/java/io/legado/app/ui/main/MainNavigationTransition.kt",
+      "bodyLines": 7,
+      "flags": [
+        "custom",
+        "animation",
+        "state",
+        "navigation"
+      ]
+    }
+  ],
+  "topComponents": [
+    {
+      "name": "AppText",
+      "refs": 728,
+      "bodyLines": 100,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/text/AppText.kt",
+      "flags": []
+    },
+    {
+      "name": "RoundDropdownMenuItem",
+      "refs": 346,
+      "bodyLines": 163,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/menuItem/RoundDropdownMenuItem.kt",
+      "flags": [
+        "custom",
+        "state"
+      ]
+    },
+    {
+      "name": "SearchableSetting",
+      "refs": 196,
+      "bodyLines": 23,
+      "file": "app/src/main/java/io/legado/app/feature/settings/search/SearchableSettingsList.kt",
+      "flags": [
+        "state",
+        "list",
+        "navigation"
+      ]
+    },
+    {
+      "name": "MediumTonalButton",
+      "refs": 184,
+      "bodyLines": 32,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/button/series/MediumTonalButton.kt",
+      "flags": []
+    },
+    {
+      "name": "AppAlertDialog",
+      "refs": 170,
+      "bodyLines": 206,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/alert/AppAlertDialog.kt",
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "AppTextField",
+      "refs": 155,
+      "bodyLines": 199,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/AppTextField.kt",
+      "flags": []
+    },
+    {
+      "name": "AppIcon",
+      "refs": 155,
+      "bodyLines": 44,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/icon/AppIcon.kt",
+      "flags": [
+        "state"
+      ]
+    },
+    {
+      "name": "AppModalBottomSheet",
+      "refs": 131,
+      "bodyLines": 332,
+      "file": "app/src/main/java/io/legado/app/ui/main/home/HomeScreen.kt",
+      "flags": [
+        "custom",
+        "animation",
+        "state",
+        "list",
+        "overlay"
+      ]
+    },
+    {
+      "name": "ClickableSettingItem",
+      "refs": 124,
+      "bodyLines": 42,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/settingItem/ClickableSettingItem.kt",
+      "flags": []
+    },
+    {
+      "name": "SwitchSettingItem",
+      "refs": 120,
+      "bodyLines": 46,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/settingItem/SwitchSettingItem.kt",
+      "flags": []
+    },
+    {
+      "name": "TinySwitchSettingItem",
+      "refs": 113,
+      "bodyLines": 31,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/settingItem/TinySettingItems.kt",
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "GlassCard",
+      "refs": 93,
+      "bodyLines": 31,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/card/GlassCard.kt",
+      "flags": []
+    },
+    {
+      "name": "RoundDropdownMenu",
+      "refs": 86,
+      "bodyLines": 71,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/menuItem/RoundDropdownMenu.kt",
+      "flags": [
+        "state",
+        "list"
+      ]
+    },
+    {
+      "name": "NormalCard",
+      "refs": 83,
+      "bodyLines": 31,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/card/GlassCard.kt",
+      "flags": []
+    },
+    {
+      "name": "TopBarActionButton",
+      "refs": 83,
+      "bodyLines": 17,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/topbar/TopBarButton.kt",
+      "flags": [
+        "custom",
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "SmallPlainButton",
+      "refs": 74,
+      "bodyLines": 33,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/button/series/SmallPlainButton.kt",
+      "flags": []
+    },
+    {
+      "name": "AppScaffold",
+      "refs": 70,
+      "bodyLines": 219,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/AppScaffold.kt",
+      "flags": [
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "TinyClickableSettingItem",
+      "refs": 66,
+      "bodyLines": 28,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/settingItem/TinySettingItems.kt",
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "TinySliderSettingItem",
+      "refs": 61,
+      "bodyLines": 87,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/settingItem/TinySettingItems.kt",
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "GlassMediumFlexibleTopAppBar",
+      "refs": 60,
+      "bodyLines": 149,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/topbar/GlassMediumFlexibleTopAppBar.kt",
+      "flags": [
+        "animation",
+        "state",
+        "navigation"
+      ]
+    },
+    {
+      "name": "AnimatedTextLine",
+      "refs": 59,
+      "bodyLines": 61,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/text/AnimatedText.kt",
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "SplicedColumnGroup",
+      "refs": 57,
+      "bodyLines": 127,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/SplicedColumnGroup.kt",
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "TextCard",
+      "refs": 54,
+      "bodyLines": 63,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/card/TextCard.kt",
+      "flags": [
+        "animation"
+      ]
+    },
+    {
+      "name": "SmallTonalButton",
+      "refs": 54,
+      "bodyLines": 41,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/button/series/SmallTonalButton.kt",
+      "flags": []
+    },
+    {
+      "name": "TinyDropdownSettingItem",
+      "refs": 49,
+      "bodyLines": 82,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/settingItem/TinySettingItems.kt",
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "MenuItemIcon",
+      "refs": 48,
+      "bodyLines": 13,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/menuItem/RoundDropdownMenuItem.kt",
+      "flags": [
+        "custom",
+        "state"
+      ]
+    },
+    {
+      "name": "EmptyMessage",
+      "refs": 46,
+      "bodyLines": 89,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/EmptyMessage.kt",
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "CompactSwitchSettingItem",
+      "refs": 46,
+      "bodyLines": 55,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/settingItem/CompactSettingItems.kt",
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "SliderSettingItem",
+      "refs": 40,
+      "bodyLines": 223,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/settingItem/SliderSettingItem.kt",
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "DropdownListSettingItem",
+      "refs": 40,
+      "bodyLines": 100,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/settingItem/ListSettingItem.kt",
+      "flags": []
+    },
+    {
+      "name": "SectionTitle",
+      "refs": 35,
+      "bodyLines": 18,
+      "file": "app/src/main/java/io/legado/app/ui/config/themeManage/EditThemeSheet.kt",
+      "flags": [
+        "state",
+        "overlay",
+        "navigation"
+      ]
+    },
+    {
+      "name": "SettingItem",
+      "refs": 33,
+      "bodyLines": 161,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/settingItem/SettingItem.kt",
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "AppCircularProgressIndicator",
+      "refs": 33,
+      "bodyLines": 29,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/progressIndicator/AppCircularProgressIndicator.kt",
+      "flags": []
+    },
+    {
+      "name": "CoilBookCover",
+      "refs": 31,
+      "bodyLines": 179,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/image/cover/CoilBookCover.kt",
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "CheckboxItem",
+      "refs": 30,
+      "bodyLines": 59,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/checkBox/CheckboxItem.kt",
+      "flags": []
+    },
+    {
+      "name": "AppFloatingActionButton",
+      "refs": 29,
+      "bodyLines": 76,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/AppFloatingActionButton.kt",
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "SelectionItemCard",
+      "refs": 27,
+      "bodyLines": 73,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/card/SelectionItemCard.kt",
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "OptionCard",
+      "refs": 26,
+      "bodyLines": 33,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/modalBottomSheet/OptionSheet.kt",
+      "flags": [
+        "overlay"
+      ]
+    },
+    {
+      "name": "ColorPickerSheet",
+      "refs": 24,
+      "bodyLines": 113,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/dialog/ColorPickerSheet.kt",
+      "flags": [
+        "state",
+        "overlay"
+      ]
+    },
+    {
+      "name": "MediumPlainButton",
+      "refs": 24,
+      "bodyLines": 32,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/button/series/MediumPlainButton.kt",
+      "flags": []
+    },
+    {
+      "name": "ConfirmDismissButtonsRow",
+      "refs": 23,
+      "bodyLines": 49,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/button/ConfirmDismissButtonsRow.kt",
+      "flags": []
+    },
+    {
+      "name": "CompactDropdownSettingItem",
+      "refs": 22,
+      "bodyLines": 78,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/settingItem/CompactSettingItems.kt",
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "FilePickerSheet",
+      "refs": 22,
+      "bodyLines": 57,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/filePicker/FilePickerSheet.kt",
+      "flags": [
+        "overlay"
+      ]
+    },
+    {
+      "name": "SearchBar",
+      "refs": 21,
+      "bodyLines": 118,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/SearchBar.kt",
+      "flags": [
+        "state"
+      ]
+    },
+    {
+      "name": "CompactSliderSettingItem",
+      "refs": 20,
+      "bodyLines": 110,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/settingItem/CompactSettingItems.kt",
+      "flags": [
+        "animation",
+        "state"
+      ]
+    },
+    {
+      "name": "AppTabRow",
+      "refs": 19,
+      "bodyLines": 59,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/tabRow/AppTabRow.kt",
+      "flags": []
+    },
+    {
+      "name": "PillDivider",
+      "refs": 19,
+      "bodyLines": 40,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/divider/PillDivider.kt",
+      "flags": []
+    },
+    {
+      "name": "MangaOptionDropdown",
+      "refs": 18,
+      "bodyLines": 34,
+      "file": "app/src/main/java/io/legado/app/feature/manga/translation/MangaOptionItems.kt",
+      "flags": []
+    },
+    {
+      "name": "MediumOutlinedButton",
+      "refs": 18,
+      "bodyLines": 31,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/button/series/MediumOutlinedButton.kt",
+      "flags": []
+    },
+    {
+      "name": "SmallOutlinedButton",
+      "refs": 17,
+      "bodyLines": 33,
+      "file": "app/src/main/java/io/legado/app/ui/widget/components/button/series/SmallOutlinedButton.kt",
+      "flags": []
+    }
+  ],
+  "executionOrder": [
+    {
+      "phase": "1a",
+      "scope": "Top 50 高复用可视组件（已剔除 5 个非可视误收并补位 5 个）",
+      "functions": 50,
+      "lines": 4120,
+      "sharePct": 2.5,
+      "why": "页面 56.9% 的行是调用这些组件，组件不定页面无法落地；Top50 承接 4,211 个调用点，先落组件才不会在页面骨架里内联实现。"
+    },
+    {
+      "phase": "1b",
+      "scope": "231 个页面级 Composable 套 9 个结构模板（覆盖 222 页 / 96.1%）",
+      "functions": 231,
+      "lines": 32581,
+      "sharePct": 19.8,
+      "why": "模板只提供框架与槽位（约 25.6%），逻辑行仍需人写；组件落地后页面才有稳定槽位。"
+    },
+    {
+      "phase": "2",
+      "scope": "152 个中频组件 + 75 个非 Top50 高复用组件",
+      "functions": 227,
+      "lines": 16172,
+      "sharePct": 9.8,
+      "why": "剩余公共契约；页面壳与 Top50 稳定后成批转，改一次即可覆盖全部引用点。"
+    },
+    {
+      "phase": "3",
+      "scope": "756 个叶子/一次性组件，随所属页面就地转写",
+      "functions": 756,
+      "lines": 52444,
+      "sharePct": 31.8,
+      "why": "75.5% 只服务本文件，页面未定时独立重写等于在流沙上打草稿，返工面最大。"
+    }
+  ],
+  "pageStructure": {
+    "patterns": 9,
+    "mechanical": 7,
+    "coveragePages": 222,
+    "coveragePct": 96.1,
+    "uncoveredPages": 9,
+    "customCallSharePct": 56.9,
+    "templateMaxCoveragePct": 43.1,
+    "templateGeneratedPct": 25.6
+  }
+}

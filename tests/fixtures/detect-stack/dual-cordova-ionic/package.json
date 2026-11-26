@@ -1,0 +1,5 @@
+{
+  "name": "dual-fixture",
+  "private": true,
+  "dependencies": { "@capacitor/core": "8.0.0-ohos-8.0.2" }
+}

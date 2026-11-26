@@ -1,0 +1,3 @@
+rootProject.name = 'scope-demo'
+include ':app'
+include ':baselineprofile'

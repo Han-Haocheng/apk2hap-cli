@@ -1,0 +1,1272 @@
+{
+  "schemaVersion": "migration-route/3",
+  "routes": [
+    {
+      "id": "source-translate",
+      "title": "Android 源码级转写（本工具执行）",
+      "detect": {
+        "source": [
+          {
+            "id": "gradle-android-app",
+            "check": "模块 build.gradle(.kts) 含 Android application 插件，且 src/main/AndroidManifest.xml 存在",
+            "evidenceRefs": [
+              "out/verify/report.md（source-translate 判据）"
+            ]
+          },
+          {
+            "id": "source-dirs",
+            "check": "src/main/java 或 src/main/kotlin 存在，逻辑能抽出闭包",
+            "evidenceRefs": [
+              "out/verify/report.md（source-translate 判据）"
+            ]
+          },
+          {
+            "id": "platform-import-weight",
+            "check": "加权看平台 import 数（证据收集，不是分数门槛）",
+            "evidenceRefs": [
+              "out/verify/report.md（source-translate 判据）"
+            ]
+          },
+          {
+            "id": "no-framework-fingerprint",
+            "check": "无 5.2–5.7 的框架标记（kmp/flutter/rn/electron/arkweb）",
+            "evidenceRefs": [
+              "out/verify/report.md（source-translate 判据）"
+            ]
+          }
+        ],
+        "apk": [],
+        "apkUnavailableReason": "dex 内平台代码不可见：APK 侧只能排除框架指纹，不能证明源码可迁；纯 APK 输入不适用本路线，靠 cannot-recover 兜底（out/verify/report.md，source-translate 判据）"
+      },
+      "preconditions": [
+        {
+          "id": "node-engine",
+          "check": "Node >= 22（package.json engines）",
+          "passCriteria": "node -v 报 Major ≥ 22，且 npm test 能启动（engines 不满足时安装或运行即报错）",
+          "blocking": true
+        },
+        {
+          "id": "source-present",
+          "check": "必须有源码；纯 APK 不适用",
+          "passCriteria": "输入里有 src/main/java 或 src/main/kotlin 源码树；只有 APK zip 列表时本条不满足，改走 APK 分支判据",
+          "blocking": true
+        },
+        {
+          "id": "closure-and-golden",
+          "check": "闭包 + golden；gen-golden 缺 harness 时 exit 4（skills/apk2hap/SKILL.md，检索 exit 4 / 缺 harness；行号随重构变化，不作锚点）",
+          "passCriteria": "extract-closure 产出闭包清单且 gen-golden 不返回 exit 4，随后 verify-fidelity 达到 100% 且无缺失场景（docs/workflow.md，检索 verify-fidelity 行）",
+          "blocking": true
+        },
+        {
+          "id": "jvm-toolchain",
+          "check": "JVM 目标需 javac/java",
+          "passCriteria": "javac -version 与 java -version 均可执行且主版本一致，JVM 目标转写时不出现 command not found",
+          "blocking": false
+        }
+      ],
+      "handoff": {
+        "kind": "internal",
+        "exitCode": 0,
+        "steps": [
+          {
+            "order": 1,
+            "title": "node cli/port.ts 跑 L2–L6 九阶段",
+            "successCriteria": "port 退出码 0/1/2（见 src/orchestration/port.ts 文件头的退出码说明）"
+          },
+          {
+            "order": 2,
+            "title": "cli/adapt-arkts.ts 机械适配到 ArkTS",
+            "successCriteria": "adapt 残留 0，或书面 --allow-residuals 例外（docs/workflow.md，检索 Residuals 与 gen-golden 行）"
+          },
+          {
+            "order": 3,
+            "title": "cli/transcribe-pack.ts 白名单内语义转写",
+            "successCriteria": "verify-fidelity 100% 且无缺失场景（docs/workflow.md，检索 verify-fidelity 行）"
+          }
+        ]
+      },
+      "verify": [
+        "verify-fidelity 100% 且无缺失场景（docs/workflow.md，检索 verify-fidelity 行）",
+        "adapt 残留 0，或书面 --allow-residuals 例外（docs/workflow.md，检索 Residuals 与 gen-golden 行）",
+        "reachability-probe 0 个 ArkTS 错误（见 src/arkts/reachability-probe.ts 文件头的退出码说明）"
+      ],
+      "unverified": [
+        "3.7% / 80.3% / 588 行只能在本机 out/verify/ 存在时复算（入库文档标注「本轮实测、跨环境不可复算」）",
+        "22 文件基线（docs/review-report.md）本轮未重跑，标注「本轮实测、跨环境不可复算」",
+        "UI 等价无验证方法（不在本路线范围）",
+        "未建立「哪些 Android 依赖会自动断」的识别清单"
+      ],
+      "limits": [
+        {
+          "id": "no-ui",
+          "text": "不迁移 UI：Canvas、自定义 Layout、动画、手势、WebView、AndroidView 不自动转写（docs/manual-reduction.md，检索「不自动转写 UI 复杂层」条）。"
+        },
+        {
+          "id": "no-cross-file-types",
+          "text": "不保证跨文件类型语义自动闭合（docs/positioning.md，检索「语言边界」条），靠 residual 人工处理。"
+        },
+        {
+          "id": "golden-only",
+          "text": "只接受能建 golden 的行为——legado web 案例 95.4% 代码建不出 golden（docs/js-ts-candidates.md，检索「No-Go 条件」段）。"
+        },
+        {
+          "id": "no-n-class",
+          "text": "N 类（Rhino/JNI/Cronet/libarchive）不进本路线（docs/manual-reduction.md §1：65 文件 / 10,263 行 / 2.54%）。"
+        },
+        {
+          "id": "ratio-scope",
+          "text": "可机械化率按行 3.7%（A 类 588/15,798 行）、需语义 80.3%（12,680/15,798 行）；分母是闭包内 agent 可写行 15,798 行，本轮实测、脚本在 out/verify/ 未入库，与 manual-reduction §1 的 A 类 6.82%（分母全仓 404,343 行）不可直接比较。"
+        }
+      ],
+      "selectable": true,
+      "evidenceLevel": "self",
+      "verificationDepth": "repo-read",
+      "lastVerified": "2026-11-21",
+      "evidence": [
+        "docs/workflow.md（检索 Residuals 行）",
+        "docs/workflow.md（检索 verify-fidelity 行）",
+        "docs/workflow.md（检索 gen-golden 行）",
+        "docs/tools.md（检索 adapt-arkts 退出码）",
+        "docs/manual-reduction.md",
+        "docs/positioning.md（检索「语言边界」）",
+        "docs/js-ts-candidates.md（检索「No-Go 条件」）",
+        "out/verify/report.md（source-translate 判据）"
+      ]
+    },
+    {
+      "id": "kmp-logic-reuse",
+      "title": "KMP 逻辑层复用（UI 不承诺）",
+      "detect": {
+        "source": [
+          {
+            "id": "kmp-plugin",
+            "check": "自有模块 build.gradle(.kts) 含 kotlin(\"multiplatform\") 或 org.jetbrains.kotlin.multiplatform",
+            "evidenceRefs": [
+              "out/verify/report.md（KMP 判据）"
+            ]
+          },
+          {
+            "id": "commonMain-exists",
+            "check": "该模块 src/commonMain 存在（配合 src/androidMain、src/iosMain）",
+            "evidenceRefs": [
+              "out/verify/report.md（KMP 判据）"
+            ]
+          },
+          {
+            "id": "include-reachable",
+            "check": "模块在 settings include 闭包内（作用域规则见 docs/contracts/stack-input.md）",
+            "evidenceRefs": [
+              "out/verify/report.md（include 闭包规则）"
+            ]
+          },
+          {
+            "id": "no-cmp-ui-dep",
+            "check": "共享模块无 CMP UI 依赖（org.jetbrains.compose）",
+            "evidenceRefs": [
+              "out/verify/report.md（KMP 判据）"
+            ]
+          }
+        ],
+        "apk": [],
+        "apkUnavailableReason": "KMP 元数据不在 APK 内，APK 形态不可判；必须看源码（out/verify/report.md，KMP 判据）"
+      },
+      "preconditions": [
+        {
+          "id": "include-reachable",
+          "check": "模块在 settings include 闭包内（作用域规则见 docs/contracts/stack-input.md）",
+          "passCriteria": "settings.gradle(.kts) 的 include 闭包里列出该模块，且 Gradle 能解析该工程（不要求产物）",
+          "blocking": true
+        },
+        {
+          "id": "cpf-kmp-cmp-published",
+          "check": "CPF-KMP-CMP 已发布 2.2.21-1.0.0 / 1.9.2-1.0.0（https://gitcode.com/CPF-KMP-CMP）",
+          "passCriteria": "CPF-KMP-CMP 仓可见 2.2.21-1.0.0 / 1.9.2-1.0.0 发布物，且工程按该版本解析依赖成功",
+          "blocking": true
+        },
+        {
+          "id": "ohos-target-registered",
+          "check": "kotlin { } 注册 ohosArm64() / ohosX64()",
+          "passCriteria": "kotlin {} 内声明 ohosArm64() / ohosX64()，Gradle 侧出现对应 compileKotlinOhosArm64 / compileKotlinOhosX64 task",
+          "blocking": true
+        },
+        {
+          "id": "source-and-jdk",
+          "check": "有 Gradle 源码工程与 JDK（版本门槛未核实）",
+          "passCriteria": "存在 settings.gradle(.kts) 与 build.gradle(.kts)，java -version 可执行（JDK 主版本与 AGP 的匹配未核实，不因此阻塞）",
+          "blocking": true
+        }
+      ],
+      "handoff": {
+        "kind": "external",
+        "exitCode": 5,
+        "packSchema": "handoff-pack/2",
+        "steps": [
+          {
+            "order": 1,
+            "title": "交付共享模块清单 + target 声明（ohosArm64()/ohosX64()）与具体 Gradle task",
+            "successCriteria": "task 名以 CPF-KMP-CMP 仓库 usage 为准（task 名未核实）"
+          },
+          {
+            "order": 2,
+            "title": "交付版本矩阵（Kotlin/AGP/DevEco）",
+            "successCriteria": "版本矩阵未核实，须由外部方按仓库 usage 给出"
+          },
+          {
+            "order": 3,
+            "title": "Kotlin 逻辑经 C ABI + N-API + JSON 暴露给 ArkTS",
+            "successCriteria": "ArkTS 侧 0 编译错误，且结果与 Kotlin 侧 golden/单测一致"
+          }
+        ]
+      },
+      "verify": [
+        "ohosArm64 与 ohosX64 两个产物都能加载",
+        "ArkTS 经 C ABI + N-API + JSON 调到的结果与 Kotlin 侧 golden/单测一致",
+        "ArkTS 侧 0 编译错误"
+      ],
+      "unverified": [
+        "ohosArm64 / ohosX64 产物在本项目从未构建过",
+        "注册 target 后的 Kotlin/AGP/DevEco 版本矩阵未核实",
+        "C ABI + N-API + JSON 桥接无跑通样例",
+        "线程 / 异常 / GC 语义无证据"
+      ],
+      "limits": [
+        {
+          "id": "no-ui-reuse",
+          "text": "不复用 UI：Compose/SwiftUI/Android View 全部要重写。"
+        },
+        {
+          "id": "bridge-cost",
+          "text": "ArkTS 不能直接持有 Kotlin 对象，必须 C ABI + N-API + JSON，序列化与生命周期成本不可忽略。"
+        },
+        {
+          "id": "jvm-only-api",
+          "text": "依赖 Android/JVM-only API 的代码在 ohos target 编译失败，未逐 API 建清单。"
+        },
+        {
+          "id": "no-ios-sources",
+          "text": "iOS-only 源集不在范围。"
+        },
+        {
+          "id": "bridge-semantics-open",
+          "text": "跨语言异常、线程、协程模型未定义。"
+        },
+        {
+          "id": "target-unverified",
+          "text": "ohosArm64/ohosX64 产物在本项目从未构建过，HarmonyOS target 可用性未核实（out/verify/report.md（CMP target 缺口）；docs/migration-routes.md §5.2 未验证项①）。"
+        }
+      ],
+      "selectable": true,
+      "evidenceLevel": "ecosystem",
+      "verificationDepth": "entry-level",
+      "lastVerified": "2026-11-21",
+      "evidence": [
+        "https://gitcode.com/CPF-KMP-CMP",
+        "https://gitee.com/openharmony-sig/aki",
+        "out/verify/report.md（KMP 判据）",
+        "out/verify/report.md（include 闭包规则）"
+      ]
+    },
+    {
+      "id": "kmp-cmp-reuse",
+      "title": "KMP + Compose Multiplatform（逻辑 + UI）",
+      "detect": {
+        "source": [
+          {
+            "id": "kmp-plugin",
+            "check": "自有模块 build 含 kotlin(\"multiplatform\") 或 org.jetbrains.kotlin.multiplatform",
+            "evidenceRefs": [
+              "out/verify/report.md（KMP 判据）"
+            ]
+          },
+          {
+            "id": "commonMain-exists",
+            "check": "该模块 src/commonMain 存在",
+            "evidenceRefs": [
+              "out/verify/report.md（KMP 判据）"
+            ]
+          },
+          {
+            "id": "compose-mp-dep",
+            "check": "该模块依赖 org.jetbrains.compose（加分，非门槛）",
+            "evidenceRefs": [
+              "out/verify/report.md（KMP 判据）"
+            ]
+          }
+        ],
+        "apk": [],
+        "apkUnavailableReason": "KMP 元数据不在 APK 内，APK 形态不可判（out/verify/report.md，KMP 判据）"
+      },
+      "preconditions": [
+        {
+          "id": "include-reachable",
+          "check": "模块在 settings include 闭包内（作用域规则见 docs/contracts/stack-input.md）",
+          "passCriteria": "settings.gradle(.kts) 的 include 闭包里列出该模块，且 Gradle 能解析该工程（不要求产物）",
+          "blocking": true
+        },
+        {
+          "id": "cmp-harmony-target",
+          "check": "CMP 存在可用的 HarmonyOS target（尚未核实，out/verify/report.md（CMP target 缺口））",
+          "passCriteria": "能拿到 CMP 在 HarmonyOS target 上的构建记录（编出 OHOS 产物）或官方/生态一手证据；拿不到即不满足，路线退回 kmp-logic-reuse",
+          "blocking": true
+        }
+      ],
+      "handoff": {
+        "kind": "external",
+        "exitCode": 5,
+        "packSchema": "handoff-pack/2",
+        "steps": [
+          {
+            "order": 1,
+            "title": "核实 CMP 的 HarmonyOS target 现状",
+            "successCriteria": "有可引用的官方/生态证据；否则退回 kmp-logic-reuse"
+          },
+          {
+            "order": 2,
+            "title": "构建 commonMain 逻辑（不含 UI）",
+            "successCriteria": "逻辑层可编译并可被 Harmony 侧调用"
+          },
+          {
+            "order": 3,
+            "title": "按 limits 决定 UI 是否复用",
+            "successCriteria": "UI 复用必须有 target 证据；否则只交逻辑层"
+          }
+        ]
+      },
+      "verify": [
+        "CMP 的 HarmonyOS target 构建记录（能编出 OHOS 产物）",
+        "commonMain 逻辑被 Harmony 侧调用成功的证据",
+        "HAP 内 CMP UI 可渲染、交互可达",
+        "与 Android 版做截图/交互基线比对（基线方法未定义）",
+        "ArkTS 宿主不含业务 UI"
+      ],
+      "unverified": [
+        "CMP HarmonyOS target 是否存在/可用（out/verify/report.md，CMP target 缺口）",
+        "真实 KMP+CMP 工程的 commonMain 可复用比例（out/verify/report.md，复用比例缺口）",
+        "渲染后端与 Skia 依赖",
+        "与 ArkUI 混排及生命周期",
+        "CMP 版本与 Kotlin 版本映射",
+        "selectable=false 的解除条件（一手证据的形态）未定义"
+      ],
+      "limits": [
+        {
+          "id": "selectable-false",
+          "text": "当前 selectable=false，不得作为结论。"
+        },
+        {
+          "id": "no-ui-claim",
+          "text": "CMP 的 HarmonyOS target 尚无一手证据；不得承诺 UI 复用，最多交付逻辑层。"
+        },
+        {
+          "id": "fallback",
+          "text": "若 target 不可用，本路线退化为 kmp-logic-reuse（out/verify/report.md，CMP target 缺口）。"
+        },
+        {
+          "id": "ratio-unknown",
+          "text": "commonMain 可复用比例未量化；只按存在性判定，不承诺行数占比（out/verify/report.md，复用比例缺口）。"
+        },
+        {
+          "id": "cmp-component-gaps",
+          "text": "不覆盖 CMP 未实现的组件/平台 API。"
+        },
+        {
+          "id": "no-pixel-baseline",
+          "text": "像素级等价没有基线。"
+        },
+        {
+          "id": "no-perf-evidence",
+          "text": "启动时间/性能无证据。"
+        },
+        {
+          "id": "no-ios-desktop",
+          "text": "不覆盖 iOS/desktop 专属代码。"
+        }
+      ],
+      "selectable": false,
+      "evidenceLevel": "ecosystem",
+      "verificationDepth": "entry-level",
+      "lastVerified": "2026-11-21",
+      "evidence": [
+        "https://gitcode.com/CPF-KMP-CMP",
+        "out/verify/report.md（KMP 判据）",
+        "out/verify/report.md（合成夹具命中）",
+        "out/verify/report.md（缺口清单）"
+      ],
+      "notes": "合成夹具 kmp_cmp_src 命中 4 分；真实 KMP+CMP 工程未测。target 存在性本轮未取得链接，故不填。"
+    },
+    {
+      "id": "recompile-flutter",
+      "title": "Flutter 重新编译",
+      "detect": {
+        "source": [
+          {
+            "id": "pubspec-flutter-sdk",
+            "check": "根 pubspec.yaml 含 sdk: flutter 依赖",
+            "evidenceRefs": [
+              "out/verify/report.md（Flutter 判据）"
+            ]
+          },
+          {
+            "id": "flutter-proj-layout",
+            "check": "含 lib/main.dart、android/ 与 ios/、.metadata",
+            "evidenceRefs": [
+              "out/verify/report.md（Flutter 判据）"
+            ]
+          }
+        ],
+        "apk": [
+          {
+            "id": "libflutter-so",
+            "check": "zip 内 lib/**/libflutter.so 存在（flutter.apk 实测命中）",
+            "evidenceRefs": [
+              "out/verify/report.md（Flutter 判据）"
+            ]
+          },
+          {
+            "id": "flutter-assets",
+            "check": "assets/flutter_assets/** 存在（AssetManifest.json、kernel_blob.bin）；release 包另有 lib/**/libapp.so（AOT）",
+            "evidenceRefs": [
+              "out/verify/report.md（Flutter 判据）"
+            ]
+          }
+        ]
+      },
+      "preconditions": [
+        {
+          "id": "flutter-ohos-sdk",
+          "check": "使用 OpenHarmony 版 Flutter SDK（https://gitcode.com/CPF-Flutter/flutter_flutter）",
+          "passCriteria": "flutter --version 指向 CPF-Flutter/flutter_flutter 的 OpenHarmony 分支；本机当前没有 flutter（docs/language-adapters.md，检索 flutter NOT FOUND），故当前不满足",
+          "blocking": true
+        },
+        {
+          "id": "toolchain-version",
+          "check": "OpenHarmony SDK API12；DevEco Studio 或 command-line-tools 5.0；JDK17",
+          "passCriteria": "OpenHarmony SDK 读到 API12、DevEco Studio 或 command-line-tools 读到 5.0、java -version 读到 JDK17",
+          "blocking": true
+        },
+        {
+          "id": "dart-source",
+          "check": "需 Dart 源码；本项目机器当前没有 flutter（docs/language-adapters.md，检索 flutter NOT FOUND，2026-11-10）",
+          "passCriteria": "pubspec.yaml 与 lib/main.dart 存在；flutter doctor 显示 Flutter 与 OpenHarmony 均 OK；flutter build hap 产出 entry-default-signed.hap",
+          "blocking": true
+        }
+      ],
+      "handoff": {
+        "kind": "external",
+        "exitCode": 5,
+        "packSchema": "handoff-pack/2",
+        "steps": [
+          {
+            "order": 1,
+            "title": "flutter create --platforms ohos 生成 ohos/ 工程",
+            "successCriteria": "ohos/ 工程生成成功"
+          },
+          {
+            "order": 2,
+            "title": "flutter build hap --release 出包",
+            "successCriteria": "产物 ohos/entry/build/default/outputs/default/entry-default-signed.hap 存在"
+          }
+        ]
+      },
+      "verify": [
+        "flutter build hap --release exit 0 且产出 signed hap",
+        "安装启动",
+        "主要页面 smoke（不做像素等价承诺）"
+      ],
+      "unverified": [
+        "本机未装该 SDK、0 个 Dart 文件，未跑通 build hap",
+        "插件覆盖率无数据",
+        "API12 之外的兼容性",
+        "signed hap 的签名链与装机流程未核实"
+      ],
+      "limits": [
+        {
+          "id": "plugin-gaps",
+          "text": "不覆盖无 ohos 实现的 plugin、自写 Platform Channel、依赖 Google 服务的插件。"
+        },
+        {
+          "id": "no-dart-from-apk",
+          "text": "不覆盖从已发 APK 反推 Dart（无源码即不可用）。"
+        },
+        {
+          "id": "no-ui-perf-parity",
+          "text": "不保证 UI/性能等价。"
+        },
+        {
+          "id": "version-scope",
+          "text": "已核实的组合只有 API12 + 工具链 5.0（据 Lead 证据），其它版本未核实。"
+        }
+      ],
+      "selectable": true,
+      "evidenceLevel": "ecosystem",
+      "verificationDepth": "entry-level",
+      "lastVerified": "2026-11-21",
+      "evidence": [
+        "https://gitcode.com/CPF-Flutter/flutter_flutter",
+        "docs/language-adapters.md（检索 flutter NOT FOUND）",
+        "docs/language-adapters.md（检索 NO-GO）",
+        "out/verify/report.md（Flutter 判据）"
+      ]
+    },
+    {
+      "id": "recompile-rn",
+      "title": "React Native 重新编译",
+      "detect": {
+        "source": [
+          {
+            "id": "rn-dependency",
+            "check": "package.json 含 react-native（或 expo / @react-native-*）依赖",
+            "evidenceRefs": [
+              "out/verify/report.md（RN 判据）"
+            ]
+          },
+          {
+            "id": "rn-entry-files",
+            "check": "含 index.js 或 App.tsx、metro.config.js、react-native.config.js、android/",
+            "evidenceRefs": [
+              "out/verify/report.md（RN 判据）"
+            ]
+          }
+        ],
+        "apk": [
+          {
+            "id": "hermes-so",
+            "check": "zip 内 lib/**/libhermes.so 存在（rn.apk 命中）",
+            "evidenceRefs": [
+              "out/verify/report.md（RN 判据）"
+            ]
+          },
+          {
+            "id": "reactnativejni-so",
+            "check": "zip 内 lib/**/libreactnativejni.so 存在（rn.apk 命中）",
+            "evidenceRefs": [
+              "out/verify/report.md（RN 判据）"
+            ]
+          },
+          {
+            "id": "js-bundle",
+            "check": "assets/index.android.bundle 存在（Hermes 字节码或 JS bundle，rn.apk 命中）",
+            "evidenceRefs": [
+              "out/verify/report.md（RN 判据）"
+            ]
+          }
+        ]
+      },
+      "preconditions": [
+        {
+          "id": "ohos-rn-adaptation",
+          "check": "使用 https://gitcode.com/CPF-RN/ohos_react_native + 适配清单 https://gitcode.com/CPF-RN/usage-docs",
+          "passCriteria": "ohos_react_native 与 usage-docs 可访问，工程按 usage-docs 清单解析依赖成功（构建命令未核实，以文档为准）",
+          "blocking": true
+        },
+        {
+          "id": "source-present",
+          "check": "需源码（JS/TS 工程）",
+          "passCriteria": "package.json、index.js 或 App.tsx、metro.config.js 存在，Metro 能打出 bundle",
+          "blocking": true
+        },
+        {
+          "id": "version-matrix",
+          "check": "RN/Node 版本门槛未核实",
+          "passCriteria": "RN/Node 版本落在 usage-docs 声明的矩阵内（未核实，不阻塞判定，只在报告里标注实际版本）",
+          "blocking": false
+        }
+      ],
+      "handoff": {
+        "kind": "external",
+        "exitCode": 5,
+        "packSchema": "handoff-pack/2",
+        "steps": [
+          {
+            "order": 1,
+            "title": "交付依赖清单 + 需替换库 + 原生模块清单",
+            "successCriteria": "清单按 usage-docs 逐条可核对"
+          },
+          {
+            "order": 2,
+            "title": "按 usage-docs 清单替换/适配第三方库与原生模块",
+            "successCriteria": "命令以 usage-docs 为准（未核实）"
+          },
+          {
+            "order": 3,
+            "title": "走 ohos RN 工程构建出 HAP",
+            "successCriteria": "HAP 构建成功且关键页面 smoke 通过"
+          }
+        ]
+      },
+      "verify": [
+        "HAP 构建成功",
+        "关键页面 smoke",
+        "每个被替换的 native module 在 ohos 侧有实现并通过其单测（清单来自 usage-docs）"
+      ],
+      "unverified": [
+        "RN 版本矩阵与 usage-docs 条目数未核实",
+        "本项目未跑通",
+        "第三方库覆盖率无数据",
+        "Expo 适用性未核实",
+        "产物 HAP 的 native ABI 拆分未核实"
+      ],
+      "limits": [
+        {
+          "id": "native-module-gaps",
+          "text": "不覆盖无 ohos 实现的 native module。"
+        },
+        {
+          "id": "hermes-version-gap",
+          "text": "不覆盖 Hermes 字节码/引擎版本差异。"
+        },
+        {
+          "id": "no-source-from-bundle",
+          "text": "不覆盖从 bundle 反推源码。"
+        },
+        {
+          "id": "no-ui-perf-parity",
+          "text": "不保证 UI/性能等价。"
+        },
+        {
+          "id": "expo-unknown",
+          "text": "Expo/托管服务的适用性未核实。"
+        }
+      ],
+      "selectable": true,
+      "evidenceLevel": "ecosystem",
+      "verificationDepth": "entry-level",
+      "lastVerified": "2026-11-21",
+      "evidence": [
+        "https://gitcode.com/CPF-RN/ohos_react_native",
+        "https://gitcode.com/CPF-RN/usage-docs",
+        "out/verify/report.md（RN 判据）"
+      ]
+    },
+    {
+      "id": "electron-desktop",
+      "title": "Electron 桌面壳迁移",
+      "detect": {
+        "source": [
+          {
+            "id": "electron-dep",
+            "check": "package.json 含 electron、electron-builder 或 @electron-forge/*",
+            "evidenceRefs": [
+              "out/verify/report.md（Electron 判据）"
+            ]
+          },
+          {
+            "id": "electron-entry",
+            "check": "含 main 入口与 preload；打包后存在 resources/app.asar",
+            "evidenceRefs": [
+              "out/verify/report.md（Electron 判据）"
+            ]
+          }
+        ],
+        "apk": [],
+        "apkUnavailableReason": "非 Android 输入，无 APK 形态；桌面产物需先解 asar 才能再判（out/verify/report.md，Electron 判据）"
+      },
+      "preconditions": [
+        {
+          "id": "electron-ohos-runtime",
+          "check": "运行时源码构建：https://gitee.com/openharmony-sig/electron，需 Ubuntu 22.04、>200GB 磁盘、>32GB 内存",
+          "passCriteria": "在 Ubuntu 22.04 构建机（>200GB 磁盘、>32GB 内存）完成源码构建，产出 libelectron.so 与 libc++_shared.so",
+          "blocking": true
+        },
+        {
+          "id": "device-min",
+          "check": "设备 HarmonyOS 6.0.0+、最低 API20、arm64-v8a；宿主提供 libelectron.so 与 libc++_shared.so",
+          "passCriteria": "目标设备为 HarmonyOS 6.0.0+、API ≥ 20、arm64-v8a，且宿主已放好 libelectron.so 与 libc++_shared.so",
+          "blocking": true
+        },
+        {
+          "id": "bridge-kit",
+          "check": "桥接套件 @henan4254/electron-arkts-bridge-kit（npm 0.1.2 + OHPM 0.1.1，一行 init，6.0.1/6.1.1/7.0.0 真机验证）",
+          "passCriteria": "npm 装到 0.1.2、OHPM 装到 0.1.1，ArkTS 侧一行 init 返回成功（确切 API 未核实，以 README 为准）",
+          "blocking": true
+        }
+      ],
+      "handoff": {
+        "kind": "external",
+        "exitCode": 5,
+        "packSchema": "handoff-pack/2",
+        "steps": [
+          {
+            "order": 1,
+            "title": "自建 Electron 运行时（Ubuntu 22.04 构建机）",
+            "successCriteria": "产出宿主 libelectron.so 与 libc++_shared.so"
+          },
+          {
+            "order": 2,
+            "title": "交付 API 矩阵命中/未命中清单 + 宿主 .so 清单 + 构建产物",
+            "successCriteria": "用到的 Electron API 都在矩阵支持列"
+          },
+          {
+            "order": 3,
+            "title": "桥接套件 init 接入 ArkTS",
+            "successCriteria": "命令以运行时仓与套件 README 为准（本轮未复核命令）；init 成功"
+          }
+        ]
+      },
+      "verify": [
+        "真机拉起 Electron 窗口，主进程/渲染进程 IPC 通，桥接 init 成功",
+        "用到的 Electron API 都在矩阵支持列（1294 条 / 66 模块 / 998 支持 / 77.1%，本轮实测的矩阵统计、跨环境不可复算）"
+      ],
+      "unverified": [
+        "本项目未安装、未真机跑通桥接套件",
+        "API 矩阵对应的 Electron 版本未核实",
+        "6.0.0 以下/7.0.0 以上兼容性未核实",
+        "一行 init 的确切 API 与返回未核实",
+        "构建耗时无实测"
+      ],
+      "limits": [
+        {
+          "id": "api-matrix-scope",
+          "text": "不覆盖矩阵外或未支持的 API（按 998/1294，约 22.9% 条目未支持）。"
+        },
+        {
+          "id": "no-desktop-os-api",
+          "text": "不含 Windows/macOS 专属 API 与系统集成。"
+        },
+        {
+          "id": "build-threshold",
+          "text": "构建环境门槛高（>200GB 磁盘、>32GB 内存），CI 成本未评估。"
+        },
+        {
+          "id": "native-node-modules",
+          "text": "Node 原生模块需重编 arm64。"
+        },
+        {
+          "id": "no-perf-parity",
+          "text": "不保证性能/启动等价。"
+        },
+        {
+          "id": "single-maintainer-kit",
+          "text": "依赖社区单点套件维护。"
+        },
+        {
+          "id": "entry-level-only",
+          "text": "证据只到条目级：运行时与套件均未在本项目安装或真机复现（out/verify/report.md，Electron 判据）。"
+        }
+      ],
+      "selectable": true,
+      "evidenceLevel": "ecosystem",
+      "verificationDepth": "entry-level",
+      "lastVerified": "2026-11-21",
+      "evidence": [
+        "https://gitee.com/openharmony-sig/electron",
+        "https://www.npmjs.com/package/@henan4254/electron-arkts-bridge-kit",
+        "out/refs-electron-ohos/api-index.md",
+        "out/refs-electron-ohos/api-modules.md",
+        "out/refs-electron-ohos/README.md",
+        "out/verify/report.md（Electron 判据）"
+      ],
+      "notes": "证据级别为 ecosystem（运行时/矩阵）+ community（桥接套件）混合，按契约取主级别 ecosystem。"
+    },
+    {
+      "id": "arkweb-host",
+      "title": "ArkWeb 承载 web 资产",
+      "detect": {
+        "source": [
+          {
+            "id": "web-assets",
+            "check": "前端工程含 index.html + 构建产物 dist/（或 www/），且 package.json 无 react-native / electron",
+            "evidenceRefs": [
+              "out/verify/report.md（ArkWeb 判据）"
+            ]
+          },
+          {
+            "id": "tauri-or-cordova",
+            "check": "或含 @tauri-apps/api / src-tauri；或 Capacitor/Cordova 工程",
+            "evidenceRefs": [
+              "out/verify/report.md（ArkWeb 判据）"
+            ]
+          }
+        ],
+        "apk": [
+          {
+            "id": "assets-www",
+            "check": "zip 内 assets/www/** 存在（Cordova/Ionic，hybrid.apk 2 分）",
+            "evidenceRefs": [
+              "out/verify/report.md（ArkWeb 判据）"
+            ]
+          },
+          {
+            "id": "assets-public-index",
+            "check": "zip 内 assets/public/index.html 存在（Capacitor）",
+            "evidenceRefs": [
+              "out/verify/report.md（ArkWeb 判据）"
+            ]
+          }
+        ]
+      },
+      "preconditions": [
+        {
+          "id": "arkweb-builtin",
+          "check": "ArkWeb 为平台内置，无需额外 SDK 组件",
+          "passCriteria": "DevEco/HarmonyOS SDK 内 @kit.ArkWeb 可 import，无需额外下载 SDK 组件",
+          "blocking": true
+        },
+        {
+          "id": "web-assets-present",
+          "check": "需 Web 资产（源码或 dist），不强制 Android 源码",
+          "passCriteria": "工程里有 index.html 与 dist/（或 www/），或 APK 内 assets/www/**，可作为 rawfile 被 Web 组件加载",
+          "blocking": true
+        },
+        {
+          "id": "sdk-threshold",
+          "check": "DevEco/HarmonyOS SDK 版本门槛未核实",
+          "passCriteria": "记录入包时 DevEco/HarmonyOS SDK 版本号（门槛未核实，不阻塞判定）",
+          "blocking": false
+        }
+      ],
+      "handoff": {
+        "kind": "external",
+        "exitCode": 5,
+        "packSchema": "handoff-pack/2",
+        "steps": [
+          {
+            "order": 1,
+            "title": "交付资产清单 + JSBridge 骨架 + 域名/权限白名单",
+            "successCriteria": "交接包可直接被 HAP 工程消费"
+          },
+          {
+            "order": 2,
+            "title": "由 HAP 工程（DevEco/hvigor）执行加载与注入",
+            "successCriteria": "HAP 内 Web 组件加载资产，无白屏/跨域错误"
+          }
+        ]
+      },
+      "verify": [
+        "HAP 内 Web 组件加载资产，无白屏/跨域错误",
+        "registerJavaScriptProxy（或替代接口 registerJavaScriptProxyEx）/ javaScriptProxy 注入的对象能被页面同步调用",
+        "NDK JSBridge（如需）通"
+      ],
+      "unverified": [
+        "未真机验证 JSBridge",
+        "deprecated 接口与替代接口的关系只按官方条目转述（registerJavaScriptProxy→registerJavaScriptProxyEx、ArkWeb_ProxyObject→ArkWeb_ProxyObjectWithResult），未在目标 API 版本实测",
+        "WebView 私有 API 差异清单未建立",
+        "DevEco/SDK 门槛未核实"
+      ],
+      "limits": [
+        {
+          "id": "no-api-mapping",
+          "text": "不做 Web API→原生能力的等价映射，逐 API 手写。"
+        },
+        {
+          "id": "webview-private-behavior",
+          "text": "不覆盖 Android WebView 私有行为差异（addJavascriptInterface 语义、file:// 访问、WebSQL/Service Worker），差异清单未建立。"
+        },
+        {
+          "id": "acl-permissions",
+          "text": "不覆盖需 ACL 的系统权限。"
+        },
+        {
+          "id": "no-perf-offline-parity",
+          "text": "不保证性能/离线缓存等价。"
+        },
+        {
+          "id": "no-hap-skeleton",
+          "text": "本工具当前不产出可编译 HAP 骨架。"
+        },
+        {
+          "id": "no-native-core",
+          "text": "Rust/原生核心不可复用，只复用 web 资产（docs/contracts/migration-route.md §5.5）。"
+        }
+      ],
+      "selectable": true,
+      "evidenceLevel": "official",
+      "verificationDepth": "entry-level",
+      "lastVerified": "2026-11-21",
+      "evidence": [
+        "https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/web-in-page-app-function-invoking",
+        "https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkweb-ndk-jsbridge",
+        "https://developer.huawei.com/consumer/cn/doc/harmonyos-references/arkts-basic-components-web-webcontroller",
+        "docs/contracts/gate-exit-codes.md",
+        "out/verify/report.md（ArkWeb 判据）"
+      ]
+    },
+    {
+      "id": "recompile-cordova",
+      "title": "Cordova 工程重编译（hcordova + ohos 平台）",
+      "detect": {
+        "source": [
+          {
+            "id": "cordova-project",
+            "check": "工程根含 config.xml 与 www/，且 package.json 声明 cordova（hcordova create 产物形态）",
+            "evidenceRefs": [
+              "https://gitcode.com/CPF-Cordova/cordova-openharmony"
+            ]
+          },
+          {
+            "id": "ohos-plugin-set",
+            "check": "插件依赖里有 @cordova-ohos/* 鸿蒙化版本（未鸿蒙化的原版插件不能直接用）",
+            "evidenceRefs": [
+              "https://gitcode.com/CPF-Cordova"
+            ]
+          },
+          {
+            "id": "not-pure-static",
+            "check": "不是纯静态 web 资产：存在原生桥插件调用或 cordova.js 运行时（纯静态走 arkweb-host）",
+            "evidenceRefs": [
+              "https://gitcode.com/CPF-Cordova/cordova-openharmony"
+            ]
+          }
+        ],
+        "apk": [
+          {
+            "id": "cordova-js-runtime",
+            "check": "zip 内 assets/www/cordova.js 或 cordova_plugins.js 存在（Cordova 运行时随包）",
+            "evidenceRefs": [
+              "https://gitcode.com/CPF-Cordova/cordova-openharmony"
+            ]
+          },
+          {
+            "id": "webview-shell",
+            "check": "zip 内 assets/www/index.html 存在，且 dex 含 android/webkit/WebView（WebView 托管 + 原生桥，不是纯静态托管）",
+            "evidenceRefs": [
+              "https://gitcode.com/CPF-Cordova/cordova-openharmony"
+            ]
+          }
+        ]
+      },
+      "preconditions": [
+        {
+          "id": "hcordova-toolchain",
+          "check": "hcordova 1.0.7（对标 cordova 13.0.0）可用，Node >= 16（推荐 18）",
+          "passCriteria": "hcordova --version 报 1.0.7，node -v 报 Major >= 16（推荐 18），三条命令能创建工程",
+          "blocking": true
+        },
+        {
+          "id": "sdk-and-deveco",
+          "check": "OpenHarmony SDK API12+ 与 DevEco Studio 5.0+",
+          "passCriteria": "DevEco 读到 SDK API >= 12 且 DevEco 版本 >= 5.0，能打开生成的 ohos 工程",
+          "blocking": true
+        },
+        {
+          "id": "openssl-integration",
+          "check": "编译前必须手工集成 openssl，否则链接失败",
+          "passCriteria": "DevEco 工程内已引入 openssl 产物并通过一次链接（未集成时在链接阶段报错即不满足）",
+          "blocking": true
+        },
+        {
+          "id": "ohos-platform-added",
+          "check": "已执行 hcordova platform add ohos，工程内有 ohos 平台目录",
+          "passCriteria": "hcordova platform add ohos 成功且生成 ohos 工程目录，可被 DevEco 导入",
+          "blocking": true
+        }
+      ],
+      "handoff": {
+        "kind": "external",
+        "exitCode": 5,
+        "packSchema": "handoff-pack/2",
+        "steps": [
+          {
+            "order": 1,
+            "title": "交付组织与版本：https://gitcode.com/CPF-Cordova（82 仓库 = 77 插件 + 5 基建）；框架 npm @cordova-ohos/ohos 14.0.2（基于 cordova-android 14.0.1），CLI hcordova 1.0.7",
+            "successCriteria": "交接包写明组织、框架 npm 包名与版本、CLI 版本"
+          },
+          {
+            "order": 2,
+            "title": "按命令链执行：hcordova create / hcordova platform add ohos / hcordova plugin add cordova-plugin-xxx --platform ohos",
+            "successCriteria": "三条命令按序成功，插件替换为 @cordova-ohos/* 鸿蒙化版本"
+          },
+          {
+            "order": 3,
+            "title": "CLI 没有 build/run：由 DevEco 编译签名出 HAP",
+            "successCriteria": "DevEco 产出 entry-default-signed.hap"
+          }
+        ]
+      },
+      "verify": [
+        "DevEco 编译出 entry-default-signed.hap，且真机启动成功（不承诺像素等价）",
+        "页面从 rawfile/www 加载：index.html + cordova.js + cordova_plugins.js 齐备，无白屏",
+        "已鸿蒙化插件（@cordova-ohos/*）的 JS 调用在真机返回成功"
+      ],
+      "unverified": [
+        "77 个鸿蒙化插件之外的插件能否自动迁移未验证",
+        "openssl 集成的具体步骤与版本未在本仓库复现",
+        "hcordova 1.0.7 对标 cordova 13.0.0 的 CLI 参数差异未逐条核对",
+        "p12 客户端证书与 iframe 三方 cookie 场景未真机验证"
+      ],
+      "limits": [
+        {
+          "id": "plugins-ohos-only",
+          "text": "原生能力只认已鸿蒙化插件（@cordova-ohos/*，77 个），未鸿蒙化的原版插件不能直接用，其余必须自写 ArkTS/C++ 插件。"
+        },
+        {
+          "id": "rawfile-www",
+          "text": "h5 资源必须落到 entry/src/main/resources/rawfile/www，且 index.html + cordova.js/cordova_plugins.js 齐备。"
+        },
+        {
+          "id": "virtual-domain",
+          "text": "rawfile 不能用 file://，必须用虚拟域 https://www.example.com。"
+        },
+        {
+          "id": "no-dynamic-webattr",
+          "text": "WebAttribute 动态属性设置不支持（抛 Method not implemented）。"
+        },
+        {
+          "id": "cert-and-cookie",
+          "text": "p12 客户端证书不支持别名；iframe 三方 cookie 需 SameSite=None;Secure。"
+        },
+        {
+          "id": "version-mismatch",
+          "text": "版本错位风险：插件 engines 声明 @cordova-ohos/ohos>=2.0.0，而框架已 14.0.2，未做兼容性验证。"
+        },
+        {
+          "id": "no-cli-build",
+          "text": "CLI 没有 build/run，必须用 DevEco 编译签名出 HAP，无法一条命令出包。"
+        },
+        {
+          "id": "entry-level-only",
+          "text": "证据只到条目级：本项目未跑通任何真实 Cordova 工程（entry-level）。"
+        }
+      ],
+      "selectable": true,
+      "evidenceLevel": "ecosystem",
+      "verificationDepth": "entry-level",
+      "lastVerified": "2026-11-21",
+      "evidence": [
+        "https://gitcode.com/CPF-Cordova/cordova-openharmony",
+        "https://gitcode.com/CPF-Cordova",
+        "https://www.npmjs.com/package/@cordova-ohos/ohos",
+        "https://www.npmjs.com/package/hcordova"
+      ]
+    },
+    {
+      "id": "recompile-ionic",
+      "title": "Ionic / Capacitor 工程重编译（hionic + openharmony 平台）",
+      "detect": {
+        "source": [
+          {
+            "id": "capacitor-project",
+            "check": "工程含 capacitor.config.*，且 package.json 声明 @capacitor/core 或 @ionic/*（hionic start/init 产物形态）",
+            "evidenceRefs": [
+              "https://gitcode.com/CPF-Ionic/openHarmony-capacitor"
+            ]
+          },
+          {
+            "id": "ionic-web-build",
+            "check": "存在 www/ 或 dist/ 前端产物与 ionic.config.json",
+            "evidenceRefs": [
+              "https://gitcode.com/CPF-Ionic"
+            ]
+          },
+          {
+            "id": "not-pure-static",
+            "check": "不是纯静态资产托管：存在原生桥插件调用或 @capacitor-ohos/* 依赖（纯静态走 arkweb-host）",
+            "evidenceRefs": [
+              "https://gitcode.com/CPF-Ionic/openHarmony-capacitor"
+            ]
+          }
+        ],
+        "apk": [
+          {
+            "id": "capacitor-assets",
+            "check": "zip 内 assets/public/index.html 与 assets/public/** 存在（Capacitor 打包形态）",
+            "evidenceRefs": [
+              "https://gitcode.com/CPF-Ionic/openHarmony-capacitor"
+            ]
+          },
+          {
+            "id": "webview-shell",
+            "check": "zip 内 assets/public/** 为 h5 产物，且 dex 含 WebView / Capacitor 桥类（WebView 托管 + 原生桥，不是纯静态托管）",
+            "evidenceRefs": [
+              "https://gitcode.com/CPF-Ionic/openHarmony-capacitor"
+            ]
+          }
+        ]
+      },
+      "preconditions": [
+        {
+          "id": "framework-vendored",
+          "check": "框架没有 npm 发行，必须 vendor 源码：openHarmony-capacitor 8.0.0-ohos-8.0.2（基于 @capacitor/android 8.0.0），package.json 以 file:./capacitor 引用",
+          "passCriteria": "依赖树里 @capacitor/android 指向本地 ./capacitor 目录，版本读到 8.0.0-ohos-8.0.2",
+          "blocking": true
+        },
+        {
+          "id": "hionic-cli",
+          "check": "hionic（bin hcap）2.1.16，基于 @ionic/cli 2.1.15",
+          "passCriteria": "hionic --version 报 2.1.16，且 hcap 命令可调用",
+          "blocking": true
+        },
+        {
+          "id": "sdk-and-openssl",
+          "check": "OpenHarmony 5.0+（实测 SDK 5.0.5(17)、DevEco 6.0.0）；必须集成 openssl 3.5；Node >= 16",
+          "passCriteria": "DevEco 读到 SDK 5.0.5(17) 与 DevEco 6.0.0，openssl 3.5 已集成且链接通过，node -v 报 Major >= 16",
+          "blocking": true
+        },
+        {
+          "id": "windows-buildapp",
+          "check": "hionic buildapp openharmony 限 Windows",
+          "passCriteria": "构建在 Windows 上执行并走到 buildapp；非 Windows 时该步不满足，需改走 DevEco 手工编译",
+          "blocking": true
+        }
+      ],
+      "handoff": {
+        "kind": "external",
+        "exitCode": 5,
+        "packSchema": "handoff-pack/2",
+        "steps": [
+          {
+            "order": 1,
+            "title": "交付组织与版本：https://gitcode.com/CPF-Ionic（50 仓库 = 44 插件 + 6 基建）；框架 openHarmony-capacitor 8.0.0-ohos-8.0.2；CLI hionic 2.1.16（bin hcap）",
+            "successCriteria": "交接包写明组织、框架 vendor 方式、CLI 版本"
+          },
+          {
+            "order": 2,
+            "title": "按命令链执行：hionic start/init → platform add openharmony → plugin add @capacitor/camera → buildui → buildapp openharmony（限 Windows）→ run openharmony",
+            "successCriteria": "命令链可执行到 buildapp 产出 HAP"
+          },
+          {
+            "order": 3,
+            "title": "插件清单：44 个（29 个官方 @capacitor/* 鸿蒙化 + 15 个 @ionic-native/*），包名 @capacitor-ohos/*；未覆盖的自写 ArkTS 插件",
+            "successCriteria": "交接包的插件清单与工程 package.json 逐条对齐"
+          }
+        ]
+      },
+      "verify": [
+        "DevEco 编译出 entry-default-signed.hap，且真机启动成功（不承诺像素等价）",
+        "页面从 rawfile/www 加载（虚拟域 https://www.example.com），无白屏与跨域错误",
+        "已鸿蒙化插件（@capacitor-ohos/*）的调用在真机返回成功"
+      ],
+      "unverified": [
+        "本项目未真机跑通 hionic buildapp（该步限 Windows，本环境未验证）",
+        "44 个插件之外的第三方 Capacitor 插件迁移成本未验证",
+        "openssl 3.5 集成的具体步骤与版本未在本仓库复现",
+        "Ionic 版本按 tag 隔离（8.0.0-ohos-8.0.2 / 3.0.0-ohos-3.0.2 / 5.36.0-ohos-5.36.1）的混线风险未实测"
+      ],
+      "limits": [
+        {
+          "id": "plugins-ohos-only",
+          "text": "原生能力只认已鸿蒙化插件（@capacitor-ohos/*，44 个），未覆盖的必须自写 ArkTS/C++ 插件。"
+        },
+        {
+          "id": "rawfile-www",
+          "text": "h5 资源必须落到 entry/src/main/resources/rawfile/www，index.html 与所需 web 产物齐备。"
+        },
+        {
+          "id": "virtual-domain",
+          "text": "rawfile 不能用 file://，必须用虚拟域 https://www.example.com。"
+        },
+        {
+          "id": "no-dynamic-webattr",
+          "text": "WebAttribute 动态属性设置不支持（抛 Method not implemented）。"
+        },
+        {
+          "id": "cert-and-cookie",
+          "text": "p12 客户端证书不支持别名；iframe 三方 cookie 需 SameSite=None;Secure。"
+        },
+        {
+          "id": "version-tag-mix",
+          "text": "Ionic 版本按 tag 隔离（8.0.0-ohos-8.0.2 / 3.0.0-ohos-3.0.2 / 5.36.0-ohos-5.36.1），混线风险未评估。"
+        },
+        {
+          "id": "no-npm-framework",
+          "text": "框架没有 npm 发行，必须 vendor 源码（file:./capacitor），不能用 npm install 拉框架。"
+        },
+        {
+          "id": "windows-only-buildapp",
+          "text": "hionic buildapp 限 Windows，非 Windows 构建机需另走 DevEco 手工编译。"
+        },
+        {
+          "id": "not-pure-arkweb",
+          "text": "与 arkweb-host 的区别：本路线必须重编译（Har 模块内嵌 + 原生桥）；纯静态资产托管走 arkweb-host。"
+        }
+      ],
+      "selectable": true,
+      "evidenceLevel": "ecosystem",
+      "verificationDepth": "entry-level",
+      "lastVerified": "2026-11-21",
+      "evidence": [
+        "https://gitcode.com/CPF-Ionic/openHarmony-capacitor",
+        "https://gitcode.com/CPF-Ionic",
+        "https://www.npmjs.com/package/hionic"
+      ]
+    },
+    {
+      "id": "cannot-recover",
+      "title": "判定不可源码级迁移（终局，不转写、不产半成品）",
+      "detect": {
+        "source": [
+          {
+            "id": "kind-not-unknown-no-route",
+            "check": "kind≠unknown 且无任何路线可匹配（缺描述符 = kind=unknown → exit 2，不是本路线判据）；只有 AAR/JAR 二进制、没有 commonMain/src/main 源码同样按「无路线可匹配」处理",
+            "evidenceRefs": [
+              "out/verify/report.md（cannot-recover 判据）"
+            ]
+          }
+        ],
+        "apk": [
+          {
+            "id": "apk-fingerprint-no-route",
+            "check": "APK 指纹不指向任何可执行路线：无 flutter/RN/web 指纹；无 classes.dex（纯 native）或 lib/**/lib*.so 为主；assets/ 或 lib/ 含加固特征（libjiagu*.so、libDexHelper.so、libshell*.so 等，特征清单未核实）（plain.apk 3 分）",
+            "evidenceRefs": [
+              "out/verify/report.md（cannot-recover 判据）"
+            ]
+          }
+        ]
+      },
+      "preconditions": [
+        {
+          "id": "input-and-license",
+          "check": "只需 APK/产物清单与许可结论；不需要工具链",
+          "passCriteria": "有 APK/产物清单与许可结论；缺清单则无法给出可复核证据",
+          "blocking": true
+        },
+        {
+          "id": "no-executable-route",
+          "check": "无任何路线可匹配（有可迁移模块时整体为 0，本模块进 verdict.blockers）",
+          "passCriteria": "逐条对照 5.1–5.7 判据均不命中，且 zip 路径/许可条款/加固特征能写进报告；只要有一个模块可迁移即不满足",
+          "blocking": true
+        }
+      ],
+      "handoff": {
+        "kind": "none",
+        "exitCode": 6,
+        "steps": [
+          {
+            "order": 1,
+            "title": "输出不可恢复原因与阻塞项（requiresHuman=true，不产交接包、不执行）",
+            "successCriteria": "报告给出可复核证据（zip 路径、许可条款、加固特征），且没有产出转写代码"
+          }
+        ]
+      },
+      "verify": [
+        "报告给出可复核证据（zip 路径、许可条款、加固特征），且没有产出转写代码",
+        "人工确认结论",
+        "整体退出码 6 仅当全体模块均不可迁移且无 external；否则整体为 0 并把本模块写进 verdict.blockers"
+      ],
+      "unverified": [
+        "加固特征与厂商的对应关系未核验",
+        "「无源码即不可恢复」是政策判断，不是技术定理",
+        "与 moduleRoutes 混用时的报告格式未定义",
+        "「已判定但不可迁移」的证据门槛未量化"
+      ],
+      "limits": [
+        {
+          "id": "no-partial-recovery",
+          "text": "不处理「部分可恢复」：混合包必须拆 moduleRoutes 逐模块判定，不许整包 cannot-recover。"
+        },
+        {
+          "id": "no-legal-opinion",
+          "text": "不做法律意见，许可判断需人/法务。"
+        },
+        {
+          "id": "evidence-bound",
+          "text": "不能证明「绝对不可恢复」，只能证明「当前证据下不可恢复」。"
+        },
+        {
+          "id": "heuristic-fingerprints",
+          "text": "加固特征清单是经验集合，未系统核验。"
+        }
+      ],
+      "selectable": true,
+      "evidenceLevel": "self",
+      "verificationDepth": "repo-read",
+      "lastVerified": "2026-11-21",
+      "evidence": [
+        "docs/contracts/migration-route.md §2.4",
+        "docs/contracts/gate-exit-codes.md",
+        "docs/positioning.md（检索 fail-closed）",
+        "docs/migration-routes.md §2",
+        "out/verify/report.md（cannot-recover 判据）"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "id": "ai-task-manager",
+  "title": "AI 任务运行器（S 档切片 3：3 文件闭包 / 快照发布与三种终态）",
+  "lang": "jvm",
+  "mode": "stages",
+  "upstream": {
+    "paths": [
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/domain/usecase/AiTaskManager.kt",
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/data/entities/AiArtifact.kt",
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/domain/gateway/AiArtifactGateway.kt"
+    ],
+    "license": "GPL-3.0",
+    "inRepo": false,
+    "note": "上游源码不入库；闭包由 prepare.mjs 依据 ${refs}/b1/closure-min（extract-closure --minimal-closure 产出，3 文件 / 205 行）"
+  },
+  "external": {
+    "refsEnv": "ARKTS_PORT_CASE_REFS",
+    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+  },
+  "defaults": {
+    "sdkEnv": "OHOS_BASE_SDK_HOME",
+    "hvigorEnv": "HVIGOR_HOME"
+  },
+  "stages": [
+    {
+      "name": "prepare",
+      "title": "harness 就位 + 清闭包内外来 stub（闭包保持干净）",
+      "argv": [
+        "node",
+        "cases/ai-task-manager/prepare.mjs",
+        "--refs",
+        "${refs}"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "golden",
+      "title": "golden 稳定（10 场景 / 32 项 / 两次逐字节一致）",
+      "argv": [
+        "node",
+        "cli/gen-golden.ts",
+        "--lang",
+        "jvm",
+        "--src",
+        "${refs}/b1/ai-task-manager/closure-min",
+        "--main",
+        "${refs}/b1/ai-task-manager/closure-min/Main.kt",
+        "--manual-extractions",
+        "cases/ai-task-manager/manual-extractions.json",
+        "--out",
+        "out/case/ai-task-manager/golden",
+        "--json"
+      ],
+      "optional": true,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "replay",
+      "title": "重放 10 场景（32 项）",
+      "argv": [
+        "node",
+        "--experimental-strip-types",
+        "cases/ai-task-manager/src/replay.ts"
+      ],
+      "stdoutFile": "out/case/ai-task-manager/actual.json",
+      "optional": false
+    },
+    {
+      "name": "fidelity",
+      "title": "保真 100%（32/32 项、10/10 场景）",
+      "argv": [
+        "node",
+        "cli/verify-fidelity.ts",
+        "--golden",
+        "cases/ai-task-manager/golden.json",
+        "--actual",
+        "out/case/ai-task-manager/actual.json",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "fidelityPct": 100,
+          "sameItems": 32,
+          "totalItems": 32
+        }
+      }
+    },
+    {
+      "name": "adapt",
+      "title": "适配残留 0",
+      "argv": [
+        "node",
+        "cli/adapt-arkts.ts",
+        "--src",
+        "cases/ai-task-manager/src/store-only",
+        "--out",
+        "out/case/ai-task-manager/ets",
+        "--ets",
+        "--report",
+        "out/case/ai-task-manager/adapt-report.json",
+        "--fail-on-residual"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    }
+  ]
+}

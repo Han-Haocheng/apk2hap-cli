@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "kotlinx.coroutines",
+    "kotlinx.coroutines.flow",
+    "kotlinx.coroutines.sync",
+    "io.legado.app.data.entities.Bookmark",
+    "io.legado.app.data.entities.Book",
+    "io.legado.app.data.repository.BookmarkRepository",
+    "io.legado.app.model.ReadBook",
+    "io.legado.app.ui.book.read.ReadBookEffect + ReadBookSheet",
+    "io.legado.app.R",
+    "splitties.init.appCtx",
+    "androidx.compose.runtime.Stable"
+  ],
+  "stubs": [
+    {
+      "symbol": "kotlinx.coroutines",
+      "path": "stubs/kotlinx_coroutines.kt",
+      "content": "package kotlinx.coroutines\n\nimport kotlin.coroutines.Continuation\nimport kotlin.coroutines.EmptyCoroutineContext\nimport kotlin.coroutines.startCoroutine\n\n/** 最小替身：调度折叠成同步执行。 */\n@RequiresOptIn(level = RequiresOptIn.Level.WARNING)\nannotation class ExperimentalCoroutinesApi\n\ninterface CoroutineDispatcher {\n    val name: String\n}\n\nprivate object IoDispatcher : CoroutineDispatcher {\n    override val name: String = \"IO\"\n}\n\nprivate object MainDispatcher : CoroutineDispatcher {\n    override val name: String = \"Main\"\n}\n\nobject Dispatchers {\n    val IO: CoroutineDispatcher = IoDispatcher\n    val Main: CoroutineDispatcher = MainDispatcher\n}\n\nclass Job {\n    var isActive: Boolean = true\n        private set\n\n    private var completed = false\n    private var onCompletion: (() -> Unit)? = null\n\n    fun cancel() {\n        completed = true\n        isActive = false\n        onCompletion = null\n    }\n\n    fun invokeOnCompletion(handler: () -> Unit) {\n        if (completed) handler() else onCompletion = handler\n    }\n\n    internal fun complete() {\n        if (completed) return\n        completed = true\n        isActive = false\n        val handler = onCompletion\n        onCompletion = null\n        handler?.invoke()\n    }\n}\n\nclass CoroutineScope(val coroutineContext: CoroutineDispatcher = Dispatchers.IO)\n\nfun CoroutineScope.launch(\n    dispatcher: CoroutineDispatcher = coroutineContext,\n    block: suspend CoroutineScope.() -> Unit,\n): Job {\n    val job = Job()\n    var failure: Throwable? = null\n    block.startCoroutine(this, Continuation(EmptyCoroutineContext) { result ->\n        failure = result.exceptionOrNull()\n    })\n    job.complete()\n    failure?.let { throw it }\n    return job\n}\n\nsuspend fun <T> withContext(dispatcher: CoroutineDispatcher, block: suspend CoroutineScope.() -> T): T =\n    CoroutineScope(dispatcher).block()\n\nfun <T> runBlocking(block: suspend CoroutineScope.() -> T): T {\n    var outcome: Any? = null\n    var failure: Throwable? = null\n    block.startCoroutine(CoroutineScope(Dispatchers.Main), Continuation(EmptyCoroutineContext) { result ->\n        result.onSuccess { outcome = it }\n        result.onFailure { failure = it }\n    })\n    failure?.let { throw it }\n    @Suppress(\"UNCHECKED_CAST\")\n    return outcome as T\n}\n"
+    },
+    {
+      "symbol": "kotlinx.coroutines.flow",
+      "path": "stubs/kotlinx_coroutines_flow.kt",
+      "content": "package kotlinx.coroutines.flow\n\n/**\n * 替身：把 Flow 折叠成同步有限序列（materialize），操作符串行拼接。\n * 同步源下与真实语义一致：过滤相邻重复、每个外层值依次驱动内层流。\n */\nfun interface FlowCollector<T> {\n    suspend fun emit(value: T)\n}\n\ninterface Flow<T> {\n    fun materialize(): List<T>\n\n    suspend fun collect(collector: FlowCollector<T>) {\n        for (value in materialize()) collector.emit(value)\n    }\n}\n\nclass ListFlow<T>(private val values: List<T>) : Flow<T> {\n    override fun materialize(): List<T> = values\n}\n\nfun <T> flowOf(value: T): Flow<T> = ListFlow(listOf(value))\n\nfun <T, R> Flow<T>.map(transform: (T) -> R): Flow<R> = ListFlow(materialize().map(transform))\n\nfun <T> Flow<T>.distinctUntilChanged(): Flow<T> {\n    val result = ArrayList<T>()\n    for (value in materialize()) {\n        if (result.isEmpty() || result.last() != value) result.add(value)\n    }\n    return ListFlow(result)\n}\n\nfun <T, R> Flow<T>.flatMapLatest(transform: (T) -> Flow<R>): Flow<R> {\n    val result = ArrayList<R>()\n    for (value in materialize()) result.addAll(transform(value).materialize())\n    return ListFlow(result)\n}\n"
+    },
+    {
+      "symbol": "kotlinx.coroutines.sync",
+      "path": "stubs/kotlinx_coroutines_sync.kt",
+      "content": "package kotlinx.coroutines.sync\n\n/** 最小替身：单线程下 withLock 直接执行 action。 */\nclass Mutex\n\n/** 与真实实现一致：inline，故 action 里可以调用 suspend 函数。 */\nsuspend inline fun <T> Mutex.withLock(action: () -> T): T = action()\n"
+    },
+    {
+      "symbol": "io.legado.app.data.entities.Bookmark",
+      "path": "stubs/io_legado_app_data_entities_Bookmark.kt",
+      "content": "package io.legado.app.data.entities\n\n/** 最小替身：去掉 Room/Parcelable 注解（真实声明见 Bookmark.kt，29 行）。 */\ndata class Bookmark(\n    val time: Long = 0L,\n    val bookName: String = \"\",\n    val bookAuthor: String = \"\",\n    val bookUrl: String = \"\",\n    var chapterIndex: Int = 0,\n    var chapterPos: Int = 0,\n    var chapterName: String = \"\",\n    var bookText: String = \"\",\n    var content: String = \"\",\n)\n"
+    },
+    {
+      "symbol": "io.legado.app.data.entities.Book",
+      "path": "stubs/io_legado_app_data_entities_Book.kt",
+      "content": "package io.legado.app.data.entities\n\n/** 最小替身：只保留书签域读取的字段。 */\ndata class Book(val bookUrl: String = \"\", val name: String = \"\", val author: String = \"\")\n"
+    },
+    {
+      "symbol": "io.legado.app.data.repository.BookmarkRepository",
+      "path": "stubs/io_legado_app_data_repository_BookmarkRepository.kt",
+      "content": "package io.legado.app.data.repository\n\nimport io.legado.app.data.entities.Bookmark\nimport kotlinx.coroutines.flow.Flow\nimport kotlinx.coroutines.flow.ListFlow\n\n/**\n * 替身：真实 BookmarkRepository（53 行，Room DAO）只保留 delegate 用到的四个方法，\n * 并把调用序列暴露给 harness。\n */\nclass BookmarkRepository {\n    var byBook: Map<Pair<String, String>, List<Bookmark>> = emptyMap()\n    var chapterRangeRecords: List<Bookmark> = emptyList()\n    val rangeQueries = ArrayList<String>()\n    val saved = ArrayList<Bookmark>()\n    val deleted = ArrayList<Bookmark>()\n\n    fun flowByBook(bookName: String, bookAuthor: String): Flow<List<Bookmark>> =\n        ListFlow(listOf(byBook[bookName to bookAuthor] ?: emptyList()))\n\n    suspend fun getByChapterRange(\n        bookName: String,\n        bookAuthor: String,\n        chapterIndex: Int,\n        startPos: Int,\n        endPos: Int,\n    ): List<Bookmark> {\n        rangeQueries.add(bookName + \"/\" + bookAuthor + \"#\" + chapterIndex + \"[\" + startPos + \",\" + endPos + \")\")\n        return chapterRangeRecords\n    }\n\n    suspend fun save(bookmark: Bookmark) {\n        saved.add(bookmark)\n    }\n\n    suspend fun delete(bookmark: Bookmark) {\n        deleted.add(bookmark)\n    }\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.model.ReadBook",
+      "path": "stubs/io_legado_app_model_ReadBook.kt",
+      "content": "package io.legado.app.model\n\nimport io.legado.app.data.entities.Book\n\n/** 最小替身：真实 ReadBook 是 2,196 行全局会话单例，这里只保留书签域读取的三个字段。 */\nobject ReadBook {\n    var book: Book? = null\n    var durChapterIndex: Int = 0\n    var durChapterPos: Int = 0\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.ui.book.read.ReadBookEffect + ReadBookSheet",
+      "path": "stubs/io_legado_app_ui_book_read_ReadBookContract.kt",
+      "content": "package io.legado.app.ui.book.read\n\nimport io.legado.app.data.entities.Bookmark as BookmarkEntity\n\n/** 替身：真实 ReadBookContract.kt（2,112 行）里书签域用到的两个变体。 */\nsealed interface ReadBookEffect {\n    data object UpBookmarkBadge : ReadBookEffect\n\n    data class ShowToast(val message: String) : ReadBookEffect\n}\n\nsealed interface ReadBookSheet {\n    data class Bookmark(val bookmark: BookmarkEntity) : ReadBookSheet\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.R",
+      "path": "stubs/io_legado_app_R.kt",
+      "content": "package io.legado.app\n\n/** 替身：生成的 R 资源表，只定义书签域用到的两个字符串 id。 */\nobject R {\n    object string {\n        const val bookmark_added: Int = 0x7f0a0001\n        const val bookmark_removed: Int = 0x7f0a0002\n    }\n}\n"
+    },
+    {
+      "symbol": "splitties.init.appCtx",
+      "path": "stubs/splitties_init_appCtx.kt",
+      "content": "package splitties.init\n\n/** 替身：真实 appCtx 是 Android Context；这里把 getString 变成可注记的查表。 */\nobject appCtx {\n    val strings = HashMap<Int, String>()\n\n    fun getString(resId: Int): String = strings[resId] ?: (\"res#\" + resId)\n}\n"
+    }
+  ],
+  "replacements": [
+    {
+      "symbol": "androidx.compose.runtime.Stable",
+      "file": "src/main/java/io/legado/app/feature/reader/core/model/ReaderBookmarkBadge.kt",
+      "find": "import androidx.compose.runtime.Stable\n\n",
+      "replace": ""
+    },
+    {
+      "symbol": "androidx.compose.runtime.Stable",
+      "file": "src/main/java/io/legado/app/feature/reader/core/model/ReaderBookmarkBadge.kt",
+      "find": "@Stable\n",
+      "replace": ""
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "io.legado.app.data.entities.Book",
+    "io.legado.app.data.entities.BookChapter",
+    "io.legado.app.domain.gateway.TranslationSettingsGateway",
+    "io.legado.app.domain.model.settings.TranslationSettings",
+    "io.legado.app.domain.usecase.TranslateChapterUseCase",
+    "io.legado.app.help.book.BookHelp",
+    "io.legado.app.help.coroutine.Coroutine",
+    "org.koin.core.component",
+    "kotlinx.coroutines",
+    "kotlinx.coroutines.flow",
+    "androidx.annotation.Keep"
+  ],
+  "stubs": [
+    {
+      "symbol": "kotlinx.coroutines",
+      "path": "stubs/kotlinxCoroutines.kt",
+      "content": "package kotlinx.coroutines\n\nimport kotlin.coroutines.CoroutineContext\n\n/** 边界替身：闭包只用 Dispatchers.IO 与 withContext；替身直接在当前线程执行块（不建模调度/挂起）。 */\nobject Dispatchers {\n    val IO: CoroutineContext = kotlin.coroutines.EmptyCoroutineContext\n    val Default: CoroutineContext = kotlin.coroutines.EmptyCoroutineContext\n    val Main: CoroutineContext = kotlin.coroutines.EmptyCoroutineContext\n}\n\nsuspend fun <T> withContext(context: CoroutineContext, block: suspend () -> T): T = block()\n"
+    },
+    {
+      "symbol": "kotlinx.coroutines.flow",
+      "path": "stubs/kotlinxCoroutinesFlow.kt",
+      "content": "package kotlinx.coroutines.flow\n\n/** 边界替身：只保留闭包用到的 value / update；不建模订阅、背压与并发。 */\ninterface StateFlow<T> {\n    val value: T\n}\n\nclass MutableStateFlow<T>(initial: T) : StateFlow<T> {\n    override var value: T = initial\n}\n\nfun <T> MutableStateFlow<T>.update(transform: (T) -> T) {\n    value = transform(value)\n}\n"
+    },
+    {
+      "symbol": "org.koin.core.component",
+      "path": "stubs/koin.kt",
+      "content": "package org.koin.core.component\n\n/**\n * 边界替身：闭包用 KoinComponent + by inject()。\n * 替身改成「按类型全名注册/解析」，由 harness 显式 register；不建模 Koin 容器与作用域。\n */\ninterface KoinComponent\n\nobject KoinStub {\n    private val registry = HashMap<String, Any>()\n\n    fun register(key: String, value: Any) {\n        registry[key] = value\n    }\n\n    fun resolve(key: String): Any? = registry[key]\n\n    fun clear() {\n        registry.clear()\n    }\n}\n\ninline fun <reified T : Any> KoinComponent.inject(): Lazy<T> = lazy {\n    val key = T::class.qualifiedName ?: \"\"\n    (KoinStub.resolve(key) as? T) ?: error(\"koin stub: 未注册 \" + key)\n}\n"
+    },
+    {
+      "symbol": "androidx.annotation.Keep",
+      "path": "stubs/androidxAnnotation.kt",
+      "content": "package androidx.annotation\n\n/** 边界替身：闭包内的 TranslationCache 带 @Keep（androidx 注解，纯标记，无运行时行为）。 */\n@Retention(AnnotationRetention.BINARY)\n@Target(\n    AnnotationTarget.CLASS,\n    AnnotationTarget.FUNCTION,\n    AnnotationTarget.PROPERTY,\n    AnnotationTarget.FIELD,\n)\nannotation class Keep\n"
+    },
+    {
+      "symbol": "io.legado.app.data.entities.Book",
+      "path": "stubs/entities.kt",
+      "content": "package io.legado.app.data.entities\n\n/** 边界替身：闭包只读 book.bookUrl / chapter.index，其余字段不建模。 */\nclass Book(val bookUrl: String)\n\nclass BookChapter(val index: Int)\n"
+    },
+    {
+      "symbol": "io.legado.app.domain.model.settings.TranslationSettings",
+      "path": "stubs/translationSettings.kt",
+      "content": "package io.legado.app.domain.model.settings\n\n/** 边界替身：闭包只读 targetLanguage。 */\ndata class TranslationSettings(\n    val targetLanguage: String = \"zh\",\n)\n"
+    },
+    {
+      "symbol": "io.legado.app.domain.gateway.TranslationSettingsGateway",
+      "path": "stubs/translationSettingsGateway.kt",
+      "content": "package io.legado.app.domain.gateway\n\nimport io.legado.app.domain.model.settings.TranslationSettings\n\n/** 边界替身：闭包只读 currentSettings.targetLanguage。 */\ninterface TranslationSettingsGateway {\n    val currentSettings: TranslationSettings\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.help.book.BookHelp",
+      "path": "stubs/bookHelp.kt",
+      "content": "package io.legado.app.help.book\n\nimport io.legado.app.data.entities.Book\nimport io.legado.app.data.entities.BookChapter\n\n/** 边界替身：闭包只调 getContent(book, chapter)；内容由 harness 注入。 */\nobject BookHelp {\n    var contentProvider: (Book, BookChapter) -> String? = { _, _ -> null }\n\n    fun getContent(book: Book, bookChapter: BookChapter): String? = contentProvider(book, bookChapter)\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.help.coroutine.Coroutine",
+      "path": "stubs/coroutine.kt",
+      "content": "package io.legado.app.help.coroutine\n\nimport kotlin.coroutines.Continuation\nimport kotlin.coroutines.EmptyCoroutineContext\nimport kotlin.coroutines.startCoroutine\n\n/**\n * 边界替身：闭包只用 Coroutine.async { }。\n * 替身不建协程作用域，只把块排队；harness 用 drain() 在当前线程同步跑完（块内不真挂起）。\n */\nobject Coroutine {\n    private val queue = ArrayList<suspend () -> Unit>()\n\n    var asyncCalls: Int = 0\n        private set\n\n    fun async(block: suspend () -> Unit) {\n        asyncCalls += 1\n        queue.add(block)\n    }\n\n    fun drain(): Int {\n        var ran = 0\n        while (queue.isNotEmpty()) {\n            val next = queue.removeAt(0)\n            var done = false\n            val completion = Continuation<Unit>(EmptyCoroutineContext) { done = true }\n            next.startCoroutine(completion)\n            ran += 1\n            check(done) { \"coroutine stub: 块在无调度器下挂起\" }\n        }\n        return ran\n    }\n\n    fun reset() {\n        queue.clear()\n        asyncCalls = 0\n    }\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.domain.usecase.TranslateChapterUseCase",
+      "path": "stubs/translateChapterUseCase.kt",
+      "content": "package io.legado.app.domain.usecase\n\nimport io.legado.app.data.entities.Book\nimport io.legado.app.data.entities.BookChapter\n\n/** 边界替身：闭包只调 execute(...)；行为由 harness 通过 script 注入。 */\nclass TranslateChapterUseCase {\n\n    data class TranslationProgress(\n        val currentChunk: Int,\n        val totalChunks: Int,\n        val mixedContent: String? = null,\n        val translatedChunkIndices: Set<Int> = emptySet(),\n    )\n\n    var script: (\n        Book,\n        BookChapter,\n        (TranslationProgress) -> Unit,\n        () -> Unit,\n        (Boolean) -> Unit,\n    ) -> Result<String> = { _, _, _, _, _ -> Result.failure(Exception(\"stub: script 未设置\")) }\n\n    suspend fun execute(\n        book: Book,\n        bookChapter: BookChapter,\n        onProgress: (TranslationProgress) -> Unit,\n        onTranslateStarted: () -> Unit,\n        onThinkingChanged: (Boolean) -> Unit = {},\n    ): Result<String> = script(book, bookChapter, onProgress, onTranslateStarted, onThinkingChanged)\n}\n"
+    }
+  ]
+}

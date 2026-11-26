@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "kotlinx.coroutines",
+    "kotlinx.coroutines.flow",
+    "kotlinx.coroutines.channels",
+    "splitties.init",
+    "io.legado.app.R",
+    "io.legado.app.domain.gateway.MangaReaderDataGateway",
+    "io.legado.app.domain.gateway.MangaReaderSession"
+  ],
+  "stubs": [
+    {
+      "symbol": "kotlinx.coroutines",
+      "path": "stubs/kotlinx_coroutines.kt",
+      "content": "package kotlinx.coroutines\n\nimport kotlin.coroutines.Continuation\nimport kotlin.coroutines.CoroutineContext\nimport kotlin.coroutines.EmptyCoroutineContext\nimport kotlin.coroutines.resume\nimport kotlin.coroutines.startCoroutine\nimport kotlin.coroutines.suspendCoroutine\n\ntypealias CancellationException = kotlin.coroutines.cancellation.CancellationException\n\n/**\n * 最小协程替身：launch 同步执行（stub 内不会真挂起），Channel 用悬挂式 iterator 驱动命令循环。\n * 边界：ensureActive() 空实现（取消由 Job.isActive + token/revision 守卫表达），delay() 立即返回。\n */\nopen class Job(val parent: Job? = null) : CoroutineContext.Element {\n    companion object Key : CoroutineContext.Key<Job>\n\n    override val key: CoroutineContext.Key<*> get() = Job\n\n    var isActive: Boolean = parent?.isActive ?: true\n\n    fun cancel() {\n        isActive = false\n    }\n}\n\nfun SupervisorJob(parent: Job? = null): Job = Job(parent)\n\ninterface CoroutineDispatcher : CoroutineContext.Element {\n    companion object Key : CoroutineContext.Key<CoroutineDispatcher>\n\n    override val key: CoroutineContext.Key<*> get() = CoroutineDispatcher\n}\n\nclass TestDispatcher(private val label: String) : CoroutineDispatcher {\n    override fun toString(): String = label\n}\n\ninterface CoroutineScope {\n    val coroutineContext: CoroutineContext\n}\n\nfun CoroutineScope(context: CoroutineContext): CoroutineScope = object : CoroutineScope {\n    override val coroutineContext: CoroutineContext = context\n}\n\nfun CoroutineScope.launch(block: suspend CoroutineScope.() -> Unit): Job {\n    val job = coroutineContext[Job] ?: Job()\n    if (!job.isActive) return job\n    block.startCoroutine(this, Continuation(EmptyCoroutineContext) { })\n    return job\n}\n\nfun CoroutineScope.cancel() {\n    coroutineContext[Job]?.cancel()\n}\n\nsuspend fun <T> withContext(context: CoroutineDispatcher, block: suspend () -> T): T = block()\n\nsuspend fun delay(millis: Long): Unit = Unit\n\nfun currentCoroutineContext(): CoroutineContext = EmptyCoroutineContext\n\nfun CoroutineContext.ensureActive(): Unit = Unit\n"
+    },
+    {
+      "symbol": "kotlinx.coroutines.flow",
+      "path": "stubs/kotlinx_coroutines_flow.kt",
+      "content": "package kotlinx.coroutines.flow\n\ninterface Flow<out T> {\n    suspend fun collect(collector: suspend (T) -> Unit)\n}\n\ninterface SharedFlow<out T> : Flow<T>\n\ninterface StateFlow<out T> {\n    val value: T\n}\n\nclass MutableStateFlow<T>(initial: T) : StateFlow<T> {\n    override var value: T = initial\n}\n\nfun <T> MutableStateFlow<T>.asStateFlow(): StateFlow<T> = this\n\nclass MutableSharedFlow<T>(val extraBufferCapacity: Int = 0) : SharedFlow<T> {\n    val emitted: MutableList<T> = mutableListOf()\n\n    fun tryEmit(value: T): Boolean {\n        emitted.add(value)\n        return true\n    }\n\n    override suspend fun collect(collector: suspend (T) -> Unit) {\n        emitted.forEach { collector(it) }\n    }\n}\n\nfun <T> MutableSharedFlow<T>.asSharedFlow(): SharedFlow<T> = this\n\nfun <T> listFlow(values: List<T>): Flow<T> = object : Flow<T> {\n    override suspend fun collect(collector: suspend (T) -> Unit) {\n        values.forEach { collector(it) }\n    }\n}\n"
+    },
+    {
+      "symbol": "kotlinx.coroutines.channels",
+      "path": "stubs/kotlinx_coroutines_channels.kt",
+      "content": "package kotlinx.coroutines.channels\n\nimport kotlin.coroutines.Continuation\nimport kotlin.coroutines.resume\nimport kotlin.coroutines.suspendCoroutine\n\nclass Channel<E>(val capacity: Int = 0) {\n    companion object {\n        const val UNLIMITED: Int = Int.MAX_VALUE\n    }\n\n    private val queue = mutableListOf<E>()\n    private var closed = false\n    private var waiter: Continuation<Boolean>? = null\n\n    fun trySend(element: E): Boolean {\n        if (closed) return false\n        queue.add(element)\n        resumeWaiter()\n        return true\n    }\n\n    suspend fun send(element: E) {\n        if (closed) throw IllegalStateException(\"channel closed\")\n        queue.add(element)\n        resumeWaiter()\n    }\n\n    fun close() {\n        closed = true\n        val pending = waiter\n        waiter = null\n        pending?.resume(false)\n    }\n\n    private fun resumeWaiter() {\n        val pending = waiter ?: return\n        waiter = null\n        pending.resume(true)\n    }\n\n    operator fun iterator(): ChannelIterator<E> = IteratorImpl()\n\n    inner class IteratorImpl : ChannelIterator<E> {\n        override suspend operator fun hasNext(): Boolean {\n            if (queue.isNotEmpty()) return true\n            if (closed) return false\n            return suspendCoroutine { continuation -> waiter = continuation }\n        }\n\n        override suspend operator fun next(): E {\n            if (queue.isEmpty()) throw IllegalStateException(\"channel empty\")\n            return queue.removeAt(0)\n        }\n    }\n}\n\ninterface ChannelIterator<E> {\n    suspend operator fun hasNext(): Boolean\n    suspend operator fun next(): E\n}\n"
+    },
+    {
+      "symbol": "splitties.init",
+      "path": "stubs/splitties_init.kt",
+      "content": "package splitties.init\n\nobject appCtx {\n    fun getString(id: Int): String = \"manga reader action failed\"\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.R",
+      "path": "stubs/legado_R.kt",
+      "content": "package io.legado.app\n\nobject R {\n    object string {\n        const val manga_reader_action_failed: Int = 1\n    }\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.domain.gateway.MangaReaderDataGateway",
+      "path": "stubs/gateway_MangaReaderDataGateway.kt",
+      "content": "package io.legado.app.domain.gateway\n\nimport io.legado.app.domain.model.manga.MangaBookPresentation\nimport io.legado.app.domain.model.manga.MangaChapterContent\nimport io.legado.app.domain.model.manga.MangaProgressState\nimport io.legado.app.domain.model.manga.OpenedMangaBook\nimport kotlinx.coroutines.flow.Flow\n\ninterface MangaReaderDataGateway {\n    fun observeBookPresentation(bookUrl: String): Flow<MangaBookPresentation>\n\n    suspend fun openBook(\n        bookUrl: String?,\n        inBookshelf: Boolean,\n        chapterChanged: Boolean,\n    ): OpenedMangaBook\n\n    suspend fun loadChapter(bookUrl: String, chapterIndex: Int): MangaChapterContent\n\n    suspend fun prefetchChapter(bookUrl: String, chapterIndex: Int)\n\n    suspend fun retainChapterResources(bookUrl: String, chapterIndexes: Set<Int>) = Unit\n\n    suspend fun releaseAllChapterResources() = Unit\n\n    suspend fun persistProgress(\n        bookUrl: String,\n        chapterIndex: Int,\n        pageIndex: Int,\n    )\n\n    suspend fun applyProgress(bookUrl: String, progress: MangaProgressState)\n\n    suspend fun resume(bookUrl: String)\n\n    suspend fun pause(bookUrl: String, inBookshelf: Boolean)\n\n    suspend fun syncProgress(bookUrl: String): MangaProgressState?\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.domain.gateway.MangaReaderSession",
+      "path": "stubs/gateway_MangaReaderSession.kt",
+      "content": "package io.legado.app.domain.gateway\n\nimport io.legado.app.domain.model.manga.MangaSessionCommand\nimport io.legado.app.domain.model.manga.MangaSessionEvent\nimport io.legado.app.domain.model.manga.MangaSessionState\nimport kotlinx.coroutines.flow.Flow\nimport kotlinx.coroutines.flow.StateFlow\n\ninterface MangaReaderSession : AutoCloseable {\n    val state: StateFlow<MangaSessionState>\n    val events: Flow<MangaSessionEvent>\n\n    suspend fun execute(command: MangaSessionCommand)\n}\n"
+    }
+  ],
+  "replacements": [
+    {
+      "symbol": "kotlin.uuid.Uuid",
+      "file": "src/main/java/io/legado/app/domain/model/manga/MangaReaderSessionModels.kt",
+      "find": "import kotlin.uuid.Uuid\n",
+      "replace": "",
+      "count": 1
+    },
+    {
+      "symbol": "kotlin.uuid.Uuid",
+      "file": "src/main/java/io/legado/app/domain/model/manga/MangaReaderSessionModels.kt",
+      "find": "Uuid.random().toString()",
+      "replace": "\"session-fixed\"",
+      "count": 1
+    }
+  ]
+}

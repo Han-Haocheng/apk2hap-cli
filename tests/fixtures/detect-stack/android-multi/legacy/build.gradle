@@ -1,0 +1,11 @@
+plugins {
+    id 'com.android.library'
+}
+
+android {
+    namespace = 'com.example.legacy'
+}
+
+dependencies {
+    api 'org.mozilla:rhino:1.7.14'
+}

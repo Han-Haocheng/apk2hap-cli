@@ -1,0 +1,5 @@
+{
+  "name": "electron-cordova-fixture",
+  "private": true,
+  "devDependencies": { "electron": "42.11.6", "cordova": "^13.0.0" }
+}

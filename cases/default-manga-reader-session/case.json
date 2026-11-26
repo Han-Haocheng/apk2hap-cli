@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "id": "default-manga-reader-session",
+  "title": "漫画阅读会话状态机（S 档半自动切片：4 文件闭包 / 命令循环与章节窗口）",
+  "lang": "jvm",
+  "mode": "stages",
+  "upstream": {
+    "paths": [
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/data/repository/manga/DefaultMangaReaderSession.kt"
+    ],
+    "license": "GPL-3.0",
+    "inRepo": false,
+    "note": "闭包由 extract-closure 抽到 ${refs}/b2/default-manga-reader-session/closure-min（--root 限定为 app/）"
+  },
+  "external": {
+    "refsEnv": "ARKTS_PORT_CASE_REFS",
+    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+  },
+  "defaults": {
+    "sdkEnv": "OHOS_BASE_SDK_HOME",
+    "hvigorEnv": "HVIGOR_HOME"
+  },
+  "stages": [
+    {
+      "name": "prepare",
+      "title": "harness 就位（闭包保持干净）",
+      "argv": [
+        "node",
+        "cases/default-manga-reader-session/prepare.mjs",
+        "--refs",
+        "${refs}"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "golden",
+      "title": "golden 稳定（12 场景 / 27 项）",
+      "argv": [
+        "node",
+        "cli/gen-golden.ts",
+        "--lang",
+        "jvm",
+        "--src",
+        "${refs}/b2/default-manga-reader-session/closure-min",
+        "--main",
+        "${refs}/b2/default-manga-reader-session/closure-min/Main.kt",
+        "--manual-extractions",
+        "cases/default-manga-reader-session/manual-extractions.json",
+        "--out",
+        "out/case/default-manga-reader-session/golden",
+        "--json"
+      ],
+      "optional": true,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "replay",
+      "title": "重放 12 场景（27 项）",
+      "argv": [
+        "node",
+        "--experimental-strip-types",
+        "cases/default-manga-reader-session/src/replay.ts"
+      ],
+      "stdoutFile": "out/case/default-manga-reader-session/actual.json",
+      "optional": false
+    },
+    {
+      "name": "fidelity",
+      "title": "保真 100%（27/27）",
+      "argv": [
+        "node",
+        "cli/verify-fidelity.ts",
+        "--golden",
+        "cases/default-manga-reader-session/golden.json",
+        "--actual",
+        "out/case/default-manga-reader-session/actual.json",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "fidelityPct": 100,
+          "sameItems": 27,
+          "totalItems": 27
+        }
+      }
+    },
+    {
+      "name": "adapt",
+      "title": "适配残留 0",
+      "argv": [
+        "node",
+        "cli/adapt-arkts.ts",
+        "--src",
+        "cases/default-manga-reader-session/src/store-only",
+        "--out",
+        "out/case/default-manga-reader-session/ets",
+        "--ets",
+        "--report",
+        "out/case/default-manga-reader-session/adapt-report.json",
+        "--fail-on-residual"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "diff",
+      "title": "类型层漂移 0",
+      "argv": [
+        "node",
+        "cli/diff-gate.ts",
+        "--before",
+        "cases/default-manga-reader-session/src/store-only",
+        "--after",
+        "out/case/default-manga-reader-session/ets",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "counts": {
+            "typeOnly": 0,
+            "importPath": 0,
+            "needsReview": 0,
+            "cannotPair": 0
+          }
+        }
+      }
+    }
+  ]
+}

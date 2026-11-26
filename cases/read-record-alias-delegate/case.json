@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "id": "read-record-alias-delegate",
+  "title": "未知作者阅读记录归属（S 档切片：归属决定编解码 + 合并/保留流程）",
+  "lang": "jvm",
+  "mode": "stages",
+  "upstream": {
+    "paths": [
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/ui/book/read/ReadRecordAliasDelegate.kt",
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/data/entities/readRecord"
+    ],
+    "license": "GPL-3.0",
+    "inRepo": false,
+    "note": "上游源码不入库；闭包由 prepare.mjs 依据 ${refs}/b2/read-record-alias-delegate/closure-min（extract-closure --root app --entry src/main/java/io/legado/app/ui/book/read/ReadRecordAliasDelegate.kt，3b 用缩根而非删文件）"
+  },
+  "external": {
+    "refsEnv": "ARKTS_PORT_CASE_REFS",
+    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+  },
+  "defaults": {
+    "sdkEnv": "OHOS_BASE_SDK_HOME",
+    "hvigorEnv": "HVIGOR_HOME"
+  },
+  "stages": [
+    {
+      "name": "prepare",
+      "title": "harness 就位（闭包保持干净）",
+      "argv": [
+        "node",
+        "cases/read-record-alias-delegate/prepare.mjs",
+        "--refs",
+        "${refs}"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "golden",
+      "title": "golden 稳定（12 场景 / 15 项）",
+      "argv": [
+        "node",
+        "cli/gen-golden.ts",
+        "--lang",
+        "jvm",
+        "--src",
+        "${refs}/b2/read-record-alias-delegate/closure-min",
+        "--main",
+        "${refs}/b2/read-record-alias-delegate/closure-min/Main.kt",
+        "--manual-extractions",
+        "cases/read-record-alias-delegate/manual-extractions.json",
+        "--out",
+        "out/case/read-record-alias-delegate/golden",
+        "--json"
+      ],
+      "optional": true,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "replay",
+      "title": "重放 12 场景（15 项）",
+      "argv": [
+        "node",
+        "--experimental-strip-types",
+        "cases/read-record-alias-delegate/src/replay.ts"
+      ],
+      "stdoutFile": "out/case/read-record-alias-delegate/actual.json",
+      "optional": false
+    },
+    {
+      "name": "fidelity",
+      "title": "保真 100%（15/15）",
+      "argv": [
+        "node",
+        "cli/verify-fidelity.ts",
+        "--golden",
+        "cases/read-record-alias-delegate/golden.json",
+        "--actual",
+        "out/case/read-record-alias-delegate/actual.json",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "fidelityPct": 100,
+          "sameItems": 15,
+          "totalItems": 15
+        }
+      }
+    },
+    {
+      "name": "adapt",
+      "title": "适配残留 0",
+      "argv": [
+        "node",
+        "cli/adapt-arkts.ts",
+        "--src",
+        "cases/read-record-alias-delegate/src/store-only",
+        "--out",
+        "out/case/read-record-alias-delegate/ets",
+        "--ets",
+        "--report",
+        "out/case/read-record-alias-delegate/adapt-report.json",
+        "--fail-on-residual"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    }
+  ]
+}

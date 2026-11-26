@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "id": "rule-big-data-help",
+  "title": "书源/RSS 规则变量文件存储（S 档切片：8 文件闭包 / 文件型 KV + 失效清理）",
+  "lang": "jvm",
+  "mode": "stages",
+  "upstream": {
+    "paths": [
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/help/RuleBigDataHelp.kt"
+    ],
+    "license": "GPL-3.0",
+    "inRepo": false,
+    "note": "上游源码不入库；闭包用 --root <repo>/app 缩根抽取（无 tools/ 路径，3b 无需删文件）"
+  },
+  "external": {
+    "refsEnv": "ARKTS_PORT_CASE_REFS",
+    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+  },
+  "defaults": {
+    "sdkEnv": "OHOS_BASE_SDK_HOME",
+    "hvigorEnv": "HVIGOR_HOME"
+  },
+  "stages": [
+    {
+      "name": "prepare",
+      "title": "harness 就位 + store-only 落盘 + stub 镜像校验",
+      "argv": [
+        "node",
+        "cases/rule-big-data-help/prepare.mjs",
+        "--refs",
+        "${refs}"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "golden",
+      "title": "golden 稳定（12 场景）",
+      "argv": [
+        "node",
+        "cli/gen-golden.ts",
+        "--lang",
+        "jvm",
+        "--src",
+        "${refs}/b2/rule-big-data-help/closure-min",
+        "--main",
+        "${refs}/b2/rule-big-data-help/closure-min/Main.kt",
+        "--manual-extractions",
+        "cases/rule-big-data-help/manual-extractions.json",
+        "--out",
+        "out/case/rule-big-data-help/golden",
+        "--json"
+      ],
+      "optional": true,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "replay",
+      "title": "重放 12 场景（31 项）",
+      "argv": [
+        "node",
+        "--experimental-strip-types",
+        "cases/rule-big-data-help/src/replay.ts"
+      ],
+      "stdoutFile": "out/case/rule-big-data-help/actual.json",
+      "optional": false
+    },
+    {
+      "name": "fidelity",
+      "title": "保真 100%（31/31 项、12/12 场景）",
+      "argv": [
+        "node",
+        "cli/verify-fidelity.ts",
+        "--golden",
+        "cases/rule-big-data-help/golden.json",
+        "--actual",
+        "out/case/rule-big-data-help/actual.json",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "fidelityPct": 100,
+          "sameItems": 31,
+          "totalItems": 31
+        }
+      }
+    },
+    {
+      "name": "adapt",
+      "title": "适配残留 0",
+      "argv": [
+        "node",
+        "cli/adapt-arkts.ts",
+        "--src",
+        "cases/rule-big-data-help/src/store-only",
+        "--out",
+        "out/case/rule-big-data-help/ets",
+        "--ets",
+        "--report",
+        "out/case/rule-big-data-help/adapt-report.json",
+        "--fail-on-residual"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    }
+  ]
+}

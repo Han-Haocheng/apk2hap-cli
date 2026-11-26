@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "tool": "transcribe-pack",
+  "batchId": "fixture-b1",
+  "source": {
+    "mode": "closure",
+    "lang": "jvm",
+    "closureDir": null,
+    "root": null,
+    "entry": null,
+    "rulesDir": "rules",
+    "rulesGeneratedBy": "fixture",
+    "sdk": null,
+    "harmonyProject": null,
+    "golden": null,
+    "fidelityKey": null
+  },
+  "summary": {
+    "files": 3,
+    "includeFiles": 2,
+    "blockedFiles": 1,
+    "symbols": 4,
+    "risks": 0,
+    "androidApis": 0,
+    "rules": 2,
+    "manualPoints": 1,
+    "auto": 2,
+    "agent": 2,
+    "blocked": 3,
+    "agentSlots": 2,
+    "autoLines": 10,
+    "agentLines": 20,
+    "blockedLines": 5,
+    "harnessFiles": 1,
+    "excludedFiles": 0
+  },
+  "files": [
+    {
+      "path": "src/core/a.ts",
+      "loc": 10,
+      "package": "core",
+      "role": "include",
+      "blockedReason": null,
+      "symbols": [],
+      "risks": [],
+      "androidApis": [],
+      "edit": {
+        "auto": 2,
+        "agent": 1,
+        "blocked": 0
+      }
+    },
+    {
+      "path": "src/core/b.ts",
+      "loc": 20,
+      "package": "core",
+      "role": "include",
+      "blockedReason": null,
+      "symbols": [],
+      "risks": [],
+      "androidApis": [],
+      "edit": {
+        "auto": 0,
+        "agent": 1,
+        "blocked": 1
+      }
+    },
+    {
+      "path": "src/ui/c.ts",
+      "loc": 5,
+      "package": "ui",
+      "role": "blocked",
+      "blockedReason": "canvas",
+      "symbols": [],
+      "risks": [],
+      "androidApis": [],
+      "edit": {
+        "auto": 0,
+        "agent": 0,
+        "blocked": 2
+      }
+    }
+  ],
+  "harnessFiles": [
+    {
+      "path": "replay.ts",
+      "pattern": "replay"
+    }
+  ],
+  "excludedFiles": [],
+  "risks": [],
+  "androidApis": [],
+  "arktsRules": [],
+  "golden": null,
+  "acceptance": [],
+  "manualPoints": [
+    {
+      "id": "mp-1",
+      "kind": "agent-slot",
+      "title": "b.ts",
+      "detail": "",
+      "files": [
+        "src/core/b.ts"
+      ],
+      "symbols": [],
+      "slotId": null,
+      "rules": [],
+      "severity": "high"
+    }
+  ],
+  "editPlan": {
+    "batch": {
+      "id": "fixture-b1",
+      "instruction": "fixture only",
+      "slotIds": []
+    },
+    "files": [],
+    "counts": {
+      "auto": 2,
+      "agent": 2,
+      "blocked": 3,
+      "agentSlots": 2,
+      "autoLines": 10,
+      "agentLines": 20,
+      "blockedLines": 5
+    }
+  },
+  "warnings": [],
+  "tokenBudget": {
+    "promptChars": 0,
+    "promptTokens": 0,
+    "taskJsonBytes": 0,
+    "taskJsonTokens": 0,
+    "agentSlotTokens": 0,
+    "totalTokens": 0
+  }
+}

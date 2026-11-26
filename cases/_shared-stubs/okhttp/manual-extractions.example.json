@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "okhttp3"
+  ],
+  "stubs": [
+    {
+      "symbol": "okhttp3",
+      "path": "stubs-okhttp/okhttp3/Call.java",
+      "stub": "okhttp3/Call.java"
+    },
+    {
+      "symbol": "okhttp3",
+      "path": "stubs-okhttp/okhttp3/FakeNetwork.java",
+      "stub": "okhttp3/FakeNetwork.java"
+    },
+    {
+      "symbol": "okhttp3",
+      "path": "stubs-okhttp/okhttp3/Headers.java",
+      "stub": "okhttp3/Headers.java"
+    },
+    {
+      "symbol": "okhttp3",
+      "path": "stubs-okhttp/okhttp3/MediaType.java",
+      "stub": "okhttp3/MediaType.java"
+    },
+    {
+      "symbol": "okhttp3",
+      "path": "stubs-okhttp/okhttp3/OkHttpClient.java",
+      "stub": "okhttp3/OkHttpClient.java"
+    },
+    {
+      "symbol": "okhttp3",
+      "path": "stubs-okhttp/okhttp3/Protocol.java",
+      "stub": "okhttp3/Protocol.java"
+    },
+    {
+      "symbol": "okhttp3",
+      "path": "stubs-okhttp/okhttp3/Request.java",
+      "stub": "okhttp3/Request.java"
+    },
+    {
+      "symbol": "okhttp3",
+      "path": "stubs-okhttp/okhttp3/RequestBody.java",
+      "stub": "okhttp3/RequestBody.java"
+    },
+    {
+      "symbol": "okhttp3",
+      "path": "stubs-okhttp/okhttp3/Response.java",
+      "stub": "okhttp3/Response.java"
+    },
+    {
+      "symbol": "okhttp3",
+      "path": "stubs-okhttp/okhttp3/ResponseBody.java",
+      "stub": "okhttp3/ResponseBody.java"
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "id": "book-image-file-store",
+  "title": "书籍图片文件发布边界（S 档切片：2 文件闭包 / 租约·在线标记·下载索引·预算淘汰·原子写入）",
+  "lang": "jvm",
+  "mode": "stages",
+  "upstream": {
+    "paths": [
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/help/book"
+    ],
+    "license": "GPL-3.0",
+    "inRepo": false,
+    "note": "上游源码不入库；闭包由 prepare.mjs 依据 ${refs}/b1/book-image-file-store/closure-min"
+  },
+  "external": {
+    "refsEnv": "ARKTS_PORT_CASE_REFS",
+    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+  },
+  "defaults": {
+    "sdkEnv": "OHOS_BASE_SDK_HOME",
+    "hvigorEnv": "HVIGOR_HOME"
+  },
+  "stages": [
+    {
+      "name": "prepare",
+      "title": "harness 就位（闭包保持干净）",
+      "argv": [
+        "node",
+        "cases/book-image-file-store/prepare.mjs",
+        "--refs",
+        "${refs}"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "golden",
+      "title": "golden 稳定（16 场景 / 36 项）",
+      "argv": [
+        "node",
+        "cli/gen-golden.ts",
+        "--lang",
+        "jvm",
+        "--src",
+        "${refs}/b1/book-image-file-store/closure-min",
+        "--main",
+        "${refs}/b1/book-image-file-store/closure-min/Main.kt",
+        "--manual-extractions",
+        "cases/book-image-file-store/manual-extractions.json",
+        "--out",
+        "out/case/book-image-file-store/golden",
+        "--json"
+      ],
+      "optional": true,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "replay",
+      "title": "重放 16 场景（36 项）",
+      "argv": [
+        "node",
+        "--experimental-strip-types",
+        "cases/book-image-file-store/src/replay.ts"
+      ],
+      "stdoutFile": "out/case/book-image-file-store/actual.json",
+      "optional": false
+    },
+    {
+      "name": "fidelity",
+      "title": "保真 100%（36/36）",
+      "argv": [
+        "node",
+        "cli/verify-fidelity.ts",
+        "--golden",
+        "cases/book-image-file-store/golden.json",
+        "--actual",
+        "out/case/book-image-file-store/actual.json",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "fidelityPct": 100,
+          "sameItems": 36,
+          "totalItems": 36
+        }
+      }
+    },
+    {
+      "name": "adapt",
+      "title": "适配残留 0",
+      "argv": [
+        "node",
+        "cli/adapt-arkts.ts",
+        "--src",
+        "cases/book-image-file-store/src/store-only",
+        "--out",
+        "out/case/book-image-file-store/ets",
+        "--ets",
+        "--report",
+        "out/case/book-image-file-store/adapt-report.json",
+        "--fail-on-residual"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    }
+  ]
+}

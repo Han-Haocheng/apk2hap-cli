@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "kotlinx.coroutines"
+  ],
+  "stubs": [
+    {
+      "symbol": "kotlinx.coroutines",
+      "path": "stubs/kotlinx_coroutines.kt",
+      "content": "package kotlinx.coroutines\n\nimport kotlin.coroutines.CoroutineContext\nimport kotlin.coroutines.EmptyCoroutineContext\nimport kotlin.coroutines.cancellation.CancellationException\n\n/**\n * 最小替身：harness 手动翻转 cancellation 开关来模拟 Job 取消。\n * 真实 kotlinx.coroutines 的 ensureActive() 读的是 CoroutineContext 里的 Job 状态。\n */\nobject CancellationHook {\n    var cancelled: Boolean = false\n}\n\nfun currentCoroutineContext(): CoroutineContext = EmptyCoroutineContext\n\nfun CoroutineContext.ensureActive() {\n    if (CancellationHook.cancelled) throw CancellationException(\"harness cancellation\")\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "id": "book-knowledge-repository",
+  "title": "书籍知识库仓储（S 档半自动切片：4 文件闭包 / 参数夹取与删除扇出）",
+  "lang": "jvm",
+  "mode": "stages",
+  "upstream": {
+    "paths": [
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/data/repository/BookKnowledgeRepository.kt"
+    ],
+    "license": "GPL-3.0",
+    "inRepo": false,
+    "note": "闭包由 extract-closure 抽到 ${refs}/b2/book-knowledge-repository/closure-min（--root 限定为 app/）"
+  },
+  "external": {
+    "refsEnv": "ARKTS_PORT_CASE_REFS",
+    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+  },
+  "defaults": {
+    "sdkEnv": "OHOS_BASE_SDK_HOME",
+    "hvigorEnv": "HVIGOR_HOME"
+  },
+  "stages": [
+    {
+      "name": "prepare",
+      "title": "harness 就位（闭包保持干净）",
+      "argv": [
+        "node",
+        "cases/book-knowledge-repository/prepare.mjs",
+        "--refs",
+        "${refs}"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "golden",
+      "title": "golden 稳定（12 场景 / 13 项）",
+      "argv": [
+        "node",
+        "cli/gen-golden.ts",
+        "--lang",
+        "jvm",
+        "--src",
+        "${refs}/b2/book-knowledge-repository/closure-min",
+        "--main",
+        "${refs}/b2/book-knowledge-repository/closure-min/Main.kt",
+        "--manual-extractions",
+        "cases/book-knowledge-repository/manual-extractions.json",
+        "--out",
+        "out/case/book-knowledge-repository/golden",
+        "--json"
+      ],
+      "optional": true,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "replay",
+      "title": "重放 12 场景（13 项）",
+      "argv": [
+        "node",
+        "--experimental-strip-types",
+        "cases/book-knowledge-repository/src/replay.ts"
+      ],
+      "stdoutFile": "out/case/book-knowledge-repository/actual.json",
+      "optional": false
+    },
+    {
+      "name": "fidelity",
+      "title": "保真 100%（13/13）",
+      "argv": [
+        "node",
+        "cli/verify-fidelity.ts",
+        "--golden",
+        "cases/book-knowledge-repository/golden.json",
+        "--actual",
+        "out/case/book-knowledge-repository/actual.json",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "fidelityPct": 100,
+          "sameItems": 13,
+          "totalItems": 13
+        }
+      }
+    },
+    {
+      "name": "adapt",
+      "title": "适配残留 0",
+      "argv": [
+        "node",
+        "cli/adapt-arkts.ts",
+        "--src",
+        "cases/book-knowledge-repository/src/store-only",
+        "--out",
+        "out/case/book-knowledge-repository/ets",
+        "--ets",
+        "--report",
+        "out/case/book-knowledge-repository/adapt-report.json",
+        "--fail-on-residual"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "diff",
+      "title": "类型层漂移 0",
+      "argv": [
+        "node",
+        "cli/diff-gate.ts",
+        "--before",
+        "cases/book-knowledge-repository/src/store-only",
+        "--after",
+        "out/case/book-knowledge-repository/ets",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "counts": {
+            "typeOnly": 0,
+            "importPath": 0,
+            "needsReview": 0,
+            "cannotPair": 0
+          }
+        }
+      }
+    }
+  ]
+}

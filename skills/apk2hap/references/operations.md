@@ -1,0 +1,99 @@
+# 操作细节与失败处置（按需加载）
+
+本文件放正文放不下的判层、门禁、人工介入与失败处置；命令参数以各 CLI `--help` 与 [docs/workflow.md](../../docs/workflow.md) 为准。
+
+## Token 纪律
+1. 先 doctor + 分诊，再 extract-closure（`--closure-mode minimal`）；只读闭包内文件，不读整棵源码树。
+2. 转写前先 `transcribe-pack` 出任务包，只读 `prompt.md` + 本 skill；不重读源码。
+3. 只读任务包 / 报告 / DIFF / `out/port-report.json`；完整日志落 `out/logs/`，按需 grep。
+4. 错误定位用 `explain-errors`；只看 `residuals` / `needs-review` / `manual`。
+5. L1a analyze 与 L2–L6 的机械段用 `port`，不手工串命令；语义转写一次一个模块。
+
+## 第 0 步：判栈与交接
+- `port` 内置 fail-closed 栈判定：默认 `--src`，`--stack-input <dir|apk>` 覆盖；只有 0 进入九阶段；1/2/5/6 原样透出，后续阶段不跑。
+- 判定 5：不要在 `port` 里硬转，按打印的 route 与 handoff 包路径去用对应工具链；执行前读完 `handoff.json` 全部 limits（port 摘要只打印前 3 条，见 `docs/contracts/handoff-pack.md` §2.4）。
+- 判定 6：明确终止，不写代码、不试图绕过。
+- 判定 2：补 `--src` / `--stack-input` 或人工确认候选路线；打印含 requiresHuman 与 candidates，不得绕过。
+- 放行时 stdout 摘要打印「栈判定通过：route=…（kind=…，confidence=…）」；报告 JSON 的 `stackGate` 字段与 `out/logs/stack-gate.{log,json}` 是判定证据。
+- **exit 0 不等于无阻塞**：部分模块 blocked 仍取 0；0 时也必须读 `out/logs/stack-gate.json` 的 `blockers` 与 `out/logs/stack/verdict.json`，逐条登记并交代后续处置；5/6 同理（`docs/contracts/gate-exit-codes.md` §2.3）。
+- 判定必须经 `port` 并落 `out/logs/stack-gate.json`；不要单跑 `detect-stack` 当层位证据。
+- `--skip-stack-gate` 仅用于调试（stderr 与摘要都会提示已跳过）；常规流程不得使用。
+
+## 当前在哪一层
+先看产物在不在，再看门禁过没过；产物缺失就是没进层，不按时间顺序猜。
+
+| 手上的状态 | 层 / 子模块 | 判定依据 |
+|---|---|---|
+| 栈判定未做 | 第 0 步 | 摘要无「栈判定通过」，或无 `out/logs/stack-gate.json` |
+| 环境就绪未知 | 任意层之前（doctor 物理属 L5c，仅作环境预检） | `doctor --json` 有 FAIL 就先修 |
+| 只有 Android 源码，无闭包 | L1a | 无分诊报告、无 `closure` |
+| 有闭包，无上下文包 | L1b | `context.md` 缺失 |
+| 有上下文包，无 golden | L2a | `golden.json` 缺失，或 `gen-golden` 非 0 |
+| 有 golden，无任务包 | L2b | `transcription-task.json` 缺失 |
+| 任务包已出，`agentSlots` 未写 | L2c | TS 未落盘、`actual.json` 缺失 |
+| TS 已齐，`.ets` 未产或残余 >0 | L2d | adapt 报告的 `residuals` 非空 |
+| 编译报 Android API 未替换 | L3 | mapping 未命中，或 `blocked` 槽位在列 |
+| 编译过但界面是空壳 | L4 | `mapping.md` 里 `manualPoints` 非空 |
+| 构建 / 签名 / 装机未过 | L5 | 无 `BUILD SUCCESSFUL`、无签名 HAP、无 device 报告 |
+| 门禁全绿但没有等价证据 | L6a | `verify-fidelity` 未跑或非 100% |
+
+## 三道门禁
+| 门禁 | 通过条件 | 不通过退回 |
+|---|---|---|
+| 保真（L6a） | 100%，逐项全等，MISSING 也算 FAIL | 回 L2c，按 DIFF 定位，禁止改 golden |
+| ArkTS（L6b） | lint 0 + 全量可达 0，**含 WARN 级 `arkts-*`** | `explain-errors` 后回 L2d / L3，禁止改语义 |
+| 构建（L5c） | `BUILD SUCCESSFUL` + 可安装 | 回 L5c，查 `rules/pitfalls.md` |
+
+## 必须人介入的点（给产物名与位置）
+| 介入点 | 产物名与位置 | 判定 |
+|---|---|---|
+| 切片做不做 | `triage --closure-size` 的 ROI | `autoLines < setupCost` 或 `closureFiles > 20` 则人工 |
+| 场景设计 / harness | `cases/<case>/harness/`、`<out>/Main.kt` | `gen-golden` exit 0 两次一致 |
+| 语义转写 | `out/transcription/transcription-task.json` 的 `agentSlots` | fidelity 100%，`blocked` 未动 |
+| 边界 stub | `--manual-extractions` JSON | golden 可编译 |
+| 残留与 needs-review | `out/logs/adapt-report.json`、diff 报告 | `residuals=0` 或已记录例外 |
+| UI 整页模板替换（先组件后模板） | 9 模式整页模板 + `ui-skeleton` 的 `<Name>.ets` 与 `manualPoints` | `lint`/`reach`/`build` 绿；行为与像素不承诺 |
+| 依赖与资源 | `dependency-worklist.json`、`resource-map.json` 的 `manual[]` | 无未处置项 |
+| 签名材料与装机 | AGC profile、keystore、cert | `sign-hap` exit 0，device 证据齐 |
+
+## 常见失败处置
+| 症状 | 原因 | 处置 |
+|---|---|---|
+| `port` 报 SKIP | 缺前置 flag，阶段没跑 | 补参数；SKIP 仍 exit 1，不算过 |
+| SDK layout incomplete | `--sdk` 不是含 `26.0.0/ets` 的根 | 指向正确 SDK 根 |
+| adapt FAIL: scan of 0 files | `--adapt-src` 指向了 Kotlin/Java | 指向 TS 转录目录 |
+| adapt exit 3 | codemod 留下不处理的结构 | 手修 residual；`--allow-residuals` 只作记录例外 |
+| `gen-golden` exit 3 | 两次运行输出不同 | 去掉时间戳 / 随机 / 绝对路径 / 不稳定排序 |
+| `gen-golden` exit 4 | 没有 harness | 先写 `Main.kt` 或 `harness.mjs` 再重跑 |
+| fidelity 有 MISSING | replay 没覆盖某 scenario | 补 replay 场景，不改 golden |
+| lint/reach 0 ERROR 但 WARN | WARN 级 `arkts-*` 也算违规 | 按 `explain-errors` 给的规则修 |
+| 第二次 lint 突然 PASS | hvigor 复用了缓存 | 门禁用干净构建，禁用 `--no-clean` |
+| 装机 9568320 / 9568257 / 9568258 | 未签名 / profile 不受信 / deviceTypes 不配 | 签名、换 AGC profile、对齐 deviceTypes |
+| `sign-hap` exit 2 | 缺 hap-sign-tool.jar 或 java | 显式补 `--tool` 与 `--java`（JDK 17+） |
+| `port` 报 INCOMPLETE | 至少一个 SKIP、没有 FAIL | 补齐 SKIP 的前置，不能当验收 |
+| `ui-skeleton` 报找不到组件 | 非单文件或无可映射 `@Composable` | 转人工重写，不扩白名单 |
+| 任务包仍有 `blocked` | 等价符号缺失 | 回 L3 补映射，或人工实现并登记 |
+| `--stages device` 但无 `--device` | device 是 opt-in 阶段 | 加 `--device <ip:port>` 或去掉该 stage |
+| `--signed-hap` 无 `--bundle` | 安装/启动输入不全 | 补 `--bundle`，且需同时给 `--device` |
+
+## 新案例落盘清单
+0. 判栈与环境：`node cli/port.ts --src <project> --stages analyze` 必须 exit 0（摘要含「栈判定通过」）；`doctor --json` 无 FAIL（doctor 物理属 L5c，仅作环境预检）；2 / 5 / 6 按「第 0 步」处置，其余步骤只在判定为 0 后执行；入口清单以 `ls cli` 实测为准。
+1. 分诊：`node cli/analyze-coupling.ts --root <project> --lang <id> --scoped --json`；低 API 再跑 `triage-boundary`。
+2. 闭包：`node cli/extract-closure.ts --root <project> --entry <file> --lang <id> --out out/<case>/closure --report out/<case>/closure.json --closure-mode minimal --json`（`--out` 在 `--root` 外，或落在 `--root` 内的安全子目录）。
+3. 上下文：`node cli/pack-context.ts --closure out/<case>/closure --out out/<case>/context.md --json`。
+4. harness 与 golden：`node cli/gen-golden.ts --lang <id> --main cases/<case>/harness/<name>.mjs --out out/<case>/golden`（jvm 加 `--src`）。
+5. 任务包与转写：`node cli/transcribe-pack.ts --closure out/<case>/closure --out out/<case>/transcription --golden out/<case>/golden/golden.json --json`，按 `agentSlots` 写 TS。
+6. replay 与保真：`cases/<case>/replay.ts > out/<case>/actual.json`，`verify-fidelity` 必须 100%。
+7. adapt 与 diff：`node cli/adapt-arkts.ts --src <L2c 产出的 TS 目录> --out out/<case>/adapt --ets --report out/logs/adapt-report.json --fail-on-residual`；`node cli/diff-gate.ts --before <同一 TS 目录> --after out/<case>/adapt --json`；`residuals` 归零。
+8. 工程门禁：`lint-arkts` + `reachability-probe`（或 `check`）0 ERROR / 0 WARN，`build-hap` 成功。
+9. 落盘：`cases/<case>/README.md` 写范围 / 命令 / 期望数字 / sha256 + `harness/` + `replay.*` + `golden.json`；外部证据用 `stage-case`，日志进 `out/`（gitignored）。
+
+## 其余 CLI 入口
+- API 查询：`node cli/arkts-query.ts --android <api>`、`--query <text>`、`--rule <id>`、`--build` / `--refresh`、`--index <dir>`。
+- 边界与占比：`triage-boundary`、`assess-conversion`；语言支持用 `analyze-coupling --list-langs`，适配器契约见 `adapters/README.md`。
+- UI：整页走 9 模式模板（覆盖 96.1%），顺序是先按 `rules/ui-component-contracts.md` 重写 Top50 组件、再按 `rules/ui-arkui-patterns.md` 套页面模板、最后补逻辑行；`ui-skeleton` 只做单文件结构骨架与 `manualPoints`；主题 / 资源 / 图标 / Sheet / Dialog / 动画 / 手势仍零实现，需人工补。
+- 依赖与资源：`dependency-advisor` 四档工作单（auto / partial / manual / none）；`resource-map` 出 manifest 片段与 string/color JSON。
+- 构建签名装机：`doctor` → `build-hap` → `sign-hap` → `device-test`；签名参数见 `node cli/sign-hap.ts --help`，`--install` / `--launch` 可直连设备；release 与 debug 不共用一个 HAP。
+- 证据与审计：`explain-errors`、`docs-metrics`、`ai-touch`、`case`、`corpus`、`check`。
+- 发布回归：`node scripts/acceptance.mjs --refs <refs> [--sdk <p> --hvigor <p>]` 对阶段产物与 sha256 做硬断言；外部证据用 `node scripts/stage-case.mjs --check` 校验 sha256。
+- 集成器：`port` 只跑九阶段（`STAGE_ORDER` 见 `src/orchestration/port.ts:23`）；prepare 链（triage / boundary / assess / closure / context / golden）在它外面；`case.ts` 按 stage 复跑。

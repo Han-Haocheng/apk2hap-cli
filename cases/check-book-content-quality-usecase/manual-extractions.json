@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "kotlinx.coroutines",
+    "io.legado.app.data.entities",
+    "io.legado.app.data.dao",
+    "io.legado.app.model.webBook",
+    "io.legado.app.help.book"
+  ],
+  "stubs": [
+    {
+      "symbol": "kotlinx.coroutines",
+      "path": "stubs/kotlinx_coroutines.kt",
+      "content": "package kotlinx.coroutines\n\nimport kotlin.coroutines.CoroutineContext\n\n// 最小替身：取消检查为空实现（本切片的取消语义只出现在循环守卫上，不参与 golden 断言）。\nfun CoroutineContext.ensureActive(): Unit = Unit\n"
+    },
+    {
+      "symbol": "io.legado.app.data.entities",
+      "path": "stubs/entities_book.kt",
+      "content": "package io.legado.app.data.entities\n\ndata class BookSource(\n    val bookSourceUrl: String = \"\",\n    val bookSourceName: String = \"\",\n)\n\ndata class Book(\n    val bookUrl: String = \"\",\n    val origin: String = \"\",\n    val originName: String = \"\",\n    val name: String = \"\",\n    val author: String = \"\",\n    val tocUrl: String = \"\",\n)\n\ndata class BookChapter(\n    val url: String = \"\",\n    val title: String = \"\",\n    val index: Int = 0,\n)\n\ndata class SearchBook(\n    val bookUrl: String = \"\",\n    val origin: String = \"\",\n    val originName: String = \"\",\n    val name: String = \"\",\n    val author: String = \"\",\n    val tocUrl: String = \"\",\n) {\n    fun toBook(): Book = Book(\n        bookUrl = bookUrl,\n        origin = origin,\n        originName = originName,\n        name = name,\n        author = author,\n        tocUrl = tocUrl,\n    )\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.data.dao",
+      "path": "stubs/dao_BookSourceDao.kt",
+      "content": "package io.legado.app.data.dao\n\nimport io.legado.app.data.entities.BookSource\n\ninterface BookSourceDao {\n    suspend fun getBookSource(origin: String): BookSource?\n}\n\n// GetChapterContentUseCase 只把 BookChapterDao 作为构造参数持有，不调用其成员。\ninterface BookChapterDao\n"
+    },
+    {
+      "symbol": "io.legado.app.model.webBook",
+      "path": "stubs/webbook_WebBook.kt",
+      "content": "package io.legado.app.model.webBook\n\nimport io.legado.app.data.entities.Book\nimport io.legado.app.data.entities.BookChapter\nimport io.legado.app.data.entities.BookSource\n\n/**\n * 最小替身：把静态抓取入口换成可编程钩子，供 harness 与 TS 侧注入同样的输入。\n * 真实实现负责网络抓取、规则解析与缓存。\n */\nobject WebBook {\n    var infoCalls: MutableList<String> = mutableListOf()\n    var tocProvider: (Book) -> List<BookChapter> = { emptyList() }\n    var tocFailure: Throwable? = null\n    var contentProvider: (Book, BookChapter) -> String = { _, _ -> \"\" }\n    var contentFailure: Throwable? = null\n\n    suspend fun getBookInfoAwait(source: BookSource, book: Book): Book {\n        infoCalls.add(book.bookUrl)\n        return book\n    }\n\n    suspend fun getChapterListAwait(source: BookSource, book: Book): Result<List<BookChapter>> {\n        val failure = tocFailure\n        return if (failure != null) Result.failure(failure) else Result.success(tocProvider(book))\n    }\n\n    suspend fun getContentAwait(\n        source: BookSource,\n        book: Book,\n        chapter: BookChapter,\n        nextChapterUrl: String?,\n        useCache: Boolean,\n    ): String {\n        val failure = contentFailure\n        if (failure != null) throw failure\n        return contentProvider(book, chapter)\n    }\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.help.book",
+      "path": "stubs/bookhelp_BookHelp.kt",
+      "content": "package io.legado.app.help.book\n\nimport io.legado.app.data.entities.BookChapter\n\n// 纯 FQN 引用（io.legado.app.help.book.BookHelp）不会被 extract-closure 展开，作为边界 stub 提供。\nobject BookHelp {\n    var durChapterIndex: Int = 0\n\n    fun getDurChapter(\n        chapterIndex: Int,\n        chapterTitle: String,\n        toc: List<BookChapter>,\n        totalChapterNum: Int = 0,\n    ): Int = durChapterIndex\n}\n"
+    }
+  ]
+}

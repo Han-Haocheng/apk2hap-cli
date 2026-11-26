@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "Book",
+    "BookChapter",
+    "BookHelp",
+    "com.google.gson",
+    "kotlinx.coroutines",
+    "androidx.annotation",
+    "cn.hutool.core.codec"
+  ],
+  "stubs": [
+    {
+      "symbol": "annotation/Keep",
+      "path": "stubs/annotation/Keep.kt",
+      "content": "package androidx.annotation\n\n// 平台模式缺口（#25）：jvm platformPatterns 未覆盖 androidx.annotation.*，故 TranslationCache 的 @Keep 只能打桩\n@Retention(AnnotationRetention.BINARY)\n@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)\nannotation class Keep\n"
+    },
+    {
+      "symbol": "gson/Gson",
+      "path": "stubs/gson/Gson.kt",
+      "content": "package com.google.gson\n\nimport io.legado.app.data.entities.TranslationCache\n\n// 最小替身：真实 gson 走反射做通用序列化；这里只支持 TranslationCache 的单行 JSON（本切片唯一的读写形态）\nclass Gson {\n\n    fun toJson(src: Any?): String {\n        if (src !is TranslationCache) return \"null\"\n        return \"{\" +\n            \"\\\"chunkIndex\\\":\" + src.chunkIndex + \",\" +\n            \"\\\"originalChunkContent\\\":\" + quote(src.originalChunkContent) + \",\" +\n            \"\\\"translatedChunkContent\\\":\" + quoteOrNull(src.translatedChunkContent) + \",\" +\n            \"\\\"status\\\":\" + src.status + \",\" +\n            \"\\\"errorMessage\\\":\" + quoteOrNull(src.errorMessage) + \",\" +\n            \"\\\"originalContentHash\\\":\" + quote(src.originalContentHash) + \",\" +\n            \"\\\"provider\\\":\" + quote(src.provider) +\n            \"}\"\n    }\n\n    // 真实 gson 的 fromJson 返回 Java 平台类型 T!（可空性由调用方决定）；替身用非空返回 + 抛错保持可赋值的调用形态\n    fun <T> fromJson(json: String, classOfT: Class<T>): T {\n        if (classOfT.name != TranslationCache::class.java.name) {\n            throw IllegalStateException(\"stub gson: unsupported class \" + classOfT.name)\n        }\n        val fields = parseFlatObject(json) ?: throw IllegalStateException(\"stub gson: malformed line\")\n        val chunk = TranslationCache(\n            chunkIndex = fields[\"chunkIndex\"]?.toIntOrNull() ?: 0,\n            originalChunkContent = fields[\"originalChunkContent\"] ?: \"\",\n            translatedChunkContent = fields[\"translatedChunkContent\"],\n            status = fields[\"status\"]?.toIntOrNull() ?: 0,\n            errorMessage = fields[\"errorMessage\"],\n            originalContentHash = fields[\"originalContentHash\"] ?: \"\",\n            provider = fields[\"provider\"] ?: \"\",\n        )\n        return classOfT.cast(chunk)\n    }\n\n    private fun quote(value: String): String {\n        val b = StringBuilder(\"\\\"\")\n        for (c in value) {\n            when (c) {\n                '\"' -> b.append(\"\\\\\\\"\")\n                '\\\\' -> b.append(\"\\\\\\\\\")\n                '\\n' -> b.append(\"\\\\n\")\n                '\\r' -> b.append(\"\\\\r\")\n                '\\t' -> b.append(\"\\\\t\")\n                else -> b.append(c)\n            }\n        }\n        return b.append('\"').toString()\n    }\n\n    private fun quoteOrNull(value: String?): String = if (value == null) \"null\" else quote(value)\n\n    // 只解析扁平对象：字符串/数字/布尔/null，不支持嵌套（本切片的 jsonl 行就是扁平对象）\n    private fun parseFlatObject(json: String): MutableMap<String, String?>? {\n        val text = json.trim()\n        if (text.length < 2 || text[0] != '{' || text[text.length - 1] != '}') return null\n        val result = LinkedHashMap<String, String?>()\n        var pos = 1\n        val end = text.length - 1\n        while (pos < end) {\n            while (pos < end && (text[pos] == ',' || text[pos].isWhitespace())) pos++\n            if (pos >= end) break\n            if (text[pos] != '\"') return null\n            val keyBuilder = StringBuilder()\n            pos++\n            while (pos < end && text[pos] != '\"') {\n                val c = text[pos]\n                if (c == '\\\\' && pos + 1 < end) {\n                    val next = text[pos + 1]\n                    keyBuilder.append(if (next == 'n') '\\n' else if (next == 't') '\\t' else next)\n                    pos += 2\n                } else {\n                    keyBuilder.append(c)\n                    pos++\n                }\n            }\n            pos++\n            if (pos >= end || text[pos] != ':') return null\n            pos++\n            while (pos < end && text[pos].isWhitespace()) pos++\n            if (pos >= end) return null\n            val c = text[pos]\n            if (c == '\"') {\n                val valueBuilder = StringBuilder()\n                pos++\n                while (pos < end && text[pos] != '\"') {\n                    val ch = text[pos]\n                    if (ch == '\\\\' && pos + 1 < end) {\n                        val next = text[pos + 1]\n                        when (next) {\n                            'n' -> valueBuilder.append('\\n')\n                            'r' -> valueBuilder.append('\\r')\n                            't' -> valueBuilder.append('\\t')\n                            '\"' -> valueBuilder.append('\"')\n                            '\\\\' -> valueBuilder.append('\\\\')\n                            else -> valueBuilder.append(next)\n                        }\n                        pos += 2\n                    } else {\n                        valueBuilder.append(ch)\n                        pos++\n                    }\n                }\n                pos++\n                result[keyBuilder.toString()] = valueBuilder.toString()\n            } else {\n                val start = pos\n                while (pos < end && text[pos] != ',') pos++\n                val raw = text.substring(start, pos).trim()\n                result[keyBuilder.toString()] = if (raw == \"null\") null else raw\n            }\n        }\n        return result\n    }\n}\n"
+    },
+    {
+      "symbol": "coroutines/Coroutines",
+      "path": "stubs/coroutines/Coroutines.kt",
+      "content": "package kotlinx.coroutines\n\nimport kotlin.coroutines.CoroutineContext\nimport kotlin.coroutines.EmptyCoroutineContext\n\n// 最小替身：withContext 直接在当前线程执行（无真实调度/挂起），Dispatchers 只是占位\ninterface CoroutineScope\n\nprivate object SyncScope : CoroutineScope\n\nobject Dispatchers {\n    val IO: CoroutineContext = EmptyCoroutineContext\n    val Default: CoroutineContext = EmptyCoroutineContext\n    val Main: CoroutineContext = EmptyCoroutineContext\n}\n\nsuspend fun <T> withContext(context: CoroutineContext, block: suspend CoroutineScope.() -> T): T =\n    block(SyncScope)\n"
+    },
+    {
+      "symbol": "entities/Book",
+      "path": "stubs/entities/Book.kt",
+      "content": "package io.legado.app.data.entities\n\nimport io.legado.app.utils.MD5Utils\n\n// 最小替身：getFolderName() 复刻 Book.getFolderNameNoCache()（BookExtensions.kt:609）的清洗+截断+hash\nclass Book(val name: String = \"\", val bookUrl: String = \"\", val author: String = \"\") {\n    private val fileNameRegex = Regex(\"[\\\\\\\\/:*?\\\"<>|.]\")\n\n    fun getFolderName(): String {\n        val cleaned = name.replace(fileNameRegex, \"\")\n        return cleaned.substring(0, minOf(9, cleaned.length)) + MD5Utils.md5Encode16(bookUrl)\n    }\n}\n"
+    },
+    {
+      "symbol": "entities/BookChapter",
+      "path": "stubs/entities/BookChapter.kt",
+      "content": "package io.legado.app.data.entities\n\nimport io.legado.app.utils.MD5Utils\n\n// 最小替身：getFileName() 复刻 BookChapter.getFileName()（BookChapter.kt:168）的 %05d-titleMD5.suffix\nclass BookChapter(val index: Int = 0, val title: String = \"\", val url: String = \"\") {\n    fun getFileName(suffix: String = \"nb\"): String {\n        val titleMD5 = MD5Utils.md5Encode16(title)\n        return String.format(\"%05d-%s.%s\", index, titleMD5, suffix)\n    }\n}\n"
+    },
+    {
+      "symbol": "help/BookHelp",
+      "path": "stubs/help/BookHelp.kt",
+      "content": "package io.legado.app.help.book\n\n// 最小替身：真实 BookHelp 1147 行；本切片只需要缓存根目录（entry 在构造时读一次）\nobject BookHelp {\n    var cachePath: String = \"\"\n}\n"
+    },
+    {
+      "symbol": "hutool/Base64",
+      "path": "stubs/hutool/Base64.kt",
+      "content": "package cn.hutool.core.codec\n\n// 最小替身：CryptoUtils.base64ToByteArray 需要 Hutool 的宽容解码；这里用 MIME 解码器近似（忽略非 base64 字符、容忍缺失填充）\nobject Base64 {\n    @JvmStatic\n    fun decode(source: CharSequence): ByteArray =\n        java.util.Base64.getMimeDecoder().decode(source.toString())\n\n    @JvmStatic\n    fun encode(source: ByteArray): String =\n        java.util.Base64.getEncoder().encodeToString(source)\n}\n"
+    }
+  ]
+}

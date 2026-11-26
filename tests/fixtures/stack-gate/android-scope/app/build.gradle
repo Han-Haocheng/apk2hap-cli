@@ -1,0 +1,8 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.demo.scope'
+    compileSdk 34
+}

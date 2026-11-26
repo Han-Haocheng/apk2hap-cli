@@ -1,0 +1,1368 @@
+{
+  "schema": 2,
+  "source": "api-mapping.md",
+  "sourceSha256": "3df14749609fe1127a7ab9faa69de080195bda18da926205acd3dbdd698cf98b",
+  "mappings": [
+    {
+      "android": "androidx.room.RoomDatabase",
+      "harmony": "relationalStore.RdbStore",
+      "kind": "symbol",
+      "automation": "measured",
+      "note": "用 executeSql/querySql 的 Promise 版最省事",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.room.Room",
+      "harmony": "relationalStore.getRdbStore",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "Room.databaseBuilder 换成 getRdbStore(context, StoreConfig)；库名/加密/安全级别都在 StoreConfig",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.room.RoomDatabase.Builder",
+      "harmony": "relationalStore.StoreConfig",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "Builder 的 fallbackToDestructiveMigration/addMigrations 无等价开关，升级策略要手写",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "@Entity 字段",
+      "harmony": "CREATE TABLE DDL",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "Room 实体可脚本转 SQL，字段类型/索引仍需人工核对",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "@PrimaryKey",
+      "harmony": "CREATE TABLE DDL",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "建表 SQL 写 ID INTEGER PRIMARY KEY AUTOINCREMENT，经 executeSql 执行",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "@Index",
+      "harmony": "CREATE INDEX DDL",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "索引改手写 SQL；普通表 CREATE INDEX 语法未逐字确认",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "@Insert",
+      "harmony": "relationalStore.RdbStore.insert",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "注解生成的插入方法改 insert(table, values, conflict?) 命令式调用",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "@Update",
+      "harmony": "relationalStore.RdbStore.update",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "改 update(values, predicates)，SQL 与参数需手写",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "@Delete",
+      "harmony": "relationalStore.RdbStore.delete",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "改 delete(predicates)，条件表达式需手写",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.room.OnConflictStrategy",
+      "harmony": "relationalStore.ConflictResolution",
+      "kind": "symbol",
+      "automation": "inferred",
+      "note": "仅名称可对应，数值不对应（Room REPLACE=1 vs ON_CONFLICT_REPLACE=5），按语义重选",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.room.Migration",
+      "harmony": "relationalStore.RdbStore.version",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "无 Migration 链；升级靠读 rdbStore.version 后手写 DDL 并回写版本",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.app.Activity 的 View 体系入口 android.view.View",
+      "harmony": "ui-arkui-patterns",
+      "kind": "architecture",
+      "automation": "manual-only",
+      "note": "View 体系无 1:1 对应，随页面整体替换处理；方向见 rules/ui-arkui-patterns.md",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.view.ViewGroup",
+      "harmony": "ui-arkui-patterns",
+      "kind": "architecture",
+      "automation": "manual-only",
+      "note": "容器语义并入 ArkUI 布局容器，随页面整体替换；不保留自定义 ViewGroup",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.util.AttributeSet",
+      "harmony": "ui-arkui-patterns",
+      "kind": "architecture",
+      "automation": "manual-only",
+      "note": "自定义属性体系消失，属性改 ArkTS 字段或 @Prop，随页面重写",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.appcompat.app.AppCompatActivity",
+      "harmony": "ui-arkui-patterns",
+      "kind": "architecture",
+      "automation": "manual-only",
+      "note": "Activity 体系整体替换为 UIAbility + 页面结构，见 rules/ui-arkui-patterns.md",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.core.net.toUri()",
+      "harmony": "uri.URI",
+      "kind": "method",
+      "automation": "inferred",
+      "note": "ArkTS 无 String 扩展函数：x.toUri() 改写为 new uri.URI(x)；参数校验需自写",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.lifecycle.Lifecycle",
+      "harmony": "UIAbility",
+      "kind": "architecture",
+      "automation": "manual-only",
+      "note": "无页面级 Lifecycle 抽象；页面级用 aboutToAppear/aboutToDisappear，进程级用 UIAbility 阶段方法",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.text.TextUtils",
+      "harmony": "String",
+      "kind": "symbol",
+      "automation": "inferred",
+      "note": "isEmpty/isBlank 改写为 length===0 / trim().length===0；join/ellipsize/split 需自写，语义不完全等价",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.lifecycle.ViewModel",
+      "harmony": "AppStorageV2",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "状态容器：跨页状态用 AppStorageV2、实例内状态用 @ObservedV2/@Trace；不做 1:1 假设，需逐页核对",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.lifecycle.AndroidViewModel",
+      "harmony": "AppStorageV2 + common.UIAbilityContext",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "构造注入的 Application 换成 UIAbilityContext，其余同 ViewModel",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.lifecycle.LiveData",
+      "harmony": "ObservedV2 + Trace",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "可观察数据换 @ObservedV2 类的 @Trace 字段；observe/removeObserver 改 @Monitor 或手动回调",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.lifecycle.MutableLiveData",
+      "harmony": "ObservedV2 + Trace",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "setValue/postValue 改成直接赋值 @Trace 字段；跨线程更新需回主线程",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.lifecycle.LifecycleObserver",
+      "harmony": "UIAbility.onCreate + onWindowStageCreate",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "生命周期回调改 UIAbility 阶段方法；页面级用 aboutToAppear/aboutToDisappear",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.lifecycle.LifecycleOwner",
+      "harmony": "UIAbility",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "页面即组件，无独立 LifecycleOwner 抽象；需要时用 UIContext 判活",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.navigation.NavController",
+      "harmony": "NavPathStack",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "push/pop 对应 pushPath/pop；参数经 NavPathInfo 传，返回结果用 onPop 回调",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.navigation.NavHostController",
+      "harmony": "NavPathStack",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "同上；NavHost 的图定义改 Navigation + NavDestination 路由表",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.navigation.compose.NavHost",
+      "harmony": "Navigation + NavDestination",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "每条 composable 路由改 NavDestination；深层链接需另配",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.navigation.NavGraphBuilder",
+      "harmony": "Navigation + NavDestination",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "路由表在 Navigation 内声明，无 builder DSL",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.navigation.NavBackStackEntry",
+      "harmony": "NavPathStack.getAllPathName",
+      "kind": "method",
+      "automation": "inferred",
+      "note": "取栈顶/全栈名用 getAllPathName/getParamByName，无 Entry 对象",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.work.WorkManager",
+      "harmony": "backgroundTaskManager",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "无常驻调度器；短时任务用 backgroundTaskManager 申请，周期任务无等价",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.work.OneTimeWorkRequest",
+      "harmony": "backgroundTaskManager",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "延时/约束参数需人工换算，不是同一调度模型",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.paging.PagingSource",
+      "harmony": "IDataSource",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "分页协议手写：IDataSource 的 totalCount/getData 与 load(params) 语义不同",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.paging.Pager",
+      "harmony": "IDataSource",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "配置项（pageSize/initialKey）要落到 IDataSource 实现里",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.paging.PagingData",
+      "harmony": "LazyForEach",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "数据流换成 LazyForEach + 数据源，差分刷新需手动 notifyDataReloaded",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.preference.PreferenceManager",
+      "harmony": "preferences",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "键值存储改 preferences；默认值/类型转换手写",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.preference.PreferenceDataStore",
+      "harmony": "preferences",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "get/put 系列改 preferences.get/put/flush",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.core.content.ContextCompat.checkSelfPermission",
+      "harmony": "abilityAccessCtrl.checkAccessToken(tokenID, permissionName)",
+      "kind": "method",
+      "automation": "inferred",
+      "note": "返回 Promise<GrantStatus>；tokenID 需经 bundleManager.getBundleInfoForSelf 取得",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.core.app.ActivityCompat.requestPermissions",
+      "harmony": "abilityAccessCtrl.requestPermissionsFromUser(context, permissionList)",
+      "kind": "method",
+      "automation": "inferred",
+      "note": "返回 Promise<PermissionRequestResult>；权限须先在 module.json5 声明",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.activity.result.contract.ActivityResultContracts",
+      "harmony": "picker",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "无 ActivityResult 契约机制；选文件直接调 DocumentViewPicker（1:N，import 级替换不足，需人工拆分）",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.activity.compose.rememberLauncherForActivityResult",
+      "harmony": "picker",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "Compose 无等价 launcher，改为直接 await picker 接口并处理返回数组",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.app.Activity",
+      "harmony": "UIAbility",
+      "kind": "symbol",
+      "automation": "measured",
+      "note": "还需 windowStage.loadContent 与生命周期改造",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.app.Service",
+      "harmony": "UIAbility",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "无常驻 Service；短时任务用 backgroundTaskManager，长时后台受限需申请，不能直译",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.app.Application",
+      "harmony": "UIAbility + AppStorageV2",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "全局初始化放 UIAbility.onCreate；跨页共享状态放 AppStorageV2",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.app.Notification",
+      "harmony": "notificationManager.publish",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "通知对象换 NotificationRequest，渠道/模板需重建",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.app.NotificationManager",
+      "harmony": "notificationManager",
+      "kind": "symbol",
+      "automation": "measured",
+      "note": "cancel/cancelAll 同名；发布前需 requestEnableNotification 授权",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.app.NotificationChannel",
+      "harmony": "notificationManager.addNotificationSlot",
+      "kind": "method",
+      "automation": "inferred",
+      "note": "渠道概念对应 Slot，重要性枚举取值需逐项映射",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.content.Intent",
+      "harmony": "Navigation + NavPathStack",
+      "kind": "architecture",
+      "automation": "measured",
+      "note": "router 已废弃；跨应用跳转用 startAbility + want",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.content.Context",
+      "harmony": "common.UIAbilityContext",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "页面内用 getContext()/getHostContext()；filesDir/cacheDir 由它提供",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.content.SharedPreferences",
+      "harmony": "preferences.Preferences",
+      "kind": "symbol",
+      "automation": "measured",
+      "note": "经 getPreferences(context, name) 获取实例，实例上做 get/put/flush",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.content.BroadcastReceiver",
+      "harmony": "common.EventHub",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "仅进程内事件；系统广播多数不可用，需系统权限与能力",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.content.pm.PackageManager",
+      "harmony": "bundleManager",
+      "kind": "symbol",
+      "automation": "measured",
+      "note": "getBundleInfoForSelf/getBundleInfo 取版本与包信息",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.database.Cursor",
+      "harmony": "relationalStore.ResultSet",
+      "kind": "symbol",
+      "automation": "measured",
+      "note": "query 返回 ResultSet；goToNextRow/getString/getLong，用完 close",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.database.sqlite.SQLiteDatabase",
+      "harmony": "relationalStore.RdbStore",
+      "kind": "symbol",
+      "automation": "measured",
+      "note": "建表/批插走 executeSql/batchInsert；事务用 beginTransaction/commit/rollBack",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.database.sqlite.SQLiteOpenHelper",
+      "harmony": "relationalStore.RdbStore",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "onCreate/onUpgrade 回调改为启动时读 version 后手写 DDL",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.os.Handler",
+      "harmony": "setTimeout",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "postDelayed 对应 setTimeout；跨线程投递语义不同，需回主线程",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.os.Build",
+      "harmony": "deviceInfo",
+      "kind": "symbol",
+      "automation": "measured",
+      "note": "osFullName/sdkApiVersion 等字段替代 Build.VERSION",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.os.Environment",
+      "harmony": "Environment",
+      "kind": "symbol",
+      "automation": "inferred",
+      "note": "@kit.CoreFileKit；getUserDownloadDir 等仅部分设备可用；无外部存储与 mkdirs，路径改 context.filesDir/cacheDir",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.media.MediaStore",
+      "harmony": "photoAccessHelper",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "无媒体库 SQL 查询；改 photoAccessHelper 的 picker/接口，权限模型不同",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.net.Uri",
+      "harmony": "uri.URI",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "uri.URI 按 RFC3986 解析并提供 scheme/path；picker 返回 string URI，fileUri 做互转",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.util.Base64",
+      "harmony": "util.Base64Helper",
+      "kind": "symbol",
+      "automation": "inferred",
+      "note": "encodeToString/decodeSync；NO_WRAP/URL_SAFE 无对应参数，按 Type 人工选型",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.widget.Toast",
+      "harmony": "promptAction",
+      "kind": "symbol",
+      "automation": "measured",
+      "note": "promptAction.showToast({message, duration})；无跨进程队列",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.util.Log",
+      "harmony": "hilog",
+      "kind": "symbol",
+      "automation": "measured",
+      "note": "hilog.info/warn/error/debug 按级别对应 d/i/w/e；domain 与 tag 需按规范分配，不接受任意字符串拼接",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.graphics.Bitmap",
+      "harmony": "image.PixelMap",
+      "kind": "symbol",
+      "automation": "inferred",
+      "note": "像素数据接口；用完调 release()",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.graphics.BitmapFactory",
+      "harmony": "image.createImageSource",
+      "kind": "symbol",
+      "automation": "inferred",
+      "note": "decodeFile/decodeStream 改 createImageSource(src).createPixelMap(opts)",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.graphics.Canvas",
+      "harmony": "drawing.Canvas",
+      "kind": "symbol",
+      "automation": "measured",
+      "note": "离屏 new drawing.Canvas(pixelmap)；界面绘制走 CanvasRenderingContext2D",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.graphics.Paint",
+      "harmony": "drawing.Pen",
+      "kind": "symbol",
+      "automation": "inferred",
+      "note": "描边用 Pen、填充用 Brush，需按用途拆分",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.graphics.Matrix",
+      "harmony": "drawing.Matrix",
+      "kind": "symbol",
+      "automation": "measured",
+      "note": "pre/post 系列方法同名；与 Canvas 组合顺序需核对",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.graphics.Color",
+      "harmony": "common2D.Color",
+      "kind": "symbol",
+      "automation": "inferred",
+      "note": "结构体 {alpha,red,green,blue}；无 parseColor/argb 静态方法；不接受字符串",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.graphics.Rect",
+      "harmony": "common2D.Rect",
+      "kind": "symbol",
+      "automation": "measured",
+      "note": "{left,top,right,bottom}，单位 px",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.graphics.RectF",
+      "harmony": "common2D.Rect",
+      "kind": "symbol",
+      "automation": "measured",
+      "note": "浮点矩形，同一类型",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.graphics.Typeface",
+      "harmony": "drawing.Typeface",
+      "kind": "symbol",
+      "automation": "inferred",
+      "note": "经 drawing.Font.setTypeface(typeface) 生效",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.graphics.drawable.Drawable",
+      "harmony": "DrawableDescriptor",
+      "kind": "symbol",
+      "automation": "inferred",
+      "note": "仅资源型描述符，非可绘制基类；动态 Drawable 需改 PixelMap",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "java.io.File",
+      "harmony": "fileIo",
+      "kind": "symbol",
+      "automation": "inferred",
+      "note": "无路径类型：路径改 string，操作走 fileIo.* 模块函数；fileIo.File 是 open 后的句柄",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "java.io.InputStream",
+      "harmony": "fileIo.readSync(fd, buffer)",
+      "kind": "method",
+      "automation": "inferred",
+      "note": "openSync 得 fd 后读入 ArrayBuffer",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "java.io.FileOutputStream",
+      "harmony": "fileIo.writeSync(fd, buffer)",
+      "kind": "method",
+      "automation": "inferred",
+      "note": "用 fileIo.OpenMode 打开后写入 fd",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "java.util.zip.ZipInputStream",
+      "harmony": "zlib.decompressFile",
+      "kind": "symbol",
+      "automation": "inferred",
+      "note": "只能整包解压落盘，不能流式逐 entry 读取",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "org.xmlpull.v1.XmlPullParser",
+      "harmony": "xml.XmlPullParser",
+      "kind": "symbol",
+      "automation": "measured",
+      "note": "来自 @kit.ArkTS；见 pitfalls",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "java.nio.charset.Charset.forName(\"GBK\")",
+      "harmony": "util.TextDecoder.create",
+      "kind": "method",
+      "automation": "inferred",
+      "note": "入参是 Uint8Array，编码名以参数传入（如 'gbk'）",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "okhttp3.OkHttpClient",
+      "harmony": "rcp.createSession",
+      "kind": "architecture",
+      "automation": "measured",
+      "note": "客户端实例改 RCP 会话；单次请求可用 http.createHttp",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "okhttp3.Request",
+      "harmony": "http.HttpRequestOptions",
+      "kind": "architecture",
+      "automation": "measured",
+      "note": "请求对象拆为选项 method/header/readTimeout/extraData",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "okhttp3.Response",
+      "harmony": "http.HttpResponse",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "响应取 result/responseCode/header/cookies",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "okhttp3.Interceptor",
+      "harmony": "rcp.Interceptor",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "实现 intercept()，经 createSession 的 interceptors 注入",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "okhttp3.ConnectionPool",
+      "harmony": "rcp.ConnectionConfiguration",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "连接池语义在 ConnectionConfiguration，不在 createSession",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "java.net.HttpURLConnection",
+      "harmony": "http.createHttp",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "createHttp() 是模块级工厂返回请求对象，再调 request(url, options)",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "com.google.gson.JsonParser",
+      "harmony": "JSON.parse",
+      "kind": "method",
+      "automation": "measured",
+      "note": "parse(text, reviver?, options?)",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "com.google.gson.Gson",
+      "harmony": "JSON",
+      "kind": "architecture",
+      "automation": "measured",
+      "note": "fromJson/toJson 改 JSON.parse/JSON.stringify",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.webkit.WebView",
+      "harmony": "webview.WebviewController",
+      "kind": "architecture",
+      "automation": "measured",
+      "note": "Web({src, controller}) 组件 + 控制器",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.webkit.WebSettings",
+      "harmony": "Web",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "对应 Web 组件属性 javaScriptAccess/domStorageAccess/fileAccess",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "android.webkit.JavascriptInterface",
+      "harmony": "registerJavaScriptProxy",
+      "kind": "method",
+      "automation": "inferred",
+      "note": "registerJavaScriptProxy(obj, name, methodList, asyncMethodList)；文档标注该接口已废弃",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.documentfile.provider.DocumentFile",
+      "harmony": "fileIo",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "对 picker 返回 URI 直接用 fileIo；目录遍历改 fileIo.listFile（入参形态待复核）",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.datastore.core.DataStore",
+      "harmony": "preferences",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "DataStore 持久化模型 ↔ preferences；快照类型不可直接对应",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.compose.foundation.lazy.LazyColumn",
+      "harmony": "List + LazyForEach + IDataSource",
+      "kind": "architecture",
+      "automation": "measured",
+      "note": "大数据量必须用 LazyForEach",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.compose.runtime.State",
+      "harmony": "Local + Trace",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "可观察状态换 @Local 或 @Trace 字段；订阅粒度需按刷新范围核对",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.compose.runtime.mutableStateOf",
+      "harmony": "Local",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "组件内可变状态换 @Local；跨组件共享需提升到 @ObservedV2 类",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.compose.runtime.remember",
+      "harmony": "Local + aboutToAppear",
+      "kind": "architecture",
+      "automation": "inferred",
+      "note": "remember 的存活期对应组件实例；初始化放 aboutToAppear",
+      "source": "api-mapping.md#数据",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.lifecycle.viewModelScope",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "ArkUI 无内建协程作用域；用 async/Promise，销毁时手动取消",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.lifecycle.lifecycleScope",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "同上；页面级用 aboutToDisappear 清理，无结构化并发作用域",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.lifecycle.ProcessLifecycleOwner",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "无进程级生命周期抽象；前后台监听需在 UIAbility.onForeground/onBackground 自行聚合",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.work.Worker",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "无后台执行框架承载 Worker；只能改短时任务或提醒，无法保证后台长跑",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.work.PeriodicWorkRequest",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "无周期调度等价；可用 reminderAgentManager 近似，但语义与配额不同",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.preference.PreferenceFragmentCompat",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "AndroidX Preference 的页面/序列化体系无对应；设置页须手写 ArkUI 页面 + preferences",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.room.TypeConverter",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "无类型转换器注册点；字段读写自行转换",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.room.Relation",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "无关系映射注解；JOIN 手写并对齐结果集",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "@Dao",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "无注解处理器/DAO 生成；接口方法逐条改写为 RdbStore 调用",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "@Query",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "无注解；SQL 字符串直接传 query/querySql，参数绑定人工改写",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "@ColumnInfo",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "无列元数据注解；列名对齐需人工，读取用 ResultSet 列索引",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.room.Dao",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "无注解处理器，DAO 接口方法逐条改写为 RdbStore 调用",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.room.Query",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "SQL 原样搬运，参数绑定需手改",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.room.Insert",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "插入语义可对应，表名与冲突策略仍需人工确认",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.room.Update",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "改 update(values, predicates)，条件表达式手写",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.room.Delete",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "改 delete(predicates)，条件表达式手写",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.room.Index",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "索引改手写 SQL，唯一索引需人工核对",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.annotation.Keep",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "可移除：纯编译期保留标记，ProGuard 保活语义在 ArkTS 侧无对应，import 可直接删除",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.annotation.StringRes",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "可移除：资源 id 注解在编译期展开，资源改 $r 后该 import 不再需要",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "androidx.annotation.ColorInt",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "可移除：颜色类型标注无 ArkTS 对应，值改 ResourceColor 后 import 直接删除",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "android.annotation.SuppressLint",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "可移除：Lint 抑制在 ArkTS 无对应，删除 import 即可，检查改由 hvigor 承担",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "android.content.IntentFilter",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "无注册式过滤机制；EventHub 只有订阅-发布",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "android.content.ContentResolver",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "provider 查询/批量操作无等价；仅文件型 URI 可用 fileIo 近似",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "android.content.ContentProvider",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "无 ContentProvider 机制，需 picker + 沙箱复制",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "android.os.Bundle",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "ArkTS 无 Bundle 类型；参数用 interface/Record 或 want.parameters 承载",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "android.os.Looper",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "无显式 Looper；主线程模型由 ArkTS 运行时提供",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "android.os.HandlerThread",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "无 HandlerThread；耗时任务放 taskpool，线程模型不同",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "android.provider.Settings",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "无系统设置读写 API；多数项需系统权限且不开放",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "com.google.gson.annotations.SerializedName",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "标准 ArkTS 无注解字段名绑定，字段需手工对齐",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "kotlinx.serialization",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "无 @Serializable 编译器插件；TurboTrans 为三方库",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "android.provider.DocumentsContract",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "无 SAF 契约/查询 API；picker 直接返回 URI 字符串，无树形查询接口",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "com.google.gson.JsonObject",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "Gson JsonObject 无对应类；解析结果用 interface/Record 承载，取值需人工改写",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "okhttp3.MediaType.toMediaType",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "媒体类型降级为 Content-Type 头字符串，无 MediaType 类型",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "okhttp3.RequestBody.toRequestBody",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "请求体内容走 extraData，无 RequestBody 类型",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "org.json.JSONObject",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "可变 DOM 无对应；JSON 命名空间只有 parse/stringify/has/remove",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    },
+    {
+      "android": "Compose Text",
+      "harmony": "—",
+      "kind": "none",
+      "automation": "manual-only",
+      "note": "声明式但布局/测量模型不同，不能自动转",
+      "source": "api-mapping.md#无对应-manual",
+      "deprecated": false
+    }
+  ],
+  "manualRules": [
+    {
+      "android": "androidx.lifecycle.viewModelScope",
+      "reason": "ArkUI 无内建协程作用域；用 async/Promise，销毁时手动取消",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "androidx.lifecycle.lifecycleScope",
+      "reason": "同上；页面级用 aboutToDisappear 清理，无结构化并发作用域",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "androidx.lifecycle.ProcessLifecycleOwner",
+      "reason": "无进程级生命周期抽象；前后台监听需在 UIAbility.onForeground/onBackground 自行聚合",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "androidx.work.Worker",
+      "reason": "无后台执行框架承载 Worker；只能改短时任务或提醒，无法保证后台长跑",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "androidx.work.PeriodicWorkRequest",
+      "reason": "无周期调度等价；可用 reminderAgentManager 近似，但语义与配额不同",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "androidx.preference.PreferenceFragmentCompat",
+      "reason": "AndroidX Preference 的页面/序列化体系无对应；设置页须手写 ArkUI 页面 + preferences",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "androidx.room.TypeConverter",
+      "reason": "无类型转换器注册点；字段读写自行转换",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "androidx.room.Relation",
+      "reason": "无关系映射注解；JOIN 手写并对齐结果集",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "@Dao",
+      "reason": "无注解处理器/DAO 生成；接口方法逐条改写为 RdbStore 调用",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "@Query",
+      "reason": "无注解；SQL 字符串直接传 query/querySql，参数绑定人工改写",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "@ColumnInfo",
+      "reason": "无列元数据注解；列名对齐需人工，读取用 ResultSet 列索引",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "androidx.room.Dao",
+      "reason": "无注解处理器，DAO 接口方法逐条改写为 RdbStore 调用",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "androidx.room.Query",
+      "reason": "SQL 原样搬运，参数绑定需手改",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "androidx.room.Insert",
+      "reason": "插入语义可对应，表名与冲突策略仍需人工确认",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "androidx.room.Update",
+      "reason": "改 update(values, predicates)，条件表达式手写",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "androidx.room.Delete",
+      "reason": "改 delete(predicates)，条件表达式手写",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "androidx.room.Index",
+      "reason": "索引改手写 SQL，唯一索引需人工核对",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "androidx.annotation.Keep",
+      "reason": "可移除：纯编译期保留标记，ProGuard 保活语义在 ArkTS 侧无对应，import 可直接删除",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "androidx.annotation.StringRes",
+      "reason": "可移除：资源 id 注解在编译期展开，资源改 $r 后该 import 不再需要",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "androidx.annotation.ColorInt",
+      "reason": "可移除：颜色类型标注无 ArkTS 对应，值改 ResourceColor 后 import 直接删除",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "android.annotation.SuppressLint",
+      "reason": "可移除：Lint 抑制在 ArkTS 无对应，删除 import 即可，检查改由 hvigor 承担",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "android.content.IntentFilter",
+      "reason": "无注册式过滤机制；EventHub 只有订阅-发布",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "android.content.ContentResolver",
+      "reason": "provider 查询/批量操作无等价；仅文件型 URI 可用 fileIo 近似",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "android.content.ContentProvider",
+      "reason": "无 ContentProvider 机制，需 picker + 沙箱复制",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "android.os.Bundle",
+      "reason": "ArkTS 无 Bundle 类型；参数用 interface/Record 或 want.parameters 承载",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "android.os.Looper",
+      "reason": "无显式 Looper；主线程模型由 ArkTS 运行时提供",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "android.os.HandlerThread",
+      "reason": "无 HandlerThread；耗时任务放 taskpool，线程模型不同",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "android.provider.Settings",
+      "reason": "无系统设置读写 API；多数项需系统权限且不开放",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "com.google.gson.annotations.SerializedName",
+      "reason": "标准 ArkTS 无注解字段名绑定，字段需手工对齐",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "kotlinx.serialization",
+      "reason": "无 @Serializable 编译器插件；TurboTrans 为三方库",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "android.provider.DocumentsContract",
+      "reason": "无 SAF 契约/查询 API；picker 直接返回 URI 字符串，无树形查询接口",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "com.google.gson.JsonObject",
+      "reason": "Gson JsonObject 无对应类；解析结果用 interface/Record 承载，取值需人工改写",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "okhttp3.MediaType.toMediaType",
+      "reason": "媒体类型降级为 Content-Type 头字符串，无 MediaType 类型",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "okhttp3.RequestBody.toRequestBody",
+      "reason": "请求体内容走 extraData，无 RequestBody 类型",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "org.json.JSONObject",
+      "reason": "可变 DOM 无对应；JSON 命名空间只有 parse/stringify/has/remove",
+      "source": "api-mapping.md#无对应-manual"
+    },
+    {
+      "android": "Compose Text",
+      "reason": "声明式但布局/测量模型不同，不能自动转",
+      "source": "api-mapping.md#无对应-manual"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "kotlinx.coroutines.flow"
+  ],
+  "stubs": [
+    {
+      "symbol": "kotlinx.coroutines.flow",
+      "path": "stubs/kotlinx_coroutines_flow.kt",
+      "content": "package kotlinx.coroutines.flow\n\nclass MutableStateFlow<T>(initial: T) {\n    var value: T = initial\n}\n\nfun <T> MutableStateFlow<T>.asStateFlow(): MutableStateFlow<T> = this\n\nfun <T> MutableStateFlow<T>.update(transform: (T) -> T) {\n    value = transform(value)\n}\n"
+    }
+  ]
+}

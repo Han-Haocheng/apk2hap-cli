@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "id": "latest-chapter-scheduler",
+  "title": "最新章节任务调度器（S 档切片：1 文件闭包 / 126 行 / 10 场景 17 项）",
+  "lang": "jvm",
+  "mode": "stages",
+  "upstream": {
+    "paths": [
+      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/model"
+    ],
+    "license": "GPL-3.0",
+    "inRepo": false,
+    "note": "上游 Kotlin 源码不入库；闭包由 prepare.mjs 依据 ${refs}/b1/latest-chapter-scheduler/closure-min 就位（缺失时 golden stage SKIP）"
+  },
+  "external": {
+    "refsEnv": "ARKTS_PORT_CASE_REFS",
+    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+  },
+  "defaults": {
+    "sdkEnv": "OHOS_BASE_SDK_HOME",
+    "hvigorEnv": "HVIGOR_HOME"
+  },
+  "stages": [
+    {
+      "name": "prepare",
+      "title": "harness 就位 + 清闭包内他案 stub（闭包保持干净）",
+      "argv": [
+        "node",
+        "cases/latest-chapter-scheduler/prepare.mjs",
+        "--refs",
+        "${refs}"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "golden",
+      "title": "golden 稳定（10 场景 17 项，两次逐字节一致）",
+      "argv": [
+        "node",
+        "cli/gen-golden.ts",
+        "--lang",
+        "jvm",
+        "--src",
+        "${refs}/b1/latest-chapter-scheduler/closure-min",
+        "--main",
+        "${refs}/b1/latest-chapter-scheduler/closure-min/Main.kt",
+        "--manual-extractions",
+        "cases/latest-chapter-scheduler/manual-extractions.json",
+        "--out",
+        "out/case/latest-chapter-scheduler/golden",
+        "--json"
+      ],
+      "optional": true,
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "name": "replay",
+      "title": "重放 10 场景（17 项）",
+      "argv": [
+        "node",
+        "--experimental-strip-types",
+        "cases/latest-chapter-scheduler/src/replay.ts"
+      ],
+      "stdoutFile": "out/case/latest-chapter-scheduler/actual.json",
+      "optional": false
+    },
+    {
+      "name": "fidelity",
+      "title": "保真 100%（17/17 项、10/10 场景）",
+      "argv": [
+        "node",
+        "cli/verify-fidelity.ts",
+        "--golden",
+        "cases/latest-chapter-scheduler/golden.json",
+        "--actual",
+        "out/case/latest-chapter-scheduler/actual.json",
+        "--json"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0,
+        "report": {
+          "fidelityPct": 100,
+          "sameItems": 17,
+          "totalItems": 17,
+          "missingScenarios": 0
+        }
+      }
+    },
+    {
+      "name": "adapt",
+      "title": "适配残留 0（只喂转写主体）",
+      "argv": [
+        "node",
+        "cli/adapt-arkts.ts",
+        "--src",
+        "cases/latest-chapter-scheduler/src/store-only",
+        "--out",
+        "out/case/latest-chapter-scheduler/ets",
+        "--ets",
+        "--report",
+        "out/case/latest-chapter-scheduler/adapt-report.json",
+        "--fail-on-residual"
+      ],
+      "optional": false,
+      "expect": {
+        "exit": 0
+      }
+    }
+  ]
+}

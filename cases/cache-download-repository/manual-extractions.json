@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "appDb",
+    "Book",
+    "BookChapter",
+    "BookSource",
+    "BookHelp",
+    "Coroutine",
+    "Semaphore",
+    "WebBook",
+    "kotlinx.coroutines"
+  ],
+  "stubs": [
+    {
+      "symbol": "entities/Entities",
+      "path": "stubs/entities/Entities.kt",
+      "content": "package io.legado.app.data.entities\n\n// 最小替身：本切片只读 book.name / chapter.title（真实实体是 Room @Entity，数百行）\ndata class Book(val name: String = \"\", val bookUrl: String = \"\")\n\ndata class BookChapter(val title: String = \"\", val index: Int = 0, val url: String = \"\")\n\ndata class BookSource(val bookSourceUrl: String = \"\", val bookSourceName: String = \"\")\n"
+    },
+    {
+      "symbol": "data/AppDatabase",
+      "path": "stubs/data/AppDatabase.kt",
+      "content": "package io.legado.app.data\n\nimport io.legado.app.data.entities.BookChapter\n\n// 最小替身：真实 appDb 是 Room 单例；这里只暴露 getChapter 并记录调用参数\nobject BookChapterDao {\n    val chapters: MutableMap<String, BookChapter> = LinkedHashMap()\n    var lastBookUrl: String? = null\n    var lastIndex: Int = -1\n\n    fun getChapter(bookUrl: String, index: Int): BookChapter? {\n        lastBookUrl = bookUrl\n        lastIndex = index\n        return chapters[bookUrl + \"#\" + index]\n    }\n\n    fun reset() {\n        chapters.clear()\n        lastBookUrl = null\n        lastIndex = -1\n    }\n}\n\nclass AppDatabase {\n    val bookChapterDao: BookChapterDao get() = BookChapterDao\n}\n\nval appDb: AppDatabase by lazy { AppDatabase() }\n"
+    },
+    {
+      "symbol": "help/BookHelp",
+      "path": "stubs/help/BookHelp.kt",
+      "content": "package io.legado.app.help.book\n\nimport io.legado.app.data.entities.Book\nimport io.legado.app.data.entities.BookChapter\nimport io.legado.app.data.entities.BookSource\n\n// 最小替身：真实 BookHelp 1147 行（文件系统/图片缓存/平台 IO）；这里只保留被委托的 6 个入口\nobject BookHelp {\n    var contentValue: String? = null\n    var imageContentValue: Boolean = false\n    var explicitImageContentValue: Boolean = false\n    var hasContentValue: Boolean = false\n    var saveImagesFailures: Int = 0\n    var cacheCompleteValue: Boolean = true\n    val calls: MutableList<String> = mutableListOf()\n\n    fun reset() {\n        contentValue = null\n        imageContentValue = false\n        explicitImageContentValue = false\n        hasContentValue = false\n        saveImagesFailures = 0\n        cacheCompleteValue = true\n        calls.clear()\n    }\n\n    fun hasExplicitImageContent(book: Book, chapter: BookChapter): Boolean {\n        calls.add(\"hasExplicitImageContent:\" + book.name + \"/\" + chapter.title)\n        return explicitImageContentValue\n    }\n\n    fun hasImageContent(book: Book, bookChapter: BookChapter): Boolean {\n        calls.add(\"hasImageContent:\" + book.name + \"/\" + bookChapter.title)\n        return imageContentValue\n    }\n\n    fun hasContent(book: Book, bookChapter: BookChapter): Boolean {\n        calls.add(\"hasContent:\" + book.name + \"/\" + bookChapter.title)\n        return hasContentValue\n    }\n\n    fun getContent(book: Book, bookChapter: BookChapter): String? {\n        calls.add(\"getContent:\" + book.name + \"/\" + bookChapter.title)\n        return contentValue\n    }\n\n    suspend fun saveImages(\n        bookSource: BookSource,\n        book: Book,\n        bookChapter: BookChapter,\n        content: String,\n        concurrency: Int = 1,\n        onProgress: (suspend (completed: Int, total: Int) -> Unit)? = null,\n        explicitDownload: Boolean = false,\n    ): Int {\n        calls.add(\"saveImages:\" + content + \":\" + concurrency + \":\" + explicitDownload)\n        onProgress?.invoke(1, 1)\n        return saveImagesFailures\n    }\n\n    fun isChapterImageCacheComplete(book: Book, bookChapter: BookChapter, failures: Int): Boolean {\n        calls.add(\"isComplete:\" + failures)\n        return cacheCompleteValue\n    }\n}\n"
+    },
+    {
+      "symbol": "help/Coroutine",
+      "path": "stubs/help/Coroutine.kt",
+      "content": "package io.legado.app.help.coroutine\n\nimport kotlinx.coroutines.CoroutineScope\nimport kotlinx.coroutines.CoroutineStart\nimport kotlinx.coroutines.sync.Semaphore\nimport kotlin.coroutines.Continuation\nimport kotlin.coroutines.EmptyCoroutineContext\nimport kotlin.coroutines.startCoroutine\nimport kotlin.coroutines.CoroutineContext\n\n// 最小替身：真实 Coroutine 是带链式回调的协程包装；这里把 block 存起来，\n// startNow() 同步执行一次（DEFAULT 创建时立即执行，LAZY 留给调用方触发）\nclass Coroutine<T>(\n    val scope: CoroutineScope,\n    val context: CoroutineContext,\n    val startOption: CoroutineStart,\n    val executeContext: CoroutineContext,\n    val semaphore: Semaphore?,\n    private val block: suspend CoroutineScope.() -> T,\n) {\n    var result: T? = null\n    var failure: Throwable? = null\n    var executed: Boolean = false\n\n    fun startNow() {\n        if (executed) return\n        executed = true\n        val body: suspend () -> Unit = {\n            try {\n                result = block(scope)\n            } catch (t: Throwable) {\n                failure = t\n            }\n        }\n        body.startCoroutine(object : Continuation<Unit> {\n            override val context: CoroutineContext = EmptyCoroutineContext\n            override fun resumeWith(res: Result<Unit>) {\n                res.exceptionOrNull()?.let { failure = it }\n            }\n        })\n    }\n\n    companion object {\n        val created: MutableList<Coroutine<*>> = mutableListOf()\n\n        fun reset() {\n            created.clear()\n        }\n\n        fun <T> async(\n            scope: CoroutineScope,\n            context: CoroutineContext,\n            start: CoroutineStart,\n            executeContext: CoroutineContext,\n            semaphore: Semaphore? = null,\n            block: suspend CoroutineScope.() -> T,\n        ): Coroutine<T> {\n            val coroutine = Coroutine(scope, context, start, executeContext, semaphore, block)\n            created.add(coroutine)\n            if (start != CoroutineStart.LAZY) coroutine.startNow()\n            return coroutine\n        }\n    }\n}\n"
+    },
+    {
+      "symbol": "webBook/WebBook",
+      "path": "stubs/webBook/WebBook.kt",
+      "content": "package io.legado.app.model.webBook\n\nimport io.legado.app.data.entities.Book\nimport io.legado.app.data.entities.BookChapter\nimport io.legado.app.data.entities.BookSource\nimport io.legado.app.help.coroutine.Coroutine\nimport kotlinx.coroutines.CoroutineScope\nimport kotlinx.coroutines.CoroutineStart\nimport kotlinx.coroutines.sync.Semaphore\nimport kotlin.coroutines.CoroutineContext\n\n// 最小替身：真实 WebBook 509 行（网络/书源规则）；这里只保留 getContent / getContentAwait\nobject WebBook {\n    var contentAwaitValue: String = \"\"\n    var lastAwaitBookUrl: String? = null\n    var lastAwaitIndex: Int = -1\n    var lastGetContentArgs: String = \"\"\n\n    fun reset() {\n        contentAwaitValue = \"\"\n        lastAwaitBookUrl = null\n        lastAwaitIndex = -1\n        lastGetContentArgs = \"\"\n    }\n\n    fun getContent(\n        scope: CoroutineScope,\n        bookSource: BookSource,\n        book: Book,\n        bookChapter: BookChapter,\n        context: CoroutineContext,\n        start: CoroutineStart = CoroutineStart.DEFAULT,\n        executeContext: CoroutineContext = context,\n        semaphore: Semaphore? = null,\n    ): Coroutine<String> {\n        lastGetContentArgs = \"source=\" + bookSource.bookSourceUrl + \"|book=\" + book.name +\n            \"|chapter=\" + bookChapter.title + \"|sem=\" + (semaphore != null) + \"|lazy=\" + (start == CoroutineStart.LAZY)\n        return Coroutine.async(scope, context, start = start, executeContext = executeContext, semaphore = semaphore) {\n            getContentAwait(bookSource, book, bookChapter)\n        }\n    }\n\n    suspend fun getContentAwait(\n        bookSource: BookSource,\n        book: Book,\n        bookChapter: BookChapter,\n    ): String {\n        lastAwaitBookUrl = book.bookUrl\n        lastAwaitIndex = bookChapter.index\n        return contentAwaitValue\n    }\n}\n"
+    },
+    {
+      "symbol": "coroutines/Coroutines",
+      "path": "stubs/coroutines/Coroutines.kt",
+      "content": "package kotlinx.coroutines\n\n// 最小替身：只保留切片用到的协程基础类型\ninterface CoroutineScope\n\nenum class CoroutineStart { DEFAULT, LAZY, ATOMIC, UNDISPATCHED }\n"
+    },
+    {
+      "symbol": "coroutines/Semaphore",
+      "path": "stubs/coroutines/Semaphore.kt",
+      "content": "package kotlinx.coroutines.sync\n\n// 最小替身：并发闸门本身不在本切片内被调用，只作为参数透传\nclass Semaphore(val permits: Int = 1)\n"
+    }
+  ]
+}

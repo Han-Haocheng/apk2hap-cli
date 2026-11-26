@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "boundarySymbols": [
+    "io.legado.app.constant.AppLog",
+    "io.legado.app.data.entities.Book",
+    "io.legado.app.data.entities.BookChapter",
+    "io.legado.app.data.entities.ReadConfig",
+    "io.legado.app.data.entities.ReplaceRule",
+    "io.legado.app.data.repository.BookRepository",
+    "io.legado.app.data.repository.BookSourceRepository",
+    "io.legado.app.data.repository.BookSource",
+    "io.legado.app.domain.usecase.ChangeBookSourceUseCase",
+    "io.legado.app.domain.usecase.ChangeSourceMigrationOptions",
+    "io.legado.app.help.book.removeType",
+    "io.legado.app.help.book.BookHelp",
+    "io.legado.app.help.book.ContentProcessor",
+    "io.legado.app.model.webBook.WebBook",
+    "androidx.annotation.IntDef",
+    "kotlinx.coroutines"
+  ],
+  "stubs": [
+    {
+      "symbol": "androidx.annotation.IntDef",
+      "path": "stubs/androidxAnnotation.kt",
+      "content": "package androidx.annotation\n\n/** 边界替身：BookType.kt 用 @IntDef 标注类型位（纯标记，无运行时行为）。 */\n@Retention(AnnotationRetention.BINARY)\n@Target(AnnotationTarget.ANNOTATION_CLASS)\nannotation class IntDef(vararg val value: Int, val flag: Boolean = false)\n"
+    },
+    {
+      "symbol": "io.legado.app.constant.AppLog",
+      "path": "stubs/appLog.kt",
+      "content": "package io.legado.app.constant\n\n/** 边界替身：闭包只调 AppLog.put(message, throwable, toast)。 */\nobject AppLog {\n    val entries: MutableList<String> = ArrayList()\n\n    fun put(message: String?, throwable: Throwable? = null, toast: Boolean = false) {\n        entries.add((message ?: \"null\") + \"|toast=\" + toast)\n    }\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.data.entities.Book",
+      "path": "stubs/book.kt",
+      "content": "package io.legado.app.data.entities\n\n/** 边界替身：只保留闭包读写到的字段（真实 Book 是 Room 实体，字段远多于此处）。 */\nclass Book {\n    var bookUrl: String = \"\"\n    var name: String = \"\"\n    var author: String = \"\"\n    var origin: String = \"\"\n    var tocUrl: String = \"\"\n    var type: Int = 0\n    var group: Long = 0\n    var order: Int = 0\n    var customCoverUrl: String = \"\"\n    var customTag: String = \"\"\n    var customIntro: String = \"\"\n    var remark: String = \"\"\n    var canUpdate: Boolean = true\n    var disableReadRecord: Boolean = false\n    var readConfig: String? = null\n    var wordCount: String? = null\n    var totalChapterNum: Int = 0\n    var durChapterIndex: Int = 0\n    var durChapterTitle: String? = null\n    var durChapterPos: Int = 0\n    var durChapterTime: Long = 0\n    var config: ReadConfig = ReadConfig()\n\n    fun getUseReplaceRule(defaultReplaceEnabled: Boolean): Boolean = defaultReplaceEnabled\n}\n\nclass ReadConfig {\n    var fixedType: Boolean = false\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.data.entities.BookChapter",
+      "path": "stubs/bookChapter.kt",
+      "content": "package io.legado.app.data.entities\n\n/** 边界替身：只保留闭包用到的字段与 getDisplayTitle（标题替换/简繁转换不进替身）。 */\nclass BookChapter {\n    var bookUrl: String = \"\"\n    var url: String = \"\"\n    var index: Int = 0\n    var title: String = \"\"\n\n    fun getDisplayTitle(\n        replaceRules: List<ReplaceRule>? = null,\n        useReplace: Boolean = true,\n        chineseConvert: Boolean = true,\n        chineseConverterType: Int,\n    ): String = title\n}\n\nclass ReplaceRule {\n    var pattern: String = \"\"\n    var replacement: String = \"\"\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.help.book.removeType",
+      "path": "stubs/bookExtensions.kt",
+      "content": "package io.legado.app.help.book\n\nimport io.legado.app.data.entities.Book\n\n/** 边界替身：按真实实现建模（逐个 type 位取反清除）。 */\nfun Book.removeType(vararg types: Int) {\n    types.forEach {\n        type = type and it.inv()\n    }\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.help.book.BookHelp",
+      "path": "stubs/bookHelp.kt",
+      "content": "package io.legado.app.help.book\n\nimport io.legado.app.data.entities.BookChapter\n\n/** 边界替身：只保留 migrateInto 用到的 getDurChapter 重载（章节名归一化不进替身）。 */\nobject BookHelp {\n    fun getDurChapter(\n        oldDurChapterIndex: Int,\n        oldDurChapterName: String?,\n        newChapterList: List<BookChapter>,\n        oldChapterListSize: Int = 0,\n    ): Int = if (oldDurChapterIndex <= 0 || newChapterList.isEmpty()) 0 else oldDurChapterIndex\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.help.book.ContentProcessor",
+      "path": "stubs/contentProcessor.kt",
+      "content": "package io.legado.app.help.book\n\nimport io.legado.app.data.entities.ReplaceRule\n\n/** 边界替身：只保留 get(name, origin) 与 getTitleReplaceRules（真实实现依赖偏好与规则库）。 */\nclass ContentProcessor {\n    fun getTitleReplaceRules(): List<ReplaceRule> = emptyList()\n\n    companion object {\n        fun get(bookName: String, bookOrigin: String): ContentProcessor = ContentProcessor()\n    }\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.data.repository.BookRepository",
+      "path": "stubs/bookRepository.kt",
+      "content": "package io.legado.app.data.repository\n\nimport io.legado.app.data.entities.Book\nimport io.legado.app.data.entities.BookChapter\n\n/** 边界替身：闭包只用 getBook / getMinOrder / insert / insertChapters，状态由 harness 注入。 */\nclass BookRepository {\n    val books: MutableMap<String, Book> = HashMap()\n    var minOrder: Int = 0\n    val inserted: MutableList<Book> = ArrayList()\n    val insertedChapters: MutableList<BookChapter> = ArrayList()\n\n    suspend fun getBook(bookUrl: String): Book? = books[bookUrl]\n\n    suspend fun getMinOrder(): Int = minOrder\n\n    suspend fun insert(book: Book) {\n        inserted.add(book)\n    }\n\n    suspend fun insertChapters(vararg chapters: BookChapter) {\n        insertedChapters.addAll(chapters)\n    }\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.data.repository.BookSourceRepository",
+      "path": "stubs/bookSourceRepository.kt",
+      "content": "package io.legado.app.data.repository\n\n/** 边界替身：闭包只用 getBookSource(sourceUrl)。 */\nclass BookSourceRepository {\n    val sources: MutableMap<String, BookSource> = HashMap()\n\n    suspend fun getBookSource(sourceUrl: String): BookSource? = sources[sourceUrl]\n}\n\nclass BookSource {\n    var bookSourceUrl: String = \"\"\n    var bookSourceName: String = \"\"\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.domain.usecase.ChangeBookSourceUseCase",
+      "path": "stubs/changeBookSourceUseCase.kt",
+      "content": "package io.legado.app.domain.usecase\n\nimport io.legado.app.data.entities.Book\nimport io.legado.app.data.entities.BookChapter\n\n/** 边界替身：只保留 changeTo 与选项类型；换源主体（迁移/缓存搬运）不进替身。 */\ndata class ChangeSourceMigrationOptions(\n    val migrateChapters: Boolean = true,\n    val migrateReadingProgress: Boolean = true,\n    val migrateGroup: Boolean = true,\n    val migrateCover: Boolean = true,\n    val migrateCategory: Boolean = true,\n    val migrateRemark: Boolean = true,\n    val migrateAuthor: Boolean = true,\n    val migrateReadConfig: Boolean = true,\n    val deleteDownloadedChapters: Boolean = false,\n)\n\ndata class ChangeBookSourceResult(\n    val oldBookUrl: String,\n    val book: Book,\n)\n\nclass ChangeBookSourceUseCase {\n    var changeToCalls: Int = 0\n    var lastOldBook: Book? = null\n    var lastNewBook: Book? = null\n    var lastChapters: List<BookChapter> = emptyList()\n    var lastOptions: ChangeSourceMigrationOptions? = null\n\n    suspend fun changeTo(\n        oldBook: Book,\n        newBook: Book,\n        chapters: List<BookChapter>,\n        options: ChangeSourceMigrationOptions,\n    ): ChangeBookSourceResult {\n        changeToCalls += 1\n        lastOldBook = oldBook\n        lastNewBook = newBook\n        lastChapters = chapters\n        lastOptions = options\n        return ChangeBookSourceResult(oldBook.bookUrl, newBook)\n    }\n}\n"
+    },
+    {
+      "symbol": "io.legado.app.model.webBook.WebBook",
+      "path": "stubs/webBook.kt",
+      "content": "package io.legado.app.model.webBook\n\nimport io.legado.app.data.entities.Book\nimport io.legado.app.data.entities.BookChapter\nimport io.legado.app.data.repository.BookSource\n\n/** 边界替身：网络抓取换成 harness 注入的函数；不建模 JS 规则与请求。 */\nobject WebBook {\n    var bookInfoCalls: Int = 0\n    var chapterListCalls: Int = 0\n    var bookInfo: (BookSource, Book) -> Result<Book> = { _, book -> Result.success(book) }\n    var chapterList: (BookSource, Book) -> Result<List<BookChapter>> = { _, _ -> Result.success(emptyList()) }\n\n    suspend fun getBookInfoAwait(bookSource: BookSource, book: Book, canReName: Boolean = true): Book {\n        bookInfoCalls += 1\n        return bookInfo(bookSource, book).getOrThrow()\n    }\n\n    suspend fun getChapterListAwait(\n        bookSource: BookSource,\n        book: Book,\n        runPerJs: Boolean = false,\n    ): Result<List<BookChapter>> {\n        chapterListCalls += 1\n        return chapterList(bookSource, book)\n    }\n}\n"
+    },
+    {
+      "symbol": "kotlinx.coroutines",
+      "path": "stubs/kotlinxCoroutines.kt",
+      "content": "package kotlinx.coroutines\n\nimport kotlin.coroutines.CoroutineContext\n\n/** 边界替身：闭包只用 Dispatchers.IO 与 withContext；替身直接在当前线程执行块。 */\nobject Dispatchers {\n    val IO: CoroutineContext = kotlin.coroutines.EmptyCoroutineContext\n    val Default: CoroutineContext = kotlin.coroutines.EmptyCoroutineContext\n    val Main: CoroutineContext = kotlin.coroutines.EmptyCoroutineContext\n}\n\nsuspend fun <T> withContext(context: CoroutineContext, block: suspend () -> T): T = block()\n"
+    }
+  ]
+}
