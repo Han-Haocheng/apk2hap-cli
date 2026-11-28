@@ -9,7 +9,8 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { isMain } from '../src/cli-main.ts';
 
 const SELF = fileURLToPath(import.meta.url);
 const PACKAGE_ROOT = resolve(dirname(SELF), '..');
@@ -475,14 +476,7 @@ export function main(argv) {
   return exitCode;
 }
 
-const invokedDirectly = (() => {
-  if (process.argv[1] === undefined) return false;
-  try {
-    return pathToFileURL(resolve(process.argv[1])).href === import.meta.url;
-  } catch {
-    return false;
-  }
-})();
+const invokedDirectly = isMain(import.meta.url);
 
 if (invokedDirectly) {
   process.exitCode = main(process.argv.slice(2));

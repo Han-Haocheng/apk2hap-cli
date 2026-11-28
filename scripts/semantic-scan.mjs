@@ -55,9 +55,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, relative, resolve, sep } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-
-const SELF = fileURLToPath(import.meta.url);
+import { isMain } from '../src/cli-main.ts';
 
 /** 输出 schema 版本。 */
 export const VERSION = 1;
@@ -729,7 +727,7 @@ export function main(argv, cwd) {
   return 0;
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === pathToFileURL(SELF).href) {
+if (isMain(import.meta.url)) {
   // 用 exitCode 而不是 process.exit：管道上的 stdout 是异步写，强退可能截断大 JSON。
   try {
     process.exitCode = main(process.argv.slice(2));

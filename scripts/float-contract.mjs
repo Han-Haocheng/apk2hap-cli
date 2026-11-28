@@ -39,7 +39,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { isMain } from '../src/cli-main.ts';
 
 const SELF = fileURLToPath(import.meta.url);
 const REPO_ROOT = resolve(dirname(SELF), '..');
@@ -761,7 +762,7 @@ export function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === pathToFileURL(SELF).href) {
+if (isMain(import.meta.url)) {
   // 用 exitCode 而不是 process.exit：管道上的 stdout 是异步写，强退可能截断大 JSON。
   try {
     process.exitCode = main(process.argv.slice(2));

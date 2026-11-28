@@ -49,6 +49,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../src/cli-main.ts';
 import {
   CLASS_COLUMNS,
   CLASS_IDS,
@@ -947,7 +948,7 @@ export function main(argv) {
   return report.summary.exitCode;
 }
 
-const invokedDirectly = process.argv[1] !== undefined && resolve(process.argv[1]) === SELF;
+const invokedDirectly = isMain(import.meta.url);
 if (invokedDirectly) {
   process.exitCode = main(process.argv.slice(2));
 }

@@ -63,9 +63,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-
-const SELF = fileURLToPath(import.meta.url);
+import { isMain } from '../src/cli-main.ts';
 
 /** 语料文档 schema 版本，写进输出的 version 字段。 */
 export const CORPUS_VERSION = 1;
@@ -626,7 +624,7 @@ export function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === pathToFileURL(SELF).href) {
+if (isMain(import.meta.url)) {
   // 用 exitCode 而不是 process.exit：管道上的 stdout 是异步写，强退可能截断大 JSON。
   try {
     process.exitCode = main(process.argv.slice(2));

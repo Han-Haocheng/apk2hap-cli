@@ -193,7 +193,11 @@ function tempRepo(files: Record<string, string> = {}): string {
   const pkg = join(dir, 'pkg');
   mkdirSync(join(pkg, 'scripts'), { recursive: true });
   mkdirSync(join(pkg, 'tests'), { recursive: true });
+  // 脚本用 ../src/cli-main.ts 的 isMain 判入口（软链安全），临时仓要还原同样的相对布局：
+  // 只复制脚本本体会让复制体 import 兄弟目录失败（rc=1、stdout 全空）。守卫的单真源不能复制，只能照搬布局。
+  mkdirSync(join(pkg, 'src'), { recursive: true });
   cpSync(SCRIPT, join(pkg, 'scripts', 'tests-fast.mjs'));
+  cpSync(join(ROOT, 'src', 'cli-main.ts'), join(pkg, 'src', 'cli-main.ts'));
   writeFileAt(pkg, 'package.json', '{"name":"pkg","private":true,"type":"module"}\n');
   writeFileAt(pkg, 'tests/dummy.test.ts', [
     'import test from "node:test";',

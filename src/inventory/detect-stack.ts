@@ -67,7 +67,7 @@ import {
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from 'node:path';
 import { findGitignoreRoot, GitignoreMatcher } from './gitignore.ts';
 import { PolicyStats, shouldSkipDir, shouldSkipFile } from './scan-policy.ts';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isMain } from '../cli-main.ts';
 import { codeRoot } from '../repo-root.ts';
 import { EXIT_EXTERNAL, EXIT_OK, EXIT_RUNTIME, EXIT_TERMINAL, EXIT_UNJUDGEABLE } from '../exit-codes.ts';
 
@@ -2207,14 +2207,6 @@ export function main(argv: string[] = process.argv.slice(2)): number {
   return result.exitCode;
 }
 
-const invokedDirectly = (() => {
-  const argv1 = process.argv[1];
-  if (argv1 === undefined) return false;
-  try {
-    return pathToFileURL(resolve(argv1)).href === import.meta.url;
-  } catch {
-    return false;
-  }
-})();
+const invokedDirectly = isMain(import.meta.url);
 
 if (invokedDirectly) main();

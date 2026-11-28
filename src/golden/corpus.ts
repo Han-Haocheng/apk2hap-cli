@@ -29,7 +29,7 @@
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { dirname, extname, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMain } from '../cli-main.ts';
 import { EXIT_DIFF, EXIT_OK, EXIT_USAGE } from '../exit-codes.ts';
 
 const TOOL = 'corpus';
@@ -678,11 +678,7 @@ export async function main(argv: string[]): Promise<number> {
   throw new UsageError('未知子命令：' + command + '（支持 sample|filter|diff）');
 }
 
-const invokedDirectly = (() => {
-  const argv1 = process.argv[1];
-  if (!argv1) return false;
-  try { return pathToFileURL(resolve(argv1)).href === import.meta.url; } catch { return false; }
-})();
+const invokedDirectly = isMain(import.meta.url);
 
 if (invokedDirectly) {
   main(process.argv.slice(2)).then((code) => {

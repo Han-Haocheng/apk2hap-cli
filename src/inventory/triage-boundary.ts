@@ -42,7 +42,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../cli-main.ts';
 import { codeRoot } from '../repo-root.ts';
 import { findGitignoreRoot, GitignoreMatcher } from './gitignore.ts';
 import { PolicyStats, shouldSkipDir, shouldSkipFile } from './scan-policy.ts';
@@ -981,7 +981,7 @@ function renderSummary(
   return lines.join('\n') + '\n';
 }
 
-const invokedDirectly = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const invokedDirectly = isMain(import.meta.url);
 if (invokedDirectly) {
   process.exit(main(process.argv.slice(2)));
 }

@@ -24,7 +24,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../cli-main.ts';
 import { codeRoot } from '../repo-root.ts';
 import {
   countLines, extractClosure, loadLangConfig, parseSource, scanProject, stripCommentsAndStrings,
@@ -2339,10 +2339,6 @@ export function main(): void {
   }
 }
 
-const invokedDirectly = (() => {
-  const argv1 = process.argv[1];
-  if (!argv1) return false;
-  try { return fileURLToPath(import.meta.url) === resolve(argv1); } catch { return false; }
-})();
+const invokedDirectly = isMain(import.meta.url);
 
 if (invokedDirectly) main();

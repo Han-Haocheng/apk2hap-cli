@@ -28,7 +28,7 @@
  */
 import { readdirSync, readFileSync, existsSync, mkdirSync, writeFileSync, statSync } from 'node:fs';
 import { dirname, join, basename, extname, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMain } from '../cli-main.ts';
 // 与 extract-closure 共用 js-ts 的掩码/签名实现，避免两套解析器漂移（jvm 仍走本文件的 Kotlin/Java 解析）
 import { extractJsTsSignatures, loadLangConfig, maskJsSource } from '../closure/extract-closure.ts';
 
@@ -1174,10 +1174,6 @@ export function main(): void {
   console.error(humanSummary(built.report, null, []));
 }
 
-const invokedDirectly = (() => {
-  const argv1 = process.argv[1];
-  if (!argv1) return false;
-  try { return pathToFileURL(resolve(argv1)).href === import.meta.url; } catch { return false; }
-})();
+const invokedDirectly = isMain(import.meta.url);
 
 if (invokedDirectly) main();

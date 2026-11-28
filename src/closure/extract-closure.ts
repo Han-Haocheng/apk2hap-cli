@@ -38,7 +38,7 @@
 import { readdirSync, readFileSync, existsSync, mkdirSync, writeFileSync, copyFileSync, statSync, unlinkSync, rmdirSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, relative, resolve, extname, isAbsolute, sep } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isMain } from '../cli-main.ts';
 import { codeRoot } from '../repo-root.ts';
 
 // ---------------------------------------------------------------- 类型
@@ -2643,10 +2643,6 @@ export function main(): void {
   if (reportPath !== null) console.log('\n报告已写入 ' + reportPath);
 }
 
-const invokedDirectly = (() => {
-  const argv1 = process.argv[1];
-  if (!argv1) return false;
-  try { return pathToFileURL(resolve(argv1)).href === import.meta.url; } catch { return false; }
-})();
+const invokedDirectly = isMain(import.meta.url);
 
 if (invokedDirectly) main();

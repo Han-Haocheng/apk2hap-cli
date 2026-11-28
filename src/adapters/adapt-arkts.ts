@@ -72,7 +72,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../cli-main.ts';
 import { EXIT_OK, EXIT_RESIDUAL, EXIT_TRANSFORM, EXIT_USAGE } from '../exit-codes.ts';
 
 /* ------------------------------------------------------------------------- 规则名 */
@@ -2280,7 +2280,7 @@ function main(): number {
   }
 }
 
-const invokedDirectly = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const invokedDirectly = isMain(import.meta.url);
 if (invokedDirectly) process.exitCode = main();
 
 export { buildCodeMask, runAdapt, parseCliArgs, main };
