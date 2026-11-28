@@ -74,11 +74,13 @@ const PLACEHOLDER = /\$\{([a-z]+)\}/g;
 const USAGE = [
   '用法：',
   '  node cli/case.ts --case <id|dir> [--stage all|<name>[,<name>...]]',
-  '                   [--list] [--json] [--report <path.json>] [--update]',
+  '                   [--cases-dir <dir>] [--list] [--json] [--report <path.json>] [--update]',
   '                   [--refs <dir>] [--sdk <p>] [--hvigor <p>] [--device <ip:port>]',
   '                   [--continue] [--timeout <ms>] [--case-arg <arg>]... [--help]',
   '',
-  '  --case <id|dir>   案例 id（如 js-ts）或目录（如 cases/legado）',
+  '  --case <id|dir>   案例 id（如 js-ts）或含 case.json 的目录；解析顺序：',
+  '                    绝对路径 → --cases-dir/$APK2HAP_CASES_DIR → <cwd>/cases/ → <cwd>/ → 工具自带 cases/',
+  '  --cases-dir <dir> 外部语料根（<dir>/<id>/case.json）；优先于 cwd，报告里 casesSource=cases-dir',
   '  --stage <list>    默认 all；按清单顺序执行子集；未知 stage → exit 2',
   '  --list            列出发现到的 case（id/mode/stages/是否就绪），不执行',
   '  --json            stdout 只输出统一报告 JSON（与 --report 一致）',
@@ -144,6 +146,7 @@ interface Args {
   timeoutMs: number;
   caseArgs: string[];
   list: boolean;
+  casesDir: string | null;
 }
 
 interface StageResult {
@@ -177,6 +180,8 @@ interface Report {
   skippedNonOptional: number;
   skipReason: string | null;
   warnings: string[];
+  casesSource: CasesSource;
+  caseDir: string;
   reportPath: string;
 }
 
@@ -184,7 +189,7 @@ interface Report {
 // 参数
 // ---------------------------------------------------------------------------
 
-const VALUE_OPTS = new Set(['case', 'stage', 'report', 'refs', 'sdk', 'hvigor', 'device', 'timeout', 'case-arg']);
+const VALUE_OPTS = new Set(['case', 'stage', 'report', 'refs', 'sdk', 'hvigor', 'device', 'timeout', 'case-arg', 'cases-dir']);
 const BOOL_OPTS = new Set(['list', 'json', 'update', 'continue', 'help']);
 
 function failUsage(message: string): never {
@@ -244,6 +249,7 @@ function parseArgs(argv: string[]): Args {
     timeoutMs: 0,
     caseArgs,
     list: raw.list === true,
+    casesDir: typeof raw['cases-dir'] === 'string' ? raw['cases-dir'] : null,
   };
 }
 
@@ -326,24 +332,110 @@ function sha256File(path: string): string {
 // case 发现 / 清单校验
 // ---------------------------------------------------------------------------
 
-function candidateDirs(value: string): string[] {
-  const direct = resolve(process.cwd(), value);
-  const named = join(CASES_DIR, value.replace(/^cases[\/]/, ''));
-  return [direct, named];
+/** --case 的解析来源，落到报告里，调用者能知道这次跑的到底是哪份语料。 */
+type CasesSource = 'explicit' | 'cwd' | 'cases-dir' | 'codeRoot';
+
+interface CaseResolution {
+  /** 解析出的案例目录（绝对路径）。 */
+  dir: string;
+  source: CasesSource;
 }
 
-function discoverCase(value: string): string {
-  for (const candidate of candidateDirs(value)) {
-    if (isFile(join(candidate, 'case.json'))) return candidate;
+/** 同时接受 `<id>` 与 `cases/<id>`：拼「cases 根」前先剥前缀，避免 cases/cases/<id>。 */
+function stripCasesPrefix(value: string): string {
+  return value.replace(/^cases[\\/]/, '');
+}
+
+/**
+ * --cases-dir / $APK2HAP_CASES_DIR：调用者显式指定的外部语料根（相对按 cwd 解析）。
+ * 优先级高于 cwd 与工具自带语料——用户指了语料根，就不该被同名 id 抢走。
+ */
+function resolveCasesDirOverride(raw: string | null): string | null {
+  if (raw !== null && raw !== '') return resolve(WORK_DIR, raw);
+  const env = process.env.APK2HAP_CASES_DIR;
+  if (typeof env === 'string' && env.trim() !== '') return resolve(WORK_DIR, env.trim());
+  return null;
+}
+
+/** --list 在 parseArgs 之前短路，这里单独取 --cases-dir 原始值（`--cases-dir=<dir>` 也认）。 */
+function casesDirRawFromArgv(argv: string[]): string | null {
+  let raw: string | null = null;
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i];
+    if (token === '--cases-dir') {
+      const next = argv[i + 1];
+      if (next === undefined || next === '' || next.startsWith('--')) failUsage('--cases-dir 缺少取值');
+      raw = next;
+      i++;
+      continue;
+    }
+    if (token.startsWith('--cases-dir=')) {
+      const value = token.slice('--cases-dir='.length);
+      if (value === '') failUsage('--cases-dir 不能为空');
+      raw = value;
+    }
   }
-  failUsage('未知 case：' + value + '（找不到 case.json；可用 --list 查看）');
+  return raw;
 }
 
-function discoverAll(): Array<{ dir: string; manifest: Manifest | null; path: string }> {
-  if (!isDirectory(CASES_DIR)) failUsage('cases/ 目录不存在');
+/**
+ * --case 解析顺序（卡 T-20261128193000；外部用户「静默换源」事故的契约）：
+ *   a) 绝对路径 → 直接用（必须是含 case.json 的目录；缺了就点名该路径报错，不回落同名 id）；
+ *   b) --cases-dir / $APK2HAP_CASES_DIR → <dir>/<value>；
+ *   c) <cwd>/cases/<value> → <cwd>/<value>；
+ *   d) 兜底 <codeRoot>/cases/<value>（工具自带语料；命中必须往 stderr 提示，绝不静默换源）。
+ * 全部未命中时报错列出所有尝试过的路径（顺序同上），并提示 --list / --cases-dir。
+ */
+function resolveCaseDir(value: string, casesDir: string | null): CaseResolution {
+  const tried: string[] = [];
+  const attempt = (dir: string, source: CasesSource): CaseResolution | null => {
+    if (!tried.includes(dir)) tried.push(dir);
+    return isFile(join(dir, 'case.json')) ? { dir, source } : null;
+  };
+
+  // a) 绝对路径：直接用，绝不回落到工具自带同名 id
+  if (isAbsolute(value)) {
+    const dir = resolve(value);
+    const hit = attempt(dir, 'explicit');
+    if (hit !== null) return hit;
+    failUsage('绝对路径下没有 case.json：' + dir + '（--case 只接受含 case.json 的目录；不会按同名 id 回落到工具自带语料）');
+  }
+
+  const id = stripCasesPrefix(value);
+
+  // b) 外部语料根（显式指定的必须赢过 cwd 与工具自带同名 case）
+  if (casesDir !== null) {
+    const hit = attempt(resolve(casesDir, id), 'cases-dir');
+    if (hit !== null) return hit;
+  }
+
+  // c) 调用者 cwd 下的语料
+  const inCwdCases = attempt(resolve(WORK_DIR, 'cases', id), 'cwd');
+  if (inCwdCases !== null) return inCwdCases;
+  const inCwd = attempt(resolve(WORK_DIR, value), 'cwd');
+  if (inCwd !== null) return inCwd;
+
+  // d) 兜底：工具自带语料（命中必须提示，否则就是「静默换源」）
+  const inTool = attempt(join(CASES_DIR, id), 'codeRoot');
+  if (inTool !== null) {
+    console.error('case: 用的是工具自带语料：' + inTool.dir);
+    console.error('case: 这是工具自带语料（codeRoot/cases），不是调用者的语料；要跑自己的 case 用 --case <绝对路径> 或 --cases-dir <dir>');
+    return inTool;
+  }
+
+  failUsage([
+    '未知 case：' + value,
+    '  已尝试（按优先级）：',
+    ...tried.map((dir, n) => '    ' + (n + 1) + ') ' + dir),
+    '  可用 --list 查看工具自带语料；外部语料用 --cases-dir <dir> 或 --case <绝对路径>',
+  ].join('\n'));
+}
+
+function discoverAll(baseDir: string): Array<{ dir: string; manifest: Manifest | null; path: string }> {
+  if (!isDirectory(baseDir)) failUsage('cases 目录不存在：' + baseDir);
   const found: Array<{ dir: string; manifest: Manifest | null; path: string }> = [];
-  for (const dirName of readdirSync(CASES_DIR).sort()) {
-    const dir = join(CASES_DIR, dirName);
+  for (const dirName of readdirSync(baseDir).sort()) {
+    const dir = join(baseDir, dirName);
     const manifestPath = join(dir, 'case.json');
     if (!isFile(manifestPath)) continue;
     found.push({ dir, manifest: validateManifest(manifestPath, true), path: manifestPath });
@@ -798,11 +890,12 @@ function writeReport(reportPath: string, report: Report): void {
 // --list
 // ---------------------------------------------------------------------------
 
-function listCases(json: boolean): void {
-  const entries = discoverAll();
+function listCases(json: boolean, casesDir: string | null): void {
+  const baseDir = casesDir ?? CASES_DIR;
+  const entries = discoverAll(baseDir);
   const rows = entries.map((entry) => {
     if (entry.manifest === null) {
-      return { id: relative(CASES_DIR, entry.dir), mode: 'invalid', stages: [], ready: false, reason: 'case.json 非法', title: '' };
+      return { id: relative(baseDir, entry.dir), mode: 'invalid', stages: [], ready: false, reason: 'case.json 非法', title: '', dir: entry.dir };
     }
     const manifest = entry.manifest;
     const refs = resolveRefs(manifest, parseArgs([]));
@@ -820,6 +913,7 @@ function listCases(json: boolean): void {
       stages: stageNames(manifest),
       ready,
       reason: ready ? null : (upstream.ready ? placeholderMissing : upstream.reason),
+      dir: entry.dir,
     };
   });
   rows.sort((a, b) => a.id.localeCompare(b.id));
@@ -844,7 +938,7 @@ function main(): void {
     process.exit(EXIT_OK);
   }
   if (process.argv.includes('--list')) {
-    listCases(process.argv.includes('--json'));
+    listCases(process.argv.includes('--json'), resolveCasesDirOverride(casesDirRawFromArgv(process.argv.slice(2))));
     process.exit(EXIT_OK);
   }
   const args = parseArgs(process.argv.slice(2));
@@ -857,7 +951,8 @@ function main(): void {
   if (args.caseArg === '') failUsage('缺少 --case <id|dir>');
   if (args.update && !args.caseArg) failUsage('--update 需要 --case');
 
-  const caseDir = discoverCase(args.caseArg);
+  const resolved = resolveCaseDir(args.caseArg, resolveCasesDirOverride(args.casesDir));
+  const caseDir = resolved.dir;
   const manifest = validateManifest(join(caseDir, 'case.json'), false) as Manifest;
   const requested = requestedStages(manifest, args.stages);
   if (args.update && manifest.mode !== 'runner') failUsage('case ' + manifest.id + ' 不支持 --update（stages 模式无更新语义）');
@@ -907,6 +1002,8 @@ function main(): void {
     skippedNonOptional,
     skipReason: nonOptionalSkipReason,
     warnings,
+    casesSource: resolved.source,
+    caseDir,
     reportPath: relPath(resolve(process.cwd(), args.report)),
   };
   writeReport(args.report, report);

@@ -4,6 +4,7 @@
  *
  * 用法：
  *   apk2hap --list              以 JSON 列出全部子命令（name / description / file）
+ *   apk2hap --version           打印版本与安装路径（apk2hap-cli <version> (<path>)）
  *   apk2hap --help              打印可用子命令表
  *   apk2hap <cmd> [...args]     转发到同包 cli/<cmd>.ts，透传参数与退出码
  *
@@ -26,6 +27,18 @@ import { fileURLToPath } from 'node:url'
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const cliDir = join(pkgRoot, 'cli')
+
+/**
+ * --version 用的版本号与安装/代码路径：版本读 pkgRoot/package.json，读不出就兜底 0.0.0
+ * （版本输出不能因为元数据坏掉而失败）；路径即本文件上一级的包根。
+ */
+function version() {
+  try {
+    const parsed = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8'))
+    if (parsed && typeof parsed.version === 'string' && parsed.version.trim() !== '') return parsed.version.trim()
+  } catch {}
+  return '0.0.0'
+}
 
 const SPEC_ENV = 'APK2HAP_TOOLS_SPEC'
 
@@ -163,6 +176,7 @@ function printHelp(list) {
     '  apk2hap <cmd> [...args]   执行子命令（等价于 node cli/<cmd>.ts ...）',
     '  apk2hap --list            以 JSON 列出全部子命令',
     '  apk2hap --help            打印本帮助',
+    '  apk2hap --version         打印版本与安装路径（apk2hap-cli <version> (<path>)）',
     '',
     '子命令（' + list.length + '）：',
   ]
@@ -171,6 +185,14 @@ function printHelp(list) {
 }
 
 const [first, ...rest] = process.argv.slice(2)
+
+// --version 在分发器里显式处理：不处理就会被当成未知子命令 exit 2。
+// 先把 commands() 推迟到版本分支之后：安装形态可能只有 dist/ 没有 cli/，读它不该拦住版本输出。
+if (first === '--version' || first === '-v') {
+  process.stdout.write('apk2hap-cli ' + version() + ' (' + pkgRoot + ')\n')
+  process.exit(0)
+}
+
 const list = commands()
 
 if (first === '--list') {

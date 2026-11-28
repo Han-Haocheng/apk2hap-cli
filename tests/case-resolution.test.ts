@@ -1,0 +1,244 @@
+/**
+ * --case 解析顺序契约（卡 T-20261128193000）。
+ *
+ * 背景（外部用户实测反馈）：把工具装到 ~/.local/lib/node_modules/apk2hap-cli、语料放在
+ * <repo>/harmony/cases/，用 --case cases/progress-manager 却跑的是「工具自带的同名 case」，
+ * 门禁因此出现 26 条假红/假绿，只能伪造一个 code root（toolroot + 软链 cases）来绕。
+ *
+ * 这里把解析顺序钉死：
+ *   a) 绝对路径 → 直接用（必须含 case.json，缺了就报错点名该路径，不回落同名 id）
+ *   b) --cases-dir / $APK2HAP_CASES_DIR → <dir>/<value>
+ *   c) <cwd>/cases/<value> → <cwd>/<value>
+ *   d) 兜底 <codeRoot>/cases/<value>：命中时必须往 stderr 提示，且 JSON casesSource=codeRoot
+ * 全部未命中 → exit 2，stderr 列出所有尝试过的路径，并提示 --list / --cases-dir。
+ * 另含 apk2hap --version 的格式、退出码与安装路径。
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
+const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
+
+interface TestHooks {
+  after(fn: () => void): void;
+}
+
+interface Report {
+  case: string;
+  pass: boolean;
+  casesSource: string;
+  caseDir: string;
+  stages: Array<{ name: string; status: string }>;
+}
+
+const baseEnv: NodeJS.ProcessEnv = Object.assign({}, process.env);
+delete baseEnv.APK2HAP_CODE_ROOT;
+delete baseEnv.APK2HAP_PROJECT_ROOT;
+delete baseEnv.APK2HAP_CASES_DIR;
+
+/** stage 只证明「这条 manifest 真的跑到了」，不碰真实工具链。 */
+const OK_FIXTURE = 'console.log(JSON.stringify({ ok: true }));' + String.fromCharCode(10);
+
+function madeTmp(t: TestHooks, prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function put(path: string, content: string): void {
+  mkdirSync(join(path, '..'), { recursive: true });
+  writeFileSync(path, content, 'utf8');
+}
+
+function putCase(casesDir: string, id: string, stages: string[]): string {
+  const dir = join(casesDir, id);
+  put(join(dir, 'case.json'), JSON.stringify({
+    schemaVersion: 1,
+    id,
+    title: id + ' fixture',
+    lang: 'jvm',
+    mode: 'stages',
+    stages: stages.map((name) => ({ name, title: name, argv: ['node', 'fixtures/ok.mjs'], optional: false })),
+  }, null, 2) + String.fromCharCode(10));
+  return dir;
+}
+
+/**
+ * 独立 sandbox：与真实检出同形（package.json / cli/ / src/ / cases/ / fixtures/），
+ * 于是 repo-root 从模块位置上溯就把它当代码包根 —— 即被测的 codeRoot。
+ */
+function makeSandbox(t: TestHooks): string {
+  const root = madeTmp(t, 'apk2hap-case-resolution-');
+  put(join(root, 'package.json'), JSON.stringify({ name: 'case-resolution-sandbox', type: 'module' }));
+  for (const rel of ['cli/case.ts', 'src/orchestration/case.ts', 'src/repo-root.ts', 'src/tool-script.ts', 'src/exit-codes.ts']) {
+    mkdirSync(join(root, rel, '..'), { recursive: true });
+    cpSync(join(repoRoot, rel), join(root, rel));
+  }
+  put(join(root, 'fixtures', 'ok.mjs'), OK_FIXTURE);
+  // 工具自带语料：tool-only 只在 codeRoot 里有；dup-case 与外部语料同名，用来证明「谁优先」。
+  putCase(join(root, 'cases'), 'tool-only', ['tool-hit']);
+  putCase(join(root, 'cases'), 'dup-case', ['tool-hit']);
+  return root;
+}
+
+/** 外部语料根（用户自己的 corpus），带与工具自带同名的 dup-case。 */
+function makeExternalCorpus(t: TestHooks): string {
+  const dir = madeTmp(t, 'apk2hap-ext-cases-');
+  putCase(dir, 'dup-case', ['ext-hit']);
+  putCase(dir, 'ext-only', ['ext-hit']);
+  return dir;
+}
+
+/** 调用者 cwd 下的语料（<cwd>/cases/<id>）。 */
+function makeCwdCorpus(t: TestHooks): string {
+  const dir = madeTmp(t, 'apk2hap-cwd-corpus-');
+  putCase(join(dir, 'cases'), 'dup-case', ['cwd-hit']);
+  putCase(join(dir, 'cases'), 'cwd-only', ['cwd-hit']);
+  return dir;
+}
+
+function runCase(root: string, cwd: string, args: string[], env: NodeJS.ProcessEnv = baseEnv) {
+  const res = spawnSync(process.execPath, [join(root, 'cli', 'case.ts'), ...args], { cwd, encoding: 'utf8', env });
+  const stdout = res.stdout ?? '';
+  const stderr = res.stderr ?? '';
+  let report: Report | null = null;
+  if (stdout.trim() !== '') {
+    try {
+      report = JSON.parse(stdout) as Report;
+    } catch {
+      report = null;
+    }
+  }
+  return { code: res.status, stdout, stderr, report };
+}
+
+function namesOf(report: Report | null): string[] {
+  assert.ok(report, '报告应为 JSON');
+  return report.stages.map((stage) => stage.name);
+}
+
+test('a) 绝对路径优先：外部同名 case 直接命中，不回落到工具自带语料', (t) => {
+  const root = makeSandbox(t);
+  const external = makeExternalCorpus(t);
+  const absolute = join(external, 'dup-case');
+
+  const res = runCase(root, root, ['--case', absolute, '--json']);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  assert.deepEqual(namesOf(res.report), ['ext-hit'], '跑的必须是绝对路径那条，而不是工具自带同名 case');
+  assert.equal(res.report?.casesSource, 'explicit');
+  assert.equal(res.report?.caseDir, absolute);
+  assert.equal(res.stderr, '', '绝对路径精确命中时不该有任何提示');
+});
+
+test('c) cwd 优先于 codeRoot：--case <id> 与 --case cases/<id> 都先看 cwd', (t) => {
+  const root = makeSandbox(t);
+  const cwd = makeCwdCorpus(t);
+
+  for (const value of ['dup-case', 'cases/dup-case']) {
+    const res = runCase(root, cwd, ['--case', value, '--json']);
+    assert.equal(res.code, 0, value + '：' + res.stdout + res.stderr);
+    assert.deepEqual(namesOf(res.report), ['cwd-hit'], value + ' 必须跑 cwd 下那份');
+    assert.equal(res.report?.casesSource, 'cwd');
+    assert.equal(res.report?.caseDir, join(cwd, 'cases', 'dup-case'));
+    assert.ok(!res.stderr.includes('工具自带语料'), '走 cwd 时不得出现「工具自带语料」提示：' + res.stderr);
+  }
+});
+
+test('b) --cases-dir 生效且优先于 cwd 与工具自带同名 case', (t) => {
+  const root = makeSandbox(t);
+  const external = makeExternalCorpus(t);
+
+  const res = runCase(root, root, ['--case', 'dup-case', '--cases-dir', external, '--json']);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  assert.deepEqual(namesOf(res.report), ['ext-hit'], '--cases-dir 指定的语料必须赢过 cwd 与工具自带');
+  assert.equal(res.report?.casesSource, 'cases-dir');
+  assert.equal(res.report?.caseDir, join(external, 'dup-case'));
+});
+
+test('b) $APK2HAP_CASES_DIR 与 --cases-dir 等价', (t) => {
+  const root = makeSandbox(t);
+  const external = makeExternalCorpus(t);
+  const env = Object.assign({}, baseEnv, { APK2HAP_CASES_DIR: external });
+
+  const only = runCase(root, root, ['--case', 'ext-only', '--json'], env);
+  assert.equal(only.code, 0, only.stdout + only.stderr);
+  assert.deepEqual(namesOf(only.report), ['ext-hit']);
+  assert.equal(only.report?.casesSource, 'cases-dir');
+
+  const dup = runCase(root, root, ['--case', 'dup-case', '--json'], env);
+  assert.equal(dup.code, 0, dup.stdout + dup.stderr);
+  assert.deepEqual(namesOf(dup.report), ['ext-hit'], 'env 指定的语料根同样要赢过工具自带同名 case');
+});
+
+test('d) 兜底 codeRoot：stderr 必须提示，JSON casesSource=codeRoot 且 caseDir 为绝对路径', (t) => {
+  const root = makeSandbox(t);
+  const elsewhere = madeTmp(t, 'apk2hap-elsewhere-');
+
+  const res = runCase(root, elsewhere, ['--case', 'tool-only', '--json']);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  assert.deepEqual(namesOf(res.report), ['tool-hit']);
+  assert.equal(res.report?.casesSource, 'codeRoot');
+  assert.equal(res.report?.caseDir, join(root, 'cases', 'tool-only'));
+  assert.match(res.stderr, /工具自带语料/, '命中 codeRoot 必须在 stderr 说明是工具自带语料：' + res.stderr);
+  assert.ok(res.stderr.includes(join(root, 'cases', 'tool-only')), 'stderr 必须给出实际解析出的绝对路径：' + res.stderr);
+});
+
+test('全未命中：exit 2，报错列出所有尝试过的路径并提示 --list / --cases-dir', (t) => {
+  const root = makeSandbox(t);
+  const external = makeExternalCorpus(t);
+  const elsewhere = madeTmp(t, 'apk2hap-elsewhere-');
+
+  const res = runCase(root, elsewhere, ['--case', 'ghost', '--cases-dir', external, '--json']);
+  assert.equal(res.code, 2, res.stdout + res.stderr);
+  for (const candidate of [
+    join(external, 'ghost'),
+    join(elsewhere, 'cases', 'ghost'),
+    join(elsewhere, 'ghost'),
+    join(root, 'cases', 'ghost'),
+  ]) {
+    assert.ok(res.stderr.includes(candidate), 'stderr 应列出尝试过的路径 ' + candidate + '：' + res.stderr);
+  }
+  assert.match(res.stderr, /未知 case/);
+  assert.match(res.stderr, /--list/);
+  assert.match(res.stderr, /--cases-dir/);
+
+  // 绝对路径缺 case.json：只报这个路径，不回落到同名 id
+  const empty = madeTmp(t, 'apk2hap-no-manifest-');
+  const absolute = runCase(root, elsewhere, ['--case', empty, '--json']);
+  assert.equal(absolute.code, 2, absolute.stdout + absolute.stderr);
+  assert.ok(absolute.stderr.includes(empty), '必须点名那个绝对路径：' + absolute.stderr);
+  assert.ok(absolute.stderr.includes('case.json'), '报错应说明缺 case.json：' + absolute.stderr);
+});
+
+test('--version：exit 0，输出 apk2hap-cli <version> (<安装路径>)', () => {
+  const res = spawnSync(process.execPath, [join(repoRoot, 'bin', 'apk2hap.mjs'), '--version'], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    env: baseEnv,
+  });
+  assert.equal(res.status, 0, String(res.stderr));
+  const version = (JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')) as { version: string }).version;
+  assert.equal((res.stdout ?? '').trim(), 'apk2hap-cli ' + version + ' (' + repoRoot + ')');
+  const line = (res.stdout ?? '').trim();
+  assert.ok(line.startsWith('apk2hap-cli '), '应以 apk2hap-cli 开头：' + line);
+  assert.ok(line.endsWith(' (' + repoRoot + ')'), '应以 (<安装路径>) 结尾：' + line);
+  assert.equal(res.stderr, '', '--version 不应往 stderr 写内容');
+});
+
+test('--list --cases-dir：列出外部语料，JSON 条目带绝对 dir', (t) => {
+  const root = makeSandbox(t);
+  const external = makeExternalCorpus(t);
+
+  const res = runCase(root, root, ['--list', '--json', '--cases-dir', external]);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  const payload = JSON.parse(res.stdout) as { schemaVersion: number; cases: Array<{ id: string; dir: string }> };
+  assert.equal(payload.schemaVersion, 1);
+  assert.deepEqual(payload.cases.map((entry) => entry.id), ['dup-case', 'ext-only']);
+  for (const entry of payload.cases) {
+    assert.equal(entry.dir, join(external, entry.id), 'JSON 条目必须带绝对 dir');
+  }
+});
