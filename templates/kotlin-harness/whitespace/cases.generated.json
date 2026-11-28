@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "class": "whitespace",
+  "corpus": "scripts/semantic-corpus.mjs",
+  "corpusVersion": 1,
+  "entries": [
+    {"id":"ws-2007-trim","valueKind":"stringEscaped","inputEscaped":"\u2007a\u2007"},
+    {"id":"ws-200b-trim","valueKind":"stringEscaped","inputEscaped":"\u200ba\u200b"},
+    {"id":"ws-202f-trim","valueKind":"stringEscaped","inputEscaped":"\u202fa\u202f"},
+    {"id":"ws-3000-split","valueKind":"stringEscaped","inputEscaped":"a\u3000b"},
+    {"id":"ws-3000-trim","valueKind":"stringEscaped","inputEscaped":"\u3000a\u3000"},
+    {"id":"ws-bom-trim","valueKind":"stringEscaped","inputEscaped":"\ufeffa"},
+    {"id":"ws-control-run","valueKind":"stringEscaped","inputEscaped":"\u0009\u000a\u000d a \u000d\u000a\u0009"},
+    {"id":"ws-nbsp-blank","valueKind":"stringEscaped","inputEscaped":" \u00a0 "},
+    {"id":"ws-nbsp-trim","valueKind":"stringEscaped","inputEscaped":"\u00a0a\u00a0"}
+  ]
+}
