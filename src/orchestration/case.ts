@@ -22,6 +22,15 @@ import { codeRoot } from '../repo-root.ts';
 import { EXIT_FAIL, EXIT_NOT_READY, EXIT_OK, EXIT_USAGE } from '../exit-codes.ts';
 
 const repoRoot = codeRoot();
+
+/**
+ * 工具内路径：一律以代码包根（runtime 产物/仓库数据）为基准解析，绝不看 cwd。
+ * 用于 case.json 里声明的上游路径、产物目录等「工具数据」，保证同一条 case 换个 cwd 结果不变。
+ * 用户输入（--case / --refs / --sdk / --hvigor / --report、以及对应 env）仍按 cwd 解析，见各 handler。
+ */
+function toolPath(path: string, base: string = repoRoot): string {
+  return isAbsolute(path) ? path : resolve(base, path);
+}
 const CASES_DIR = join(repoRoot, 'cases');
 const DEFAULT_REFS = '/mnt/d/Project/legado-with-MD3/.refs';
 const DEFAULT_SDK = '/mnt/d/Project/legado-with-MD3/.ohos-sdk/linux';
@@ -269,10 +278,14 @@ function firstMeaningfulLine(text: string): string {
   return '(无输出)';
 }
 
+/** 报告里的展示路径：先在代码包根内取相对路径（跨 cwd 稳定），再退回 cwd 相对。 */
 function relPath(path: string): string {
-  const rel = relative(process.cwd(), path);
-  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) return path;
-  return rel;
+  for (const base of [repoRoot, process.cwd()]) {
+    const rel = relative(base, path);
+    if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) continue;
+    return rel;
+  }
+  return path;
 }
 
 function sha256File(path: string): string {
@@ -422,8 +435,8 @@ function upstreamReady(manifest: Manifest): { ready: boolean; reason: string | n
   const paths = manifest.upstream?.paths;
   if (paths === undefined || paths.length === 0) return { ready: true, reason: null };
   for (const path of paths) {
-    const resolved = isAbsolute(path) ? path : resolve(process.cwd(), path);
-    if (existsSync(resolved)) return { ready: true, reason: null };
+    // case.json 的上游路径是工具数据：按代码包根解析（历史 fixture 即 repo 相对），不看 cwd。
+    if (existsSync(toolPath(path))) return { ready: true, reason: null };
   }
   return { ready: false, reason: '上游源码缺失：' + paths.join(' 或 ') };
 }
@@ -714,6 +727,7 @@ function stageLine(stage: StageResult): string {
 }
 
 function writeReport(reportPath: string, report: Report): void {
+  // --report 是用户输入：相对 cwd 解析。
   const absolute = resolve(process.cwd(), reportPath);
   mkdirSync(dirname(absolute), { recursive: true });
   writeFileSync(absolute, JSON.stringify(report, null, 2) + '\n', 'utf8');

@@ -68,34 +68,47 @@ export function isCodeRootDir(dir: string): boolean {
   return roleMarkerOf(packageJson) !== null;
 }
 
-/** 代码包根：isCodeRootDir() 成立的最近祖先目录。 */
-export function codeRoot(): string {
-  if (cachedCodeRoot !== null) return cachedCodeRoot;
-  const override = envOverride('APK2HAP_CODE_ROOT');
-  if (override !== null) {
-    if (!existsSync(join(override, 'package.json'))) {
-      throw new Error('repo-root: APK2HAP_CODE_ROOT=' + override + ' 下没有 package.json');
-    }
-    cachedCodeRoot = override;
-    return override;
-  }
+/**
+ * 从 startDir 起逐级上溯找代码包根（只看模块位置，不看 cwd）。找不到就抛错并列全部尝试路径。
+ * 单独导出是为了可测：codeRoot() 的入参固定是本模块所在目录，在正常检出里必然能上溯到包根，
+ * 否则那条失败分支从公开 API 永远走不到（测试需要一个任意的 startDir 才能覆盖它）。
+ */
+export function locateCodeRoot(startDir: string = HERE): string {
   const tried: string[] = [];
-  let current = HERE;
+  let current = resolve(startDir);
   for (;;) {
     tried.push(current);
-    if (isCodeRootDir(current)) {
-      cachedCodeRoot = current;
-      return current;
-    }
+    if (isCodeRootDir(current)) return current;
     const parent = dirname(current);
     if (parent === current) break;
     current = parent;
   }
   throw new Error(
-    'repo-root: 从 ' + HERE + ' 上溯未找到代码包根（要求同目录含 package.json，且有 cli/ 或 src/，' +
+    'repo-root: 从 ' + resolve(startDir) + ' 上溯未找到代码包根（要求同目录含 package.json，且有 cli/ 或 src/，' +
       '或在 package.json 里声明 harmonySupportRole）；' +
       '已尝试：' + tried.join(' → ') + '；可用 APK2HAP_CODE_ROOT 显式指定',
   );
+}
+
+/** 代码包根：isCodeRootDir() 成立的最近祖先目录（APK2HAP_CODE_ROOT 优先）。 */
+export function codeRoot(): string {
+  if (cachedCodeRoot !== null) return cachedCodeRoot;
+  const override = envOverride('APK2HAP_CODE_ROOT');
+  if (override !== null) {
+    if (!existsSync(join(override, 'package.json'))) {
+      // 显式 override 是唯一的候选，所以「已尝试」只有这一项；两条失败路径的报文形状保持一致
+      //（都点名 env、都给「已尝试：」清单），调用方不必区分。
+      throw new Error(
+        'repo-root: APK2HAP_CODE_ROOT=' + override + ' 下没有 package.json（要求同目录含 package.json，' +
+          '且有 cli/ 或 src/，或在 package.json 里声明 harmonySupportRole）；已尝试：' + override,
+      );
+    }
+    cachedCodeRoot = override;
+    return override;
+  }
+  const found = locateCodeRoot(HERE);
+  cachedCodeRoot = found;
+  return found;
 }
 
 /** 项目根：代码包根的父目录（放根级 README / HANDOFF / LICENSE / docs）。 */
