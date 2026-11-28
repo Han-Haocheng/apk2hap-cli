@@ -13,6 +13,7 @@ import { cliCandidates, cliScript } from '../cases/_shared/tool-script.mjs';
  * - 传给子进程的 out/ 路径一律绝对路径，不依赖子进程 cwd 解析字面量 out/…；
  * - cli/case.ts 的 runner 分支把调用者 cwd 当 out-root，并按同一基准读回 evidence。
  * 断言以真跑为准：产物落在 <tmp> 下，且包根 out/ 不新增文件。
+ * 安装形态用例的 dist 也在用例内用 build-dist --out 现构建，不读仓内 dist/（并发重建会拿到半成品）。
  */
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -190,18 +191,25 @@ test('安装形态模拟：只带 dist/ + cases/ 的临时树里 js-ts runner g1
     t.skip('缺少 js-ts 上游 source');
     return;
   }
-  if (!existsSync(join(repoRoot, 'dist', 'cli', 'gen-golden.js'))) {
-    t.skip('缺少 dist/cli/gen-golden.js（安装形态模拟需先 npm run build:dist）');
-    return;
-  }
   const tree = makeTmp(t);
   const pkg = join(tree, 'pkg');
-  // 按 package.json 的 files 复制（与 npm pack 同口径：dist/ cases/ rules/ templates/ adapters/ skills/ bin/）
+  // 输入自给自足：本次用 --out 构建一份临时 dist，不读仓内 dist/。
+  // 仓内 dist/ 会被 tests/dist-build.test.ts 并发重建，「先删再重建」期间复制它就会拿到半成品
+  // （全量跑 2/7 随机红的真因），所以这里自己构建，也不再对 <repo>/dist 做前置判断。
+  const built = join(tree, 'built-dist');
+  const buildRes = spawnNode([join(repoRoot, 'scripts', 'build-dist.mjs'), '--out', built], repoRoot);
+  assert.equal(buildRes.code, 0, '构建临时 dist 失败：' + (buildRes.stderr || buildRes.stdout));
+  assert.ok(existsSync(join(built, 'cli', 'gen-golden.js')), '临时 dist 应含 cli/gen-golden.js');
+  // 按 package.json 的 files 复制（与 npm pack 同口径：cases/ rules/ templates/ adapters/ skills/ bin/），
+  // dist/ 用上面这份临时构建产物，不复制仓内 dist/。
+  mkdirSync(pkg, { recursive: true });
   const manifest = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
   for (const entry of manifest.files) {
+    if (String(entry).replace(/\/$/, '') === 'dist') continue;
     const from = join(repoRoot, entry);
     if (existsSync(from)) cpSync(from, join(pkg, entry), { recursive: true });
   }
+  cpSync(built, join(pkg, 'dist'), { recursive: true });
   // npm 安装形态一定带 package.json（harmonySupportRole 是安装形态认「包根」的标记）
   cpSync(join(repoRoot, 'package.json'), join(pkg, 'package.json'));
   const cwd = join(tree, 'cwd');

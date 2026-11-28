@@ -18,18 +18,74 @@
  *   5. 最后写 dist/build-info.json = { name, version, gitSha, dirty }（不含时间戳/随机值），
  *      让 npm 装出来的包能自报「哪一次构建」，`apk2hap --version` 第二行直接显示。
  *
- * 用法：node scripts/build-dist.mjs（npm pack / npm publish 前由 prepack 自动调用）
+ * 用法：node scripts/build-dist.mjs [--out <dir>]（npm pack / npm publish 前由 prepack 自动调用）
+ *
+ * --out <dir>：产物根，缺省仍是 <包根>/dist（prepack 与 npm publish 行为不变）。测试一律构建到
+ *   临时目录 —— 仓内 dist/ 是共享可变状态，本脚本「先 rmSync 再重建」，与读 dist/ 的用例并发时
+ *   会把对方复制成半成品（tests/cases-runner-outroot.test.ts 安装形态用例 2/7 随机红的真因）。
  */
 import { spawnSync } from 'node:child_process';
 import { stripTypeScriptTypes } from 'node:module';
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
 const PKG_ROOT = resolve(import.meta.dirname, '..');
-const DIST_ROOT = join(PKG_ROOT, 'dist');
 const BIN_SOURCE = join(PKG_ROOT, 'bin', 'apk2hap.mjs');
-const BIN_TARGET = join(DIST_ROOT, 'bin', 'apk2hap.mjs');
 const TREES = ['cli', 'src'];
+
+const USAGE = [
+  '用法：node scripts/build-dist.mjs [--out <dir>]',
+  '',
+  '  --out <dir>  产物根（缺省 <包根>/dist）。测试传临时目录，避免并发写共享 dist/',
+  '  -h, --help   打印本帮助',
+].join('\n');
+
+/** --out 解析：缺省仓内 dist/（prepack 不变）；给了就 resolve（相对当前目录）。 */
+function parseOutDir(argv) {
+  let out = '';
+  let seen = false;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--out') {
+      seen = true;
+      out = argv[i + 1] ?? '';
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith('--out=')) {
+      seen = true;
+      out = arg.slice('--out='.length);
+      continue;
+    }
+    process.stderr.write('build-dist: 未知参数 "' + arg + '"\n' + USAGE + '\n');
+    process.exit(2);
+  }
+  if (seen && out.trim() === '') {
+    process.stderr.write('build-dist: --out 需要一个目录参数\n' + USAGE + '\n');
+    process.exit(2);
+  }
+  return out.trim() === '' ? join(PKG_ROOT, 'dist') : resolve(out.trim());
+}
+
+/**
+ * 目标目录安全闸：--out 可以指向任何地方，所以删除前必须确认它是「本脚本之前产出的 dist」
+ * （含 build-info.json 或 bin/apk2hap.mjs），或不存在、或空目录；否则拒绝删除，
+ * 免得一句 --out ~ 把用户目录清空。
+ */
+function assertReplaceable(dir) {
+  if (!existsSync(dir)) return;
+  if (readdirSync(dir).length === 0) return;
+  if (existsSync(join(dir, 'build-info.json')) || existsSync(join(dir, 'bin', 'apk2hap.mjs'))) return;
+  throw new Error('build-dist: 拒绝覆盖 ' + dir + '（非空且不像本脚本产出的 dist：缺 build-info.json 与 bin/apk2hap.mjs）');
+}
+
+const argv = process.argv.slice(2);
+if (argv.includes('--help') || argv.includes('-h')) {
+  process.stdout.write(USAGE + '\n');
+  process.exit(0);
+}
+const DIST_ROOT = parseOutDir(argv);
+const BIN_TARGET = join(DIST_ROOT, 'bin', 'apk2hap.mjs');
 
 /** 相对说明符 + .ts 后缀：三种写法共用一条（from / import / 动态 import(）。 */
 const RELATIVE_TS_SPECIFIER = /(\bfrom\s*|\bimport\s*|\bimport\(\s*)(['"])(\.{1,2}\/[^'"\n]+)\.ts\2/g;
@@ -102,6 +158,7 @@ function buildInfo() {
   };
 }
 
+assertReplaceable(DIST_ROOT);
 rmSync(DIST_ROOT, { recursive: true, force: true });
 
 const summary = {};
@@ -130,7 +187,10 @@ const info = buildInfo();
 writeFileSync(join(DIST_ROOT, 'build-info.json'), JSON.stringify(info, null, 2) + '\n', 'utf8');
 
 const total = summary.cli.files + summary.src.files;
+// 展示用标签：包根内的相对路径（dist/ 或临时 out 的相对形式），包外则给绝对路径
+const outLabel = relative(PKG_ROOT, DIST_ROOT);
+const DIST_LABEL = outLabel === '' || outLabel.startsWith('..') ? DIST_ROOT : outLabel.replace(/\\/g, '/') + '/';
 process.stdout.write(
-  'build-dist: dist/ 就绪 — cli ' + summary.cli.files + ' 个、src ' + summary.src.files + ' 个（共 ' + total + ' 个 .js），bin/apk2hap.mjs 已改写入口后缀，build-info.json 记录 build ' +
+  'build-dist: ' + DIST_LABEL + ' 就绪 — cli ' + summary.cli.files + ' 个、src ' + summary.src.files + ' 个（共 ' + total + ' 个 .js），bin/apk2hap.mjs 已改写入口后缀，build-info.json 记录 build ' +
     info.gitSha + (info.dirty ? '（工作树有改动）' : '') + '\n',
 );
