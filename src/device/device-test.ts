@@ -21,6 +21,7 @@
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../exit-codes.ts';
 
 const SDK_VERSION = '26.0.0';
 const DEFAULT_TIMEOUT_MS = 60000;
@@ -61,10 +62,6 @@ const VALUE_OPTS = new Set([
   'report', 'log', 'timeout', 'hdc',
 ]);
 const BOOL_OPTS = new Set(['install', 'check', 'json', 'help']);
-
-const EXIT_OK = 0;
-const EXIT_FAIL = 1;
-const EXIT_USAGE = 2;
 
 interface RawCli {
   [key: string]: string | boolean;

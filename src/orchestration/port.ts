@@ -17,6 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codeRoot } from '../repo-root.ts';
+import { EXIT_FAIL, EXIT_OK, EXIT_PASS, EXIT_STACK_EXTERNAL, EXIT_STACK_TERMINAL, EXIT_USAGE } from '../exit-codes.ts';
 
 type StageName = 'analyze' | 'adapt' | 'autofix' | 'diff' | 'fidelity' | 'lint' | 'reach' | 'build' | 'device';
 type StageStatus = 'PASS' | 'WARN' | 'FAIL' | 'SKIP';
@@ -51,13 +52,6 @@ const STAGE_TOOL: Record<StageName, string> = {
 const SDK_VERSION = '26.0.0';
 /** 与 cli/build-hap.ts / lint-arkts.ts / reachability-probe.ts 保持一致 */
 const HVIGOR_BIN = '@ohos/hvigor/bin/hvigor.js';
-
-const EXIT_PASS = 0;
-const EXIT_FAIL = 1;
-const EXIT_USAGE = 2;
-/** L1 栈判定闸门的退出码（与 src/inventory/detect-stack.ts / gate-exit-codes.md 对齐） */
-const EXIT_STACK_EXTERNAL = 5;
-const EXIT_STACK_TERMINAL = 6;
 
 const USAGE = [
   '用法：',

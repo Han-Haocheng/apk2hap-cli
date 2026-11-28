@@ -39,11 +39,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, relative, resolve, sep } from 'node:path';
+import { EXIT_OK, EXIT_READ, EXIT_USAGE } from '../exit-codes.ts';
 
 const SCHEMA_VERSION = 1;
-const EXIT_OK = 0;
-const EXIT_READ = 1;
-const EXIT_USAGE = 2;
+
 const TOP_PACKAGES = 20;
 
 const USAGE = [

@@ -29,6 +29,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
+import { EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../exit-codes.ts';
 
 const USAGE = [
   '用法：',
@@ -92,10 +93,6 @@ const SIGN_TIMEOUT_MS = 300000;
 const HDC_TIMEOUT_MS = 120000;
 const HDC_CLEANUP_TIMEOUT_MS = 5000;
 const REMOTE_SCREENSHOT_PATH = '/data/local/tmp/apk2hap-sign-hap.jpeg';
-
-const EXIT_OK = 0;
-const EXIT_FAIL = 1;
-const EXIT_USAGE = 2;
 
 interface RawCli {
   [key: string]: string | boolean;

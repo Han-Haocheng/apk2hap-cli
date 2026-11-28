@@ -69,19 +69,14 @@ import { findGitignoreRoot, GitignoreMatcher } from './gitignore.ts';
 import { PolicyStats, shouldSkipDir, shouldSkipFile } from './scan-policy.ts';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { codeRoot } from '../repo-root.ts';
+import { EXIT_EXTERNAL, EXIT_OK, EXIT_RUNTIME, EXIT_TERMINAL, EXIT_UNJUDGEABLE } from '../exit-codes.ts';
 
 // ---------------------------------------------------------------------------
-// §1 schema / 退出码 / 路线注册表
+// §1 schema / 路线注册表（退出码见 src/exit-codes.ts）
 // ---------------------------------------------------------------------------
 const SCHEMA_INPUT = 'stack-input/5';
 const SCHEMA_VERDICT = 'stack-verdict/3';
 const SCHEMA_HANDOFF = 'handoff-pack/2';
-
-const EXIT_OK = 0;
-const EXIT_RUNTIME = 1;
-const EXIT_UNJUDGEABLE = 2;
-const EXIT_EXTERNAL = 5;
-const EXIT_TERMINAL = 6;
 
 /** 路线 id 由注册表决定（v1 固定 8 个，见 rules/migration-routes.json）。 */
 export type RouteId = string;

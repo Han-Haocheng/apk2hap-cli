@@ -73,13 +73,9 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { EXIT_OK, EXIT_RESIDUAL, EXIT_TRANSFORM, EXIT_USAGE } from '../exit-codes.ts';
 
-/* ------------------------------------------------------------------ 退出码与规则名 */
-
-const EXIT_OK = 0;
-const EXIT_TRANSFORM = 1;
-const EXIT_USAGE = 2;
-const EXIT_RESIDUAL = 3;
+/* ------------------------------------------------------------------------- 规则名 */
 
 const RULE_OPTIONS = 'constructor-options';
 const RULE_PATCH = 'copy-patch';

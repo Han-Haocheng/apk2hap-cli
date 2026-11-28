@@ -30,11 +30,9 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeF
 import { createInterface } from 'node:readline';
 import { dirname, extname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { EXIT_DIFF, EXIT_OK, EXIT_USAGE } from '../exit-codes.ts';
 
 const TOOL = 'corpus';
-const EXIT_OK = 0;
-const EXIT_DIFF = 1;
-const EXIT_USAGE = 2;
 
 const STRATEGIES = new Set(['random', 'head', 'tail', 'stratified']);
 const RECORD_FORMATS = new Set(['jsonl', 'json']);

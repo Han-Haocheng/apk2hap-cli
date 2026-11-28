@@ -16,10 +16,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { resolveProjectPath } from '../repo-root.ts';
-
-const EXIT_OK = 0;
-const EXIT_MISMATCH = 1;
-const EXIT_USAGE = 2;
+import { EXIT_MISMATCH, EXIT_OK, EXIT_USAGE } from '../exit-codes.ts';
 
 const ERRORS_JSON_PREFERRED = 'arkts-adapt-errors-with-full-reachability.json';
 

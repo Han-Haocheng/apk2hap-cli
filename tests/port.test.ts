@@ -120,6 +120,7 @@ function makeSandbox(t: TestHooks): string {
   mkdirSync(join(dir, 'src', 'orchestration'), { recursive: true });
   cpSync(join(repoRoot, 'src', 'orchestration', 'port.ts'), join(dir, 'src', 'orchestration', 'port.ts'));
   cpSync(join(repoRoot, 'src', 'repo-root.ts'), join(dir, 'src', 'repo-root.ts'));
+  cpSync(join(repoRoot, 'src', 'exit-codes.ts'), join(dir, 'src', 'exit-codes.ts'));
 
   writeFakeTool(cliDir, 'analyze-coupling', {
     stdout: JSON.stringify({ files: 3, totalLoc: 120, autoConvertiblePct: 50, verdict: 'high' }),

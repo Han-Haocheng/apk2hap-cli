@@ -13,11 +13,10 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
+import { EXIT_OK, EXIT_READ, EXIT_USAGE } from '../exit-codes.ts';
 
 const TOOL_VERSION = '1.0.0';
-const EXIT_OK = 0;
-const EXIT_READ = 1;
-const EXIT_USAGE = 2;
+
 const TOKENS_PER_AGENT_LINE = 8;
 const TOKENS_PER_AI_CALL = 1200;
 const SOURCES = ['transcription', 'dependencies', 'resource', 'ui'] as const;

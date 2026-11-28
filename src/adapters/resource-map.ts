@@ -16,11 +16,9 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { EXIT_OK, EXIT_READ, EXIT_USAGE } from '../exit-codes.ts';
 
 const TOOL_VERSION = '2.0.0';
-const EXIT_OK = 0;
-const EXIT_READ = 1;
-const EXIT_USAGE = 2;
 
 const USAGE = [
   '用法：',

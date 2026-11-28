@@ -46,10 +46,7 @@ import { fileURLToPath } from 'node:url';
 import { codeRoot } from '../repo-root.ts';
 import { findGitignoreRoot, GitignoreMatcher } from './gitignore.ts';
 import { PolicyStats, shouldSkipDir, shouldSkipFile } from './scan-policy.ts';
-
-const EXIT_OK = 0;
-const EXIT_RUNTIME = 1;
-const EXIT_USAGE = 2;
+import { EXIT_OK, EXIT_RUNTIME, EXIT_USAGE } from '../exit-codes.ts';
 
 const TOOL = 'triage-boundary';
 const VERSION = 2;

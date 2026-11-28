@@ -52,11 +52,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
-
-const EXIT_OK = 0;
-const EXIT_ERROR = 1;
-const EXIT_USAGE = 2;
-const EXIT_NEEDS_REVIEW = 3;
+import { EXIT_ERROR, EXIT_NEEDS_REVIEW, EXIT_OK, EXIT_USAGE } from '../exit-codes.ts';
 
 const KIND_TYPE_ONLY = 'type-only';
 const KIND_IMPORT_PATH = 'import-path';

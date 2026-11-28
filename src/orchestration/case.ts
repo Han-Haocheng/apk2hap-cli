@@ -19,6 +19,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codeRoot } from '../repo-root.ts';
+import { EXIT_FAIL, EXIT_NOT_READY, EXIT_OK, EXIT_USAGE } from '../exit-codes.ts';
 
 const repoRoot = codeRoot();
 const CASES_DIR = join(repoRoot, 'cases');
@@ -27,10 +28,7 @@ const DEFAULT_SDK = '/mnt/d/Project/legado-with-MD3/.ohos-sdk/linux';
 const DEFAULT_HVIGOR = '/mnt/d/Project/legado-with-MD3/.ohos-tools/node_modules';
 const DEFAULT_REPORT = join('out', 'case-report.json');
 const LOGS_DIR = join('out', 'logs');
-const EXIT_OK = 0;
-const EXIT_FAIL = 1;
-const EXIT_USAGE = 2;
-const EXIT_NOT_READY = 3;
+
 const HUMAN_MAX_LINES = 15;
 const PLACEHOLDER = /\$\{([a-z]+)\}/g;
 

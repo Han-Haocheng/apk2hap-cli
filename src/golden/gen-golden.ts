@@ -22,14 +22,9 @@ import { spawnSync } from 'node:child_process';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codeRoot } from '../repo-root.ts';
+import { EXIT_FAIL, EXIT_HARNESS, EXIT_OK, EXIT_UNSTABLE, EXIT_USAGE } from '../exit-codes.ts';
 
 type Stage = 'validate' | 'harness' | 'compile' | 'run' | 'stability' | 'golden';
-
-const EXIT_OK = 0;
-const EXIT_FAIL = 1;
-const EXIT_USAGE = 2;
-const EXIT_UNSTABLE = 3;
-const EXIT_HARNESS = 4;
 
 const SUPPORTED_LANGS = ['jvm', 'js-ts'];
 const DEFAULT_OUT = join('out', 'gen-golden');

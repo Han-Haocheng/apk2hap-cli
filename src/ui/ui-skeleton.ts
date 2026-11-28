@@ -23,12 +23,10 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codeRoot } from '../repo-root.ts';
+import { EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../exit-codes.ts';
 
 const repoRoot = codeRoot();
 const RULES_PATH = join(repoRoot, 'rules', 'ui-mapping.json');
-const EXIT_OK = 0;
-const EXIT_FAIL = 1;
-const EXIT_USAGE = 2;
 
 const USAGE = [
   '用法：',

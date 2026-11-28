@@ -14,6 +14,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join, resolve } from 'node:path';
+import { EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../exit-codes.ts';
 
 type CheckStatus = 'PASS' | 'WARN' | 'FAIL';
 
@@ -37,10 +38,6 @@ interface InfoItem {
 interface RawCli {
   [key: string]: string | boolean;
 }
-
-const EXIT_OK = 0;
-const EXIT_FAIL = 1;
-const EXIT_USAGE = 2;
 
 /** 与 cli/build-hap.ts 一致：SDK 组件必须解压在 <home>/<version>/ 下 */
 const SDK_VERSION = '26.0.0';
