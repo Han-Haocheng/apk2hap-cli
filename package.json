@@ -29,6 +29,7 @@
     "acceptance": "node scripts/acceptance.mjs",
     "selfcheck": "node scripts/self-check.mjs",
     "float-contract": "node scripts/float-contract.mjs",
+    "tests-fast": "node scripts/tests-fast.mjs --run",
     "mcp": "node cli/mcp-server.ts",
     "js-ts-case": "node cases/js-ts/run.mjs",
     "device-test": "node cli/device-test.ts",
