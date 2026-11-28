@@ -1,0 +1,130 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
+/**
+ * 分发器契约（bin/apk2hap.mjs）：--list / --help / 未知子命令是对外契约，这里逐条钉死。
+ * - --list 的条目集合必须等于 cli/*.ts 的文件集合（新增一个 cli 入口即自动获得子命令）
+ * - 每条 description 必须是「用途」：非空、且不得回落到拆包留下的 wrapper 路径文本
+ * - 未知子命令 exit 2，stdout 空、stderr 有提示；裸调用与 --help 都 exit 0
+ * 只 spawn bin/apk2hap.mjs 本身，不触达真实 SDK / 工程，也不写任何文件。
+ */
+
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+const binPath = join(repoRoot, 'bin', 'apk2hap.mjs');
+const cliDir = join(repoRoot, 'cli');
+
+/** 拆包后 30/32 个 cli 文件头被改写成这类文本：这是路径，不是用途。 */
+const DEGRADED_MARKERS = ['兼容 wrapper', '实现位于'];
+
+interface RunResult {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+interface CommandRecord {
+  name: string;
+  description: string;
+  file: string;
+}
+
+function runBin(args: string[]): RunResult {
+  const res = spawnSync(process.execPath, [binPath, ...args], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    timeout: 120000,
+  });
+  return { code: res.status, stdout: res.stdout ?? '', stderr: res.stderr ?? '' };
+}
+
+function cliFiles(): string[] {
+  return readdirSync(cliDir)
+    .filter((f) => f.endsWith('.ts'))
+    .sort();
+}
+
+function listCommands(): CommandRecord[] {
+  const res = runBin(['--list']);
+  assert.equal(res.code, 0, '--list 必须 exit 0，stderr：' + res.stderr.slice(0, 400));
+  const parsed: unknown = JSON.parse(res.stdout);
+  assert.ok(Array.isArray(parsed), '--list 必须输出 JSON 数组');
+  return parsed as CommandRecord[];
+}
+
+test('--list：exit 0，条目集合与 cli/*.ts 文件集合一一对应', () => {
+  const list = listCommands();
+  const files = cliFiles();
+  assert.ok(files.length > 0, 'cli/ 下应有子命令入口');
+  assert.equal(list.length, files.length, '--list 条目数必须等于 cli/*.ts 文件数');
+  assert.deepEqual(
+    list.map((c) => c.name),
+    files.map((f) => f.slice(0, -3)),
+  );
+  assert.deepEqual(
+    list.map((c) => c.file),
+    files.map((f) => 'cli/' + f),
+  );
+  for (const cmd of list) {
+    assert.equal(typeof cmd.name, 'string', 'name 必须是字符串');
+    assert.equal(typeof cmd.description, 'string', cmd.name + ' 的 description 必须是字符串');
+    assert.equal(typeof cmd.file, 'string', 'file 必须是字符串');
+  }
+});
+
+test('--list：每条 description 都是用途描述（非空、不含拆包 wrapper 标记）', () => {
+  const list = listCommands();
+  assert.ok(list.length > 0);
+  for (const cmd of list) {
+    const description = cmd.description.trim();
+    assert.notEqual(description, '', cmd.name + ' 的 description 不能为空');
+    for (const marker of DEGRADED_MARKERS) {
+      assert.equal(
+        description.includes(marker),
+        false,
+        cmd.name + ' 的 description 退化为路径（含「' + marker + '」）：' + description,
+      );
+    }
+    assert.doesNotMatch(
+      description,
+      /^(?:\.{0,2}\/)?(?:src|cli)\/\S+\.(?:ts|mjs|js)$/,
+      cmd.name + ' 的 description 只剩一个文件路径：' + description,
+    );
+  }
+});
+
+test('未知子命令：exit 2，stdout 空、stderr 非空', () => {
+  const res = runBin(['apk2hap-no-such-subcommand']);
+  assert.equal(res.code, 2, '未知子命令必须 exit 2');
+  assert.equal(res.stdout, '', '未知子命令不得往 stdout 写内容');
+  assert.notEqual(res.stderr.trim(), '', '未知子命令必须在 stderr 给出提示');
+  assert.ok(res.stderr.includes('未知子命令'), 'stderr 应说明是未知子命令，实际：' + res.stderr.slice(0, 200));
+  for (const cmd of listCommands()) {
+    assert.ok(res.stderr.includes(cmd.name), 'stderr 的帮助里应列出子命令 ' + cmd.name);
+  }
+});
+
+test('裸调用与 --help：均 exit 0 且打印完整子命令表', () => {
+  const list = listCommands();
+  for (const args of [[], ['--help']]) {
+    const label = args.length === 0 ? '裸调用' : '--help';
+    const res = runBin(args);
+    assert.equal(res.code, 0, label + ' 必须 exit 0');
+    assert.equal(res.stderr, '', label + ' 不应往 stderr 写内容');
+    assert.ok(
+      res.stdout.includes('子命令（' + list.length + '）'),
+      label + ' 的表头应给出子命令条数 ' + list.length,
+    );
+    for (const cmd of list) {
+      const escaped = cmd.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      assert.match(
+        res.stdout,
+        new RegExp('^ {2}' + escaped + ' {2,}\\S', 'm'),
+        label + ' 应列出子命令 ' + cmd.name + ' 及其说明',
+      );
+    }
+  }
+});

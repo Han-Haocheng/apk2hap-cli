@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * apk2hap-cli 分发器（零依赖，约 60 行）
+ * apk2hap-cli 分发器（零依赖，约 150 行）
  *
  * 用法：
  *   apk2hap --list              以 JSON 列出全部子命令（name / description / file）
@@ -9,6 +9,14 @@
  *
  * 约定：子命令集合由 cli/*.ts 的文件名动态决定，新增一个 cli 入口即自动获得子命令，
  * 本文件不列举命令、不复制任何业务逻辑，只做参数转发。
+ *
+ * description 解析链（按优先级，逐层兜底，绝不返回路径或空串）：
+ *   1. 唯一真源 apk2hap-plugin-kit/tools-spec.json 的 description（可用 APK2HAP_TOOLS_SPEC 覆盖路径）
+ *   2. cli/<cmd>.ts 头部注释的第一条说明（前提是它不是拆包留下的 wrapper 标记）
+ *   3. wrapper 头注释 `实现位于 src/...` 指向的真实实现文件头部注释
+ *   4. 明确兜底文案：说明用途尚未登记并指向 `apk2hap <cmd> --help`
+ * 拆包时 30/32 个 cli 文件头被改写成「兼容 wrapper：实现位于 src/...」，
+ * 这类文本是路径而不是用途，describe() 一律拒绝，任何层命中都继续往下落。
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
@@ -18,8 +26,21 @@ import { fileURLToPath } from 'node:url'
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const cliDir = join(pkgRoot, 'cli')
 
-/** 取 cli/*.ts 头部注释里的第一行说明（跳过 shebang 与块注释标记） */
-function describe(file) {
+const SPEC_ENV = 'APK2HAP_TOOLS_SPEC'
+
+/** 拆包后的 wrapper 标记：命中即视为「路径不是用途」，该层作废继续回落。 */
+const DEGRADED_MARKERS = ['兼容 wrapper', '实现位于']
+
+/** 注释里的「cli/doctor.ts —— 环境预检」「doctor —— 环境预检」这类标题前缀，剥掉才是用途描述。 */
+const FILE_TITLE_PREFIX = /^[A-Za-z0-9_][A-Za-z0-9_./-]*\.(?:ts|tsx|mts|cts|mjs|cjs|js|json|md)\s*[—–-]{1,2}\s*/
+const NAME_TITLE_PREFIX = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\s*[—–-]{1,2}\s*/
+
+function isDegraded(text) {
+  return DEGRADED_MARKERS.some((marker) => text.includes(marker))
+}
+
+/** 取文件头部注释的第一条说明（跳过 shebang 与块注释标记）；空串 = 没有可用说明。 */
+function headerNote(file) {
   let text
   try {
     text = readFileSync(file, 'utf8')
@@ -30,8 +51,8 @@ function describe(file) {
     const line = raw.trim()
     if (!line || line.startsWith('#!') || line === '/**' || line === '*/') continue
     if (line.startsWith('//')) {
-      const body = line.replace(/^\/\/+\s*/, '').trim()
-      if (body) return body.replace(/（CLI 契约保持不变）。?$/, '').trim()
+      const body = line.replace(/^\/+\s*/, '').trim()
+      if (body) return body
       continue
     }
     if (line.startsWith('*')) {
@@ -44,11 +65,82 @@ function describe(file) {
   return ''
 }
 
+/** wrapper 头注释里 `实现位于 src/x/y.ts` 指向的真实实现（相对包根，可能为空）。 */
+function implementationOf(note) {
+  const matched = /(?:src\/)[A-Za-z0-9_./-]+\.ts/.exec(note)
+  return matched ? matched[0] : ''
+}
+
+/** 去掉「（CLI 契约保持不变）」尾巴与「cli/x.ts —— 」标题前缀。 */
+function purpose(text) {
+  return text
+    .replace(/（CLI 契约保持不变）。?$/, '')
+    .replace(FILE_TITLE_PREFIX, '')
+    .replace(NAME_TITLE_PREFIX, '')
+    .trim()
+}
+
+/** tools-spec.json 的 name -> description；文件缺失/不可解析时返回空表，不影响 --list。 */
+function specDescriptions() {
+  const candidates = []
+  const env = process.env[SPEC_ENV]
+  if (typeof env === 'string' && env.trim() !== '') candidates.push(resolve(env.trim()))
+  candidates.push(resolve(pkgRoot, '..', 'apk2hap-plugin-kit', 'tools-spec.json'))
+  for (const candidate of candidates) {
+    let text
+    try {
+      text = readFileSync(candidate, 'utf8')
+    } catch {
+      continue
+    }
+    try {
+      const parsed = JSON.parse(text)
+      const table = new Map()
+      const tools = Array.isArray(parsed && parsed.tools) ? parsed.tools : []
+      for (const tool of tools) {
+        if (!tool || typeof tool.name !== 'string' || typeof tool.description !== 'string') continue
+        const name = tool.name.replace(/_/g, '-')
+        const description = tool.description.trim()
+        if (description && !table.has(name)) table.set(name, description)
+      }
+      return table
+    } catch {
+      continue
+    }
+  }
+  return new Map()
+}
+
+/** 解析链见文件头；任何情况都返回非空、且不含 wrapper 标记的说明。 */
+function describe(name, file, spec) {
+  const declared = spec.get(name)
+  if (typeof declared === 'string' && declared) return declared
+
+  const note = headerNote(file)
+  if (note && !isDegraded(note)) {
+    const text = purpose(note)
+    if (text) return text
+  }
+
+  const implementation = implementationOf(note)
+  if (implementation) {
+    const text = purpose(headerNote(join(pkgRoot, implementation)))
+    if (text && !isDegraded(text)) return text
+  }
+
+  return '用途说明尚未登记（运行 apk2hap ' + name + ' --help 查看参数）'
+}
+
 function commands() {
+  const spec = specDescriptions()
   return readdirSync(cliDir)
     .filter((f) => f.endsWith('.ts'))
     .sort()
-    .map((f) => ({ name: f.slice(0, -3), description: describe(join(cliDir, f)), file: 'cli/' + f }))
+    .map((f) => {
+      const name = f.slice(0, -3)
+      const file = join(cliDir, f)
+      return { name, description: describe(name, file, spec), file: 'cli/' + f }
+    })
 }
 
 function printHelp(list) {
