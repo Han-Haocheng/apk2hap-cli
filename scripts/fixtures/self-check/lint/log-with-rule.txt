@@ -1,0 +1,2 @@
+[hvigor] BUILD FAILED in 1 s 207 ms
+Error Message: Use explicit types instead of "any". (arkts-no-any-unknown) At File: entry/src/main/ets/pages/Index.ets:7:9

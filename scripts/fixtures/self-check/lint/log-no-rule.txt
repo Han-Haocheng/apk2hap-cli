@@ -1,0 +1,2 @@
+[hvigor] BUILD FAILED in 1 s 213 ms
+Error Message: Cannot find name 'fooEntry'. At File: entry/src/main/ets/pages/Index.ets:10:5

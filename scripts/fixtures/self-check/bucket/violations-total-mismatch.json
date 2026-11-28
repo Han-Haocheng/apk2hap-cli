@@ -1,0 +1,6 @@
+{
+  "total": 3,
+  "violations": [
+    { "id": "e1", "rule": "arkts-no-any-unknown" }
+  ]
+}
