@@ -25,6 +25,14 @@
  *   time        三列 UTC 毫秒：js / jvm_time（java.time）/ jvm_calendar（GregorianCalendar 混合历）
  *   collection  容器迭代序列 / 尺寸 / 判等结果（JS Map·Set·Array#sort，JVM HashMap·HashSet·List.sort）
  *
+ * 列级期望（expectByField，可选字段）:
+ *   顶层 expect 只代表**主列**（whitespace 的主列是 trimmed，即 trim 后的字符串）。
+ *   为什么主列不是「trim 那四列都算」：ws-bom-trim 实测 trimmed 不同（"a" vs "\ufeffa"）而 isEmpty/isBlank 相同（都 false），
+ *   四列一起当主列就无法用单个顶层 expect 表达 —— 所以主列只取 trimmed，其余列与主列结论不同时必须显式覆盖。
+ *   某一列与主列结论相反时，在该条上写 expectByField: { "<列名>": "diff" | "same" }；未列出的列一律继承 expect。
+ *   列名必须是该类已登记的列（CLASS_COLUMNS），不许写主列、不许与顶层 expect 同值 —— 未知列/主列/冗余覆盖都当场报错（退出码 2）。
+ *   已登记列只到「已接入差分的类」（今天只有 whitespace）；未登记的类写 expectByField 会报「还没登记列」。
+ *
  * JVM 侧取 Kotlin 还是 Java 的口径:
  *   上游语言决定。上游是 Kotlin 的地方（trim/isBlank/split(Regex)/Float/Locale），本表按 Kotlin 计；
  *   Kotlin 与 Java 同名 API 结论不同时（典型：String.trim() 只去 <= U+0020，Kotlin trim() 还认
@@ -71,11 +79,31 @@ export const VALUE_KINDS = Object.freeze(['string', 'stringEscaped', 'number', '
 /** 期望判据取值域。diff = 两侧可观测输出必须不同；same = 必须逐字节相同。 */
 export const EXPECTS = Object.freeze(['diff', 'same']);
 
+/**
+ * 每类的列登记表（expectByField 的键必须来自这里）。
+ * 只登记「已接入差分」的类：whitespace 的列名与 scripts/semantic-diff.mjs 的 WHITESPACE_FIELDS 同名同序
+ * （测试用 deepEqual 钉住，任一侧改名就红）。其余类等差分工具接入时再登记。
+ */
+export const CLASS_COLUMNS = Object.freeze({
+  whitespace: Object.freeze(['trimmed', 'trimmedLength', 'isEmpty', 'isBlank', 'splitSegments']),
+});
+
+/**
+ * 主列：顶层 expect 已经表达的那一列，不允许再用 expectByField 覆盖。
+ * whitespace 的主列只取 trimmed —— 见文件头：ws-bom-trim 证明 trim 结果与 isEmpty/isBlank 会分头走。
+ */
+export const MAIN_COLUMNS = Object.freeze({
+  whitespace: Object.freeze(['trimmed']),
+});
+
 /** 类 id（与扫描器对齐），顺序即输出顺序，不随参数变化。 */
 export const CLASS_IDS = Object.freeze(['whitespace', 'codepoint', 'case', 'numeric', 'time', 'collection']);
 
 /** 用法错误：退出码 2。 */
 export class UsageError extends Error {}
+
+/** 语料数据错误（未知列名 / 覆盖主列 / 冗余覆盖）：同样按退出码 2 处理。 */
+export class CorpusDataError extends Error {}
 
 const USAGE = [
   '用法:',
@@ -90,12 +118,23 @@ const USAGE = [
   '  --out <file>         把 --json 的同一份字节写到文件（人读模式下多打一行落盘回执）',
   '  --help, -h           打印本帮助',
   '',
-  '退出码: 0 正常 / 1 落盘失败 / 2 用法错误。',
+  '期望口径:',
+  '  顶层 expect 只代表主列（whitespace 的主列是 trimmed，即 trim 后的字符串；isEmpty/isBlank 这类派生列不算）。',
+  '  某列与主列结论相反时，该条带可选字段 expectByField: { "<列名>": "diff" | "same" }；未列出的列继承 expect。',
+  '  列名必须来自 CLASS_COLUMNS（今天只有 whitespace 已登记），写主列或写与顶层同值都算数据错误。',
+  '',
+  '退出码: 0 正常 / 1 落盘失败 / 2 用法错误或语料数据错误（未知列名 / 覆盖主列 / 冗余覆盖）。',
 ].join('\n');
 
-/** 造一条 input：字段顺序固定为 id, value, valueKind, expect, why（决定 JSON 字节）。 */
-function input(id, value, valueKind, expect, why) {
-  return Object.freeze({ id, value, valueKind, expect, why });
+/**
+ * 造一条 input：字段顺序固定为 id, value, valueKind, expect[, expectByField], why（决定 JSON 字节）。
+ * expectByField 只在「某列与主列结论相反」时给；不给就整条继承 expect。
+ */
+function input(id, value, valueKind, expect, why, expectByField) {
+  const row = { id, value, valueKind, expect };
+  if (expectByField !== undefined) row.expectByField = expectByField;
+  row.why = why;
+  return Object.freeze(row);
 }
 
 /** 类内 input 的可读顺序：按 id 的码元序（不用 localeCompare，避免 locale 影响字节）。 */
@@ -115,45 +154,61 @@ export const CLASSES = Object.freeze([
     rationale: "口径：对 value 记录 (trim 后的字符串, 该串长度, 原串 isEmpty(), 原串 isBlank(), split(Regex(\"\\s+\")) 段数)。"
       + "JS 侧 trim()/split(/\\s+/)/length===0；JVM 侧按上游语言取 Kotlin：CharSequence.trim()、isEmpty()/isBlank()、split(Regex(\"\\s+\"))。"
       + "Kotlin 的空白谓词是 Char.isWhitespace || Character.isSpaceChar，"
-      + "Java 的 String.trim() 只去 <= U+0020 —— 两者结论不同的地方写进每条 why 的陷阱里，本类口径跟随 Kotlin（上游是 Kotlin 源码）。",
+      + "Java 的 String.trim() 只去 <= U+0020 —— 两者结论不同的地方写进每条 why 的陷阱里，本类口径跟随 Kotlin（上游是 Kotlin 源码）。"
+      + "列名与列序：trimmed / trimmedLength / isEmpty / isBlank / splitSegments（与 scripts/semantic-diff.mjs 的 WHITESPACE_FIELDS 同名同序）。"
+      + "顶层 expect 只代表主列 trimmed（trim 后的字符串）；trimmedLength、isEmpty、isBlank、splitSegments 与主列结论相反的条目"
+      + "用 expectByField 单独标注（量很小：只有 ws-bom-trim 的 isEmpty/isBlank 与 6 条的 splitSegments），未列出的列继承 expect。",
     inputs: Object.freeze([
       input("ws-nbsp-trim", "\\u00a0a\\u00a0", "stringEscaped", "same",
         "JS: trim() 去掉两端 U+00A0（ES WhiteSpace 含 NBSP），长度 1（实测）。"
         + "Kotlin: trim() 也去掉 —— 谓词含 Character.isSpaceChar 而 isSpaceChar(U+00A0)=true（实测），长度 1（实测）→ same。"
-        + "陷阱：Java 的 String.trim() 只去 <= U+0020，同一串给长度 3（实测）—— 照 Java 结论加补偿只会造出假差异。"),
+        + "陷阱：Java 的 String.trim() 只去 <= U+0020，同一串给长度 3（实测）—— 照 Java 结论加补偿只会造出假差异。"
+        + "splitSegments 是真差异：JS \\s 含 Zs（U+00A0 在内）→ 3 段；java.util.regex 默认 \\s 只有 [ \\t\\n\\x0B\\f\\r] → 1 段（两侧实测），故该列单标 diff。",
+        Object.freeze({ splitSegments: "diff" })),
       input("ws-2007-trim", "\\u2007a\\u2007", "stringEscaped", "same",
         "JS: U+2007 FIGURE SPACE 属 Zs，trim() 去掉，长度 1（实测）。"
         + "Kotlin: isSpaceChar(U+2007)=true（实测），trim() 后长度 1（实测）→ same。"
-        + "只有 JVM 侧显式调用 java.lang.String.trim()（只去 <= U+0020，给 3）才会分叉。"),
+        + "只有 JVM 侧显式调用 java.lang.String.trim()（只去 <= U+0020，给 3）才会分叉。"
+        + "splitSegments 不同：JS \\s 含 U+2007 → 3 段，java.util.regex 默认 \\s 不含 Zs → 1 段（实测），该列单标 diff。",
+        Object.freeze({ splitSegments: "diff" })),
       input("ws-202f-trim", "\\u202fa\\u202f", "stringEscaped", "same",
         "JS: U+202F NARROW NO-BREAK SPACE 属 Zs，trim() 去掉，长度 1（实测）。"
-        + "Kotlin: isSpaceChar(U+202F)=true（实测），trim() 后长度 1（实测）→ same。"),
+        + "Kotlin: isSpaceChar(U+202F)=true（实测），trim() 后长度 1（实测）→ same。"
+        + "splitSegments 不同：JS \\s 含 U+202F → 3 段，java.util.regex 默认 \\s 不含 Zs → 1 段（实测），该列单标 diff。",
+        Object.freeze({ splitSegments: "diff" })),
       input("ws-200b-trim", "\\u200ba\\u200b", "stringEscaped", "same",
         "JS: U+200B ZWSP 是 Cf（格式字符），不在 ES WhiteSpace 里，trim() 保留，长度 3（实测）。"
         + "Kotlin: isWhitespace/isSpaceChar(U+200B) 都是 false（实测），trim() 也保留，长度 3（实测）→ same。"
         + "别把「零宽」当空白补偿 —— 两侧一致。"),
       input("ws-3000-trim", "\\u3000a\\u3000", "stringEscaped", "same",
         "JS: U+3000 属 Zs，trim() 去掉，长度 1（实测）。Kotlin: isSpaceChar(U+3000)=true，trim() 后长度 1（实测）→ same。"
-        + "陷阱：Java String.trim() 只去 <= U+0020，同串给 3（实测）—— 同一段文本在 Java 与 Kotlin 的 trim 下结论相反。"),
+        + "陷阱：Java String.trim() 只去 <= U+0020，同串给 3（实测）—— 同一段文本在 Java 与 Kotlin 的 trim 下结论相反。"
+        + "splitSegments 不同：JS \\s 含 U+3000 → 3 段，java.util.regex 默认 \\s 不含 Zs → 1 段（实测），该列单标 diff。",
+        Object.freeze({ splitSegments: "diff" })),
       input("ws-bom-trim", "\\ufeffa", "stringEscaped", "diff",
         "JS: U+FEFF 在 ES 里算 WhiteSpace，trim() 去掉，长度 1（实测）。"
         + "Kotlin: isWhitespace 与 isSpaceChar 对 U+FEFF 都是 false（实测），trim() 保留，长度 2（实测）→ diff。"
-        + "模板文件头带 BOM 时两侧长度差 1，这是本类真差异之一。"),
+        + "模板文件头带 BOM 时两侧长度差 1，这是本类真差异之一。"
+        + "splitSegments 也不同（JS \\s 含 U+FEFF → 2 段 / Kotlin 1 段，实测），与主列同向，继承 diff。"
+        + "isEmpty/isBlank 两侧都是 false/false（trim 后仍有 \"a\"，原串也非空），与主列反向，故这两列显式标 same。",
+        Object.freeze({ isEmpty: "same", isBlank: "same" })),
       input("ws-control-run", "\\t\\n\\r a \\r\\n\\t", "stringEscaped", "same",
         "JS 与 Kotlin 都把 TAB/LF/CR 当空白：trim() 后都是 \"a\"、长度 1（两侧实测；"
         + "Character.isWhitespace 对三者均为 true，实测）→ same。"
         + "控制字符组合本身不制造差异。"),
-      input("ws-3000-split", "a\\u3000b", "stringEscaped", "diff",
-        "JS: \"a\\u3000b\".split(/\\s+/) 认 U+3000（\\s 含 Zs）→ 2 段（实测）。"
-        + "Kotlin: split(Regex(\"\\s+\")) 走 java.util.regex.Pattern，默认 \\s 仅 [ \\t\\n\\x0B\\f\\r]，"
-        + "U+3000 不切 → 1 段（实测）→ diff。"
-        + "两侧要一致须改用 UNICODE_CHARACTER_CLASS 或 \\p{Zs}；"
-        + "注意 NBSP 同样不切（实测 1 段）。"),
+      input("ws-3000-split", "a\\u3000b", "stringEscaped", "same",
+        "主列（trim/blank）两侧一致：内部 U+3000 不被 trim 动、长度 3、isEmpty/isBlank 都 false（实测）→ 顶层 expect=same。"
+        + "差异只在 splitSegments：JS \"a\\u3000b\".split(/\\s+/) 认 U+3000（\\s 含 Zs）→ 2 段；"
+        + "Kotlin split(Regex(\"\\s+\")) 走 java.util.regex，默认 \\s 仅 [ \\t\\n\\x0B\\f\\r]，U+3000 不切 → 1 段（实测）→ 该列 diff。"
+        + "两侧要一致须改用 UNICODE_CHARACTER_CLASS 或 \\p{Zs}；NBSP 同样不切（实测 1 段）。",
+        Object.freeze({ splitSegments: "diff" })),
       input("ws-nbsp-blank", " \\u00a0 ", "stringEscaped", "same",
         "原串 \" \\u00a0 \"：JS 侧 trim() 得 \"\"（trim 后判空 true）、原串 length 非 0；"
         + "Kotlin 侧原串 isEmpty()=false、isBlank()=true、trim() 后长度 0（三者实测）→ 四项列都对齐，判 same。"
         + "陷阱在映射而不是值：Kotlin isBlank() 对应 JS「trim 后 length===0」，isEmpty() 对应「原串 length===0」；"
-        + "把 isBlank() 翻成原串判空会漏掉 NBSP。"),
+        + "把 isBlank() 翻成原串判空会漏掉 NBSP。"
+        + "splitSegments 也不同：整串都是空白时 JS \" \\u00a0 \".split(/\\s+/) → 2 段（[\"\",\"\"]），Kotlin 3 段（实测），该列单标 diff。",
+        Object.freeze({ splitSegments: "diff" })),
     ]),
   }),
 
@@ -388,26 +443,66 @@ export const CLASSES = Object.freeze([
   }),
 ]);
 
-/** 校验语料表结构：id 唯一、kind/expect 合法、why 非空。载入即校验，数据表坏了就立刻炸。 */
-function validateClasses(classes) {
+/** 某条在某一列上的期望：expectByField 里有就用它，没有就继承顶层 expect。 */
+export function resolveExpectation(item, field) {
+  const overrides = item.expectByField;
+  if (overrides !== undefined && Object.prototype.hasOwnProperty.call(overrides, field)) return overrides[field];
+  return item.expect;
+}
+
+function checkExpectByField(classId, item) {
+  const overrides = item.expectByField;
+  if (overrides === null || typeof overrides !== 'object' || Array.isArray(overrides)) {
+    throw new CorpusDataError(item.id + ' 的 expectByField 必须是对象');
+  }
+  const known = CLASS_COLUMNS[classId];
+  if (known === undefined) {
+    throw new CorpusDataError('类 ' + classId + ' 还没登记列（CLASS_COLUMNS），不能写 expectByField: ' + item.id);
+  }
+  const main = MAIN_COLUMNS[classId] ?? [];
+  const fields = Object.keys(overrides);
+  if (fields.length === 0) throw new CorpusDataError(item.id + ' 的 expectByField 不能为空对象（没差异就别写）');
+  for (const field of fields) {
+    if (!known.includes(field)) {
+      throw new CorpusDataError(item.id + ' 的 expectByField 列名未知: ' + field + '（可用: ' + known.join(', ') + '）');
+    }
+    if (main.includes(field)) {
+      throw new CorpusDataError(item.id + ' 想用 expectByField 覆盖主列 ' + field + '：主列由顶层 expect 表达，改顶层');
+    }
+    if (!EXPECTS.includes(overrides[field])) {
+      throw new CorpusDataError(item.id + ' 的 expectByField.' + field + ' 非法: ' + String(overrides[field]));
+    }
+    if (overrides[field] === item.expect) {
+      throw new CorpusDataError(item.id + ' 的 expectByField.' + field + ' 与顶层 expect 同值（' + item.expect + '），冗余');
+    }
+  }
+}
+
+/**
+ * 校验语料表结构：id 唯一、kind/expect 合法、why 非空、expectByField 合法。
+ * expectByField 的三条硬规则：键必须是该类的已登记列、不许碰主列、不许与顶层 expect 同值（冗余即噪声）。
+ * 载入即校验；CLI 把它映射成退出码 2。
+ */
+export function validateCorpusClasses(classes) {
   const seen = new Set();
   for (const klass of classes) {
-    if (!CLASS_IDS.includes(klass.id)) throw new Error('未知类 id: ' + String(klass.id));
-    if (!Array.isArray(klass.inputs) || klass.inputs.length === 0) throw new Error('类 ' + klass.id + ' 没有 inputs');
+    if (!CLASS_IDS.includes(klass.id)) throw new CorpusDataError('未知类 id: ' + String(klass.id));
+    if (!Array.isArray(klass.inputs) || klass.inputs.length === 0) throw new CorpusDataError('类 ' + klass.id + ' 没有 inputs');
     for (const item of klass.inputs) {
-      if (typeof item.id !== 'string' || item.id === '') throw new Error('类 ' + klass.id + ' 有空 id');
-      if (seen.has(item.id)) throw new Error('重复 id: ' + item.id);
+      if (typeof item.id !== 'string' || item.id === '') throw new CorpusDataError('类 ' + klass.id + ' 有空 id');
+      if (seen.has(item.id)) throw new CorpusDataError('重复 id: ' + item.id);
       seen.add(item.id);
-      if (!VALUE_KINDS.includes(item.valueKind)) throw new Error(item.id + ' 的 valueKind 非法: ' + String(item.valueKind));
-      if (!EXPECTS.includes(item.expect)) throw new Error(item.id + ' 的 expect 非法: ' + String(item.expect));
-      if (typeof item.why !== 'string' || item.why.length < 30) throw new Error(item.id + ' 的 why 太短（要给两侧依据）');
+      if (!VALUE_KINDS.includes(item.valueKind)) throw new CorpusDataError(item.id + ' 的 valueKind 非法: ' + String(item.valueKind));
+      if (!EXPECTS.includes(item.expect)) throw new CorpusDataError(item.id + ' 的 expect 非法: ' + String(item.expect));
+      if (typeof item.why !== 'string' || item.why.length < 30) throw new CorpusDataError(item.id + ' 的 why 太短（要给两侧依据）');
+      if (item.expectByField !== undefined) checkExpectByField(klass.id, item);
     }
   }
   const missing = CLASS_IDS.filter((id) => !classes.some((klass) => klass.id === id));
-  if (missing.length > 0) throw new Error('缺类: ' + missing.join(', '));
+  if (missing.length > 0) throw new CorpusDataError('缺类: ' + missing.join(', '));
 }
 
-validateClasses(CLASSES);
+validateCorpusClasses(CLASSES);
 
 /** 把 --class 的入参归一成「类 id 集合」，null = 不过滤。空值/未知 id 一律用法错误。 */
 export function normalizeClasses(spec) {
@@ -466,7 +561,10 @@ export function renderHuman(doc) {
     lines.push('  口径: ' + klass.rationale.replace(/^口径：/, ''));
     for (const item of klass.inputs) {
       const value = JSON.stringify(item.value);
-      lines.push('  ' + item.id.padEnd(34) + item.valueKind.padEnd(14) + ('expect=' + item.expect).padEnd(13) + value);
+      const overrides = item.expectByField === undefined
+        ? ''
+        : '  [' + Object.keys(item.expectByField).sort().map((f) => f + ':' + item.expectByField[f]).join(', ') + ']';
+      lines.push('  ' + item.id.padEnd(34) + item.valueKind.padEnd(14) + ('expect=' + item.expect).padEnd(13) + value + overrides);
       lines.push('      why: ' + item.why);
     }
   }
@@ -534,7 +632,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === pathToFi
     process.exitCode = main(process.argv.slice(2));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
-    if (error instanceof UsageError) {
+    if (error instanceof UsageError || error instanceof CorpusDataError) {
       console.error('');
       console.error(USAGE);
       process.exitCode = 2;

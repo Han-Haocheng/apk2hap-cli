@@ -5,7 +5,8 @@
  *       why 必须写清 JS 与 JVM 两侧依据、value 全 ASCII 且 stringEscaped 真带 \uXXXX、list 值 JSON 往返稳定、
  *       两次生成与两次 CLI 运行逐字节相同（含 TZ/LANG 变化）、输出不含绝对路径与时间戳键、
  *       --class 过滤（逗号、内联 =、重复给、固定类顺序）、未知/空类 id 退出码 2、--help 退出码 0、
- *       --out 落盘字节与 --json stdout 完全一致（相对路径按 cwd 解析）、人读表格 ← 以上都不改被测脚本。
+ *       --out 落盘字节与 --json stdout 完全一致（相对路径按 cwd 解析）、人读表格、
+ *       expectByField 契约（键必须是已登记列、不许覆盖主列、不许与顶层同值、未列列继承 expect）← 以上都不改被测脚本。
  *
  * 跑法：node --test tests/semantic-corpus.test.ts
  */
@@ -17,10 +18,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  CLASS_IDS, CLASSES, CORPUS_VERSION, EXPECTS, VALUE_KINDS, buildCorpus, serializeCorpus,
+  CLASS_COLUMNS, CLASS_IDS, CLASSES, CORPUS_VERSION, CorpusDataError,
+  EXPECTS, MAIN_COLUMNS, VALUE_KINDS, buildCorpus, resolveExpectation, serializeCorpus, validateCorpusClasses,
 } from '../scripts/semantic-corpus.mjs';
-// 跨模块真源：扫描器 RISK_CLASSES（只读 import，不改 scripts/semantic-scan.mjs）。
+// 跨模块真源：扫描器 RISK_CLASSES 与差分工具的 WHITESPACE_FIELDS（只读 import，不改那两个文件）。
 import { RISK_CLASSES } from '../scripts/semantic-scan.mjs';
+import { WHITESPACE_FIELDS } from '../scripts/semantic-diff.mjs';
 
 interface TestHooks {
   after(fn: () => void): void;
@@ -29,8 +32,9 @@ interface TestHooks {
 interface CorpusInput {
   id: string;
   value: unknown;
-  valueKind: string;
+  valueKind?: string;
   expect: string;
+  expectByField?: Record<string, string>;
   why: string;
 }
 
@@ -60,7 +64,7 @@ const SCRIPT = join(ROOT, 'scripts', 'semantic-corpus.mjs');
 const CLASS_COUNTS: Record<string, number> = { whitespace: 9, codepoint: 12, case: 9, numeric: 16, time: 9, collection: 8 };
 
 /** diff / same 的总数：写死，防止有人把 diff 悄悄改成 same 让驱动侧好过。 */
-const EXPECT_COUNTS = { diff: 28, same: 35 };
+const EXPECT_COUNTS = { diff: 27, same: 36 };
 
 const TOTAL_INPUTS = 63;
 
@@ -146,11 +150,11 @@ test('文档结构：version=1、6 类按固定顺序、字段集合固定', () 
     assert.equal(typeof klass.title, 'string');
     assert.ok(klass.title.length > 0, klass.id + ' 缺 title');
     assert.ok(klass.rationale.length > 0, klass.id + ' 缺 rationale（要写清本类口径）');
-    assert.deepEqual(
-      Object.keys(klass.inputs[0]),
-      ['id', 'value', 'valueKind', 'expect', 'why'],
-      klass.id + ' 的 input 字段顺序变了（影响 JSON 字节）',
-    );
+    const head = ['id', 'value', 'valueKind', 'expect'];
+    for (const item of klass.inputs) {
+      const expectedKeys = item.expectByField === undefined ? [...head, 'why'] : [...head, 'expectByField', 'why'];
+      assert.deepEqual(Object.keys(item), expectedKeys, item.id + ' 的字段顺序变了（影响 JSON 字节）');
+    }
   }
 });
 
@@ -162,6 +166,82 @@ test('条数与 diff/same 分布等于硬编码常量表', () => {
   assert.equal(ALL_INPUTS.filter((item) => item.expect === 'diff').length, EXPECT_COUNTS.diff);
   assert.equal(ALL_INPUTS.filter((item) => item.expect === 'same').length, EXPECT_COUNTS.same);
 });
+/**
+ * whitespace 9 条的逐列期望矩阵（主列来自顶层 expect，splitSegments 由 expectByField 覆盖）。
+ * 值来自双侧实测：JS \s 含 Zs/U+FEFF，java.util.regex 默认 \s 只有 [ \t\n\x0B\f\r]。
+ */
+const WS_MATRIX: Record<string, Record<string, string>> = {
+  'ws-nbsp-trim': { trimmed: 'same', trimmedLength: 'same', isEmpty: 'same', isBlank: 'same', splitSegments: 'diff' },
+  'ws-2007-trim': { trimmed: 'same', trimmedLength: 'same', isEmpty: 'same', isBlank: 'same', splitSegments: 'diff' },
+  'ws-202f-trim': { trimmed: 'same', trimmedLength: 'same', isEmpty: 'same', isBlank: 'same', splitSegments: 'diff' },
+  'ws-200b-trim': { trimmed: 'same', trimmedLength: 'same', isEmpty: 'same', isBlank: 'same', splitSegments: 'same' },
+  'ws-3000-trim': { trimmed: 'same', trimmedLength: 'same', isEmpty: 'same', isBlank: 'same', splitSegments: 'diff' },
+  'ws-bom-trim': { trimmed: 'diff', trimmedLength: 'diff', isEmpty: 'same', isBlank: 'same', splitSegments: 'diff' },
+  'ws-control-run': { trimmed: 'same', trimmedLength: 'same', isEmpty: 'same', isBlank: 'same', splitSegments: 'same' },
+  'ws-3000-split': { trimmed: 'same', trimmedLength: 'same', isEmpty: 'same', isBlank: 'same', splitSegments: 'diff' },
+  'ws-nbsp-blank': { trimmed: 'same', trimmedLength: 'same', isEmpty: 'same', isBlank: 'same', splitSegments: 'diff' },
+};
+
+test('expectByField 契约：只在非主列上、未列列继承 expect（whitespace 逐格矩阵）', () => {
+  const ws = DOC.classes.find((klass) => klass.id === 'whitespace')!;
+  const overrides: Record<string, Record<string, string>> = {};
+  for (const item of ALL_INPUTS) if (item.expectByField !== undefined) overrides[item.id] = item.expectByField;
+  assert.deepEqual(overrides, {
+    'ws-2007-trim': { splitSegments: 'diff' },
+    'ws-bom-trim': { isEmpty: 'same', isBlank: 'same' },
+    'ws-202f-trim': { splitSegments: 'diff' },
+    'ws-3000-split': { splitSegments: 'diff' },
+    'ws-3000-trim': { splitSegments: 'diff' },
+    'ws-nbsp-blank': { splitSegments: 'diff' },
+    'ws-nbsp-trim': { splitSegments: 'diff' },
+  }, '带列级覆盖的条目集合变了（whitespace 6 条 splitSegments 反主列；ws-bom-trim 主列已 diff，不写覆盖）');
+  // ws-bom-trim 的主列 trimmed 是 diff，但 isEmpty/isBlank 实测 same —— 这两列必须显式覆盖，否则继承 diff 就是假期望。
+  assert.deepEqual(ws.inputs.find((item) => item.id === 'ws-bom-trim')!.expectByField,
+    { isEmpty: 'same', isBlank: 'same' });
+  for (const item of ws.inputs) {
+    for (const field of WHITESPACE_FIELDS) {
+      assert.equal(resolveExpectation(item, field), WS_MATRIX[item.id][field], item.id + ' 的 ' + field + ' 期望不对');
+    }
+  }
+});
+
+test('expectByField 核验：未知列 / 覆盖主列 / 与顶层同值 / 空对象 / 未登记类都被拒', () => {
+  const base = (extra: Partial<CorpusInput>): CorpusInput => ({
+    id: 'probe', value: 'a', valueKind: 'string', expect: 'same',
+    why: 'JS 侧与 JVM 侧都给了依据，这条 why 足够长（>= 30 个字符）',
+    ...extra,
+  });
+  const table = (item: CorpusInput, classId = 'whitespace') =>
+    CLASS_IDS.map((id) => ({
+      id, title: 't', rationale: 'r',
+      inputs: id === classId ? [item] : [base({ id: 'filler-' + id })],
+    })) as never;
+  assert.throws(() => validateCorpusClasses(table(base({ expectByField: { nope: 'diff' } }))), /列名未知: nope/);
+  assert.throws(() => validateCorpusClasses(table(base({ expectByField: { trimmed: 'diff' } }))), /覆盖主列 trimmed/);
+  assert.throws(() => validateCorpusClasses(table(base({ expectByField: { splitSegments: 'same' } }))), /与顶层 expect 同值/);
+  assert.throws(() => validateCorpusClasses(table(base({ expectByField: { value: 'diff' } }), 'numeric')), /还没登记列/);
+  assert.throws(() => validateCorpusClasses(table(base({ expectByField: {} }))), /不能为空对象/);
+  assert.throws(() => validateCorpusClasses(table(base({ expectByField: { nope: 'x' } }))), CorpusDataError);
+  validateCorpusClasses(table(base({ expectByField: { splitSegments: 'diff' } })));
+});
+
+test('列登记表与差分工具 WHITESPACE_FIELDS 同名同序（跨模块漂移即红）', () => {
+  assert.deepEqual([...CLASS_COLUMNS.whitespace], [...WHITESPACE_FIELDS]);
+  assert.deepEqual([...MAIN_COLUMNS.whitespace], ['trimmed'], '主列只取 trimmed：ws-bom-trim 证明 trim 与 isEmpty/isBlank 会分头走');
+  for (const field of MAIN_COLUMNS.whitespace) {
+    assert.ok(CLASS_COLUMNS.whitespace.includes(field), '主列必须是已登记列: ' + field);
+  }
+  assert.deepEqual(Object.keys(CLASS_COLUMNS), ['whitespace'], '只登记已接入差分的类');
+  assert.equal(CLASS_COLUMNS.whitespace.length, 5);
+});
+
+test('resolveExpectation：没有列级覆盖时任何列都等于顶层 expect', () => {
+  const plain = DOC.classes.find((klass) => klass.id === 'numeric')!.inputs[0];
+  for (const field of ['value', 'text', 'parseOk', 'whatever']) {
+    assert.equal(resolveExpectation(plain, field), plain.expect);
+  }
+});
+
 
 test('每类 input id 表与码元序升序都等于硬编码表', () => {
   for (const klass of DOC.classes) {
@@ -346,5 +426,5 @@ test('人读模式：--out 打回执行；默认输出含全部类名与 diff/sa
   for (const id of CLASS_IDS) assert.ok(plain.stdout.includes('[' + id + ']'), '人读表格缺类 ' + id);
   assert.doesNotMatch(plain.stdout, /口径: 口径：/, '人读表格的「口径」前缀重复了');
   assert.match(plain.stdout, /^  口径: 对 value 记录/m);
-  assert.match(plain.stdout, /合计 63 条：diff 28 \/ same 35/);
+  assert.match(plain.stdout, /合计 63 条：diff 27 \/ same 36/);
 });
