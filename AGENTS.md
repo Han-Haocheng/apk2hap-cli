@@ -34,7 +34,7 @@
 | `.agents/gates/` | 门禁定义 |
 | `.agents/flow/logs/` | 门禁运行记录 |
 
-读写入口只有两个：`flow` CLI（`node /mnt/d/Project/project-flow/bin/flow.mjs …`，在包根执行）与 agent 工具的 `flow_*`。
+读写入口只有两个：`flow` CLI（`node /mnt/d/Project/project-flow/packages/cli/bin/flow.mjs …`，在包根执行）与 agent 工具的 `flow_*`。
 **不要手写台账 JSON。** 根台账不代管本包任务，本包也不改根台账的门禁定义。
 
 ## 3 门禁
@@ -43,11 +43,12 @@
 
 | id | 阶段 | 作用 |
 |---|---|---|
-| `precommit` | commit | 空白字符、决策阻塞、任务归档、描述漂移 |
+| `precommit` | commit | 空白字符、决策阻塞、任务归档、描述漂移、`self-check`（假绿自检）、`float-contract` 表新鲜度 |
 | `tests` | commit | 本包测试（命令见下方说明，耗时以实测为准，不在文档里追写死数字） |
 | `staged-files` | commit | 暂存区必须落在允许的路径前缀内 |
 | `session-open` | manual | 要求会话心跳活跃 |
 | `release` | release | 占位：未定义发布基线标记，保持关闭 |
+| `tests-fast` | manual | 作用域测试选择器：**仅内循环**，不构成「已验」。命中 `tests/fixtures/`、`cases/`、`templates/`、`scripts/`、`bin/`、`package.json` 时自动升级全量；选不出测试时 exit 2 而非静默通过 |
 
 为什么 tests 门禁不直接写 `node --test`：
 
@@ -59,9 +60,9 @@
 跑门禁（在包根）：
 
 ```bash
-node /mnt/d/Project/project-flow/bin/flow.mjs gate run precommit
-node /mnt/d/Project/project-flow/bin/flow.mjs gate run tests
-node /mnt/d/Project/project-flow/bin/flow.mjs doctor --json
+node /mnt/d/Project/project-flow/packages/cli/bin/flow.mjs gate run precommit
+node /mnt/d/Project/project-flow/packages/cli/bin/flow.mjs gate run tests
+node /mnt/d/Project/project-flow/packages/cli/bin/flow.mjs doctor --json
 ```
 
 `gate install-hook` 可把 commit 阶段门禁绑到 git pre-commit，本包默认不装，由操作者显式开启。
