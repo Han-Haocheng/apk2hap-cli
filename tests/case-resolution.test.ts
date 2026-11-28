@@ -11,7 +11,7 @@
  *   c) <cwd>/cases/<value> → <cwd>/<value>
  *   d) 兜底 <codeRoot>/cases/<value>：命中时必须往 stderr 提示，且 JSON casesSource=codeRoot
  * 全部未命中 → exit 2，stderr 列出所有尝试过的路径，并提示 --list / --cases-dir。
- * 另含 apk2hap --version 的格式、退出码与安装路径。
+ * 另含 apk2hap --version 的格式、退出码、安装路径与次行构建标识。
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -214,7 +214,7 @@ test('全未命中：exit 2，报错列出所有尝试过的路径并提示 --li
   assert.ok(absolute.stderr.includes('case.json'), '报错应说明缺 case.json：' + absolute.stderr);
 });
 
-test('--version：exit 0，输出 apk2hap-cli <version> (<安装路径>)', () => {
+test('--version：exit 0，首行 apk2hap-cli <version> (<安装路径>)，次行 build 标识', () => {
   const res = spawnSync(process.execPath, [join(repoRoot, 'bin', 'apk2hap.mjs'), '--version'], {
     cwd: repoRoot,
     encoding: 'utf8',
@@ -222,10 +222,15 @@ test('--version：exit 0，输出 apk2hap-cli <version> (<安装路径>)', () =>
   });
   assert.equal(res.status, 0, String(res.stderr));
   const version = (JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')) as { version: string }).version;
-  assert.equal((res.stdout ?? '').trim(), 'apk2hap-cli ' + version + ' (' + repoRoot + ')');
-  const line = (res.stdout ?? '').trim();
+  const lines = (res.stdout ?? '').trim().split('\n');
+  // 首行钉格式；次行只看「存在 build 行」，不写死 sha —— 它随每次提交变化，写死就等于每次提交都得改断言。
+  const line = lines[0] ?? '';
+  assert.equal(line, 'apk2hap-cli ' + version + ' (' + repoRoot + ')');
   assert.ok(line.startsWith('apk2hap-cli '), '应以 apk2hap-cli 开头：' + line);
   assert.ok(line.endsWith(' (' + repoRoot + ')'), '应以 (<安装路径>) 结尾：' + line);
+  assert.ok(lines.length >= 2, '--version 应有次行构建标识：' + JSON.stringify(lines));
+  assert.match(lines[1] ?? '', /^build (?:source（未构建）|[0-9a-f]{12,40}|unknown)(?:（工作树有改动）)?$/,
+    '次行应是 build <gitSha> / build source（未构建）：' + String(lines[1]));
   assert.equal(res.stderr, '', '--version 不应往 stderr 写内容');
 });
 

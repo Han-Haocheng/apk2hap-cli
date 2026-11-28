@@ -14,10 +14,13 @@
  *      的 .ts 一律改写为 .js；改写后仍残留 .ts 说明符即失败（不产出半成品）；
  *   3. bin/apk2hap.mjs 复制到 dist/bin，并把「只认 .ts 入口」的两处字面量改成 .js，
  *      使 dist/bin 从 dist/cli 扫描 .js 子命令；找不到预期片段就报错，不静默产出坏包；
- *   4. 每次先删 dist/ 再写，写入顺序固定（目录项排序），产物确定性：同输入两次构建逐字节一致。
+ *   4. 每次先删 dist/ 再写，写入顺序固定（目录项排序），产物确定性：同输入两次构建逐字节一致；
+ *   5. 最后写 dist/build-info.json = { name, version, gitSha, dirty }（不含时间戳/随机值），
+ *      让 npm 装出来的包能自报「哪一次构建」，`apk2hap --version` 第二行直接显示。
  *
  * 用法：node scripts/build-dist.mjs（npm pack / npm publish 前由 prepack 自动调用）
  */
+import { spawnSync } from 'node:child_process';
 import { stripTypeScriptTypes } from 'node:module';
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -68,6 +71,37 @@ function emit(sourceFile, targetFile) {
   return Buffer.byteLength(code);
 }
 
+/** git 只读探测：拿不到就返回 null，绝不因 git 缺失、不在仓库里或非零退出而让构建失败。 */
+function git(args) {
+  try {
+    const result = spawnSync('git', ['-C', PKG_ROOT, ...args], { encoding: 'utf8', timeout: 30000 });
+    if (result.error !== undefined && result.error !== null) return null;
+    if (result.status !== 0) return null;
+    return result.stdout ?? '';
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 构建标识 { name, version, gitSha, dirty }：
+ *   gitSha = git rev-parse --short=12 HEAD（读不到写 'unknown'）；
+ *   dirty  = 包根是否有未提交改动（git status --porcelain 有输出即 true）。
+ * 刻意不写时间戳/随机值：tests/dist-build.test.ts 钉死「同输入两次构建逐字节一致」，
+ * 树状态不变时本文件也必须字节不变（若要时间，只能走 SOURCE_DATE_EPOCH 且默认不写）。
+ */
+function buildInfo() {
+  const pkg = JSON.parse(readFileSync(join(PKG_ROOT, 'package.json'), 'utf8'));
+  const sha = (git(['rev-parse', '--short=12', 'HEAD']) ?? '').trim();
+  const status = git(['status', '--porcelain', '--', PKG_ROOT]);
+  return {
+    name: typeof pkg.name === 'string' ? pkg.name : '',
+    version: typeof pkg.version === 'string' ? pkg.version : '',
+    gitSha: /^[0-9a-f]{12,40}$/.test(sha) ? sha : 'unknown',
+    dirty: status === null ? false : status.trim() !== '',
+  };
+}
+
 rmSync(DIST_ROOT, { recursive: true, force: true });
 
 const summary = {};
@@ -91,7 +125,12 @@ for (const [from, to] of BIN_REWRITES) {
 mkdirSync(dirname(BIN_TARGET), { recursive: true });
 writeFileSync(BIN_TARGET, bin, 'utf8');
 
+// 构建标识落 dist 根：dist 形态下 dist/bin 的上一级就是 dist，--version 从同目录读它。
+const info = buildInfo();
+writeFileSync(join(DIST_ROOT, 'build-info.json'), JSON.stringify(info, null, 2) + '\n', 'utf8');
+
 const total = summary.cli.files + summary.src.files;
 process.stdout.write(
-  'build-dist: dist/ 就绪 — cli ' + summary.cli.files + ' 个、src ' + summary.src.files + ' 个（共 ' + total + ' 个 .js），bin/apk2hap.mjs 已改写入口后缀\n',
+  'build-dist: dist/ 就绪 — cli ' + summary.cli.files + ' 个、src ' + summary.src.files + ' 个（共 ' + total + ' 个 .js），bin/apk2hap.mjs 已改写入口后缀，build-info.json 记录 build ' +
+    info.gitSha + (info.dirty ? '（工作树有改动）' : '') + '\n',
 );

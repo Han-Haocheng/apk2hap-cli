@@ -23,7 +23,8 @@ const USAGE = [
   '做什么：npm pack → 装到临时 prefix → 在临时"用户工程"目录下断言：',
   '  1) --list 条目数与源码树一致  2) --help / extract-closure --help / detect-stack --help 均 rc=0 且非空',
   '  3) --list 里没有"用途尚未登记"兜底描述  4) 跑一条真实 case 的 adapt,diff 两阶段（--no-case 跳过）',
-  '  5) 跑完后安装包目录内没有出现 out/（不得污染安装目录）',
+  '  5) --version 次行是构建标识 build <sha> 而不是 source（证明 dist 带上了 build-info.json）',
+  '  6) 跑完后安装包目录内没有出现 out/（不得污染安装目录）',
   '退出码：0 通过 / 1 断言失败 / 2 用法或前置错误',
 ].join('\n');
 
@@ -84,6 +85,14 @@ try {
     const r = run(bin, args, proj);
     record(id, r.code === 0 && r.out.trim().length > 0, 'rc=' + r.code + ' bytes=' + r.out.length);
   }
+
+  // 5b) --version：首行是版本契约，次行必须是构建标识。安装形态没有 git 仓库，gitSha 允许是 unknown，
+  //      但绝不能是 source —— 那说明打包时漏了 dist/build-info.json，用户又回到「不知道装的是哪一版」。
+  const verRun = run(bin, ['--version'], proj);
+  const verLines = verRun.out.trim().split('\n');
+  const buildMark = verLines[1] ?? '';
+  record('version-has-build', verRun.code === 0 && buildMark.startsWith('build ') && !buildMark.includes('source'),
+    'rc=' + verRun.code + ' 次行=' + (buildMark || '（无）'));
 
   // 6) 真实 case 两阶段（只有它能证明 stage 子进程、dist 脚本映射、产物落点都对）
   if (withCase) {

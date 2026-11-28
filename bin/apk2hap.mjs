@@ -4,7 +4,8 @@
  *
  * 用法：
  *   apk2hap --list              以 JSON 列出全部子命令（name / description / file）
- *   apk2hap --version           打印版本与安装路径（apk2hap-cli <version> (<path>)）
+ *   apk2hap --version           打印版本、安装路径与构建标识
+ *                               （首行 apk2hap-cli <version> (<path>)，次行 build <gitSha>）
  *   apk2hap --help              打印可用子命令表
  *   apk2hap <cmd> [...args]     转发到同包 cli/<cmd>.ts，透传参数与退出码
  *
@@ -29,15 +30,41 @@ const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const cliDir = join(pkgRoot, 'cli')
 
 /**
- * --version 用的版本号与安装/代码路径：版本读 pkgRoot/package.json，读不出就兜底 0.0.0
- * （版本输出不能因为元数据坏掉而失败）；路径即本文件上一级的包根。
+ * --version 用的版本号与安装/代码路径：版本读 pkgRoot/package.json；读不出时用构建标识里的
+ * version（安装形态的 dist/ 里没有 package.json），再兜底 0.0.0 —— 版本输出不能因为元数据坏掉而失败。
  */
-function version() {
+function version(fallback) {
   try {
     const parsed = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8'))
     if (parsed && typeof parsed.version === 'string' && parsed.version.trim() !== '') return parsed.version.trim()
   } catch {}
+  if (typeof fallback === 'string' && fallback.trim() !== '') return fallback.trim()
   return '0.0.0'
+}
+
+/**
+ * 构建标识：scripts/build-dist.mjs 写出的 build-info.json（{ name, version, gitSha, dirty }）。
+ * 两处布局都认：源码树的 <pkgRoot>/dist/build-info.json 与 dist 形态的 <pkgRoot>/build-info.json
+ * （dist/bin 的上一级就是 dist）。读不到返回 null，不报错、不影响退出码。
+ */
+function buildInfo() {
+  for (const file of [join(pkgRoot, 'dist', 'build-info.json'), join(pkgRoot, 'build-info.json')]) {
+    let parsed
+    try {
+      parsed = JSON.parse(readFileSync(file, 'utf8'))
+    } catch {
+      continue
+    }
+    if (parsed && typeof parsed === 'object') return parsed
+  }
+  return null
+}
+
+/** --version 第二行：build <gitSha>（工作树有改动）；没有构建标识时直说这是源码树。 */
+function buildLine(info) {
+  if (info === null) return 'build source（未构建）'
+  const sha = typeof info.gitSha === 'string' && info.gitSha.trim() !== '' ? info.gitSha.trim() : 'unknown'
+  return 'build ' + sha + (info.dirty === true ? '（工作树有改动）' : '')
 }
 
 const SPEC_ENV = 'APK2HAP_TOOLS_SPEC'
@@ -176,7 +203,7 @@ function printHelp(list) {
     '  apk2hap <cmd> [...args]   执行子命令（等价于 node cli/<cmd>.ts ...）',
     '  apk2hap --list            以 JSON 列出全部子命令',
     '  apk2hap --help            打印本帮助',
-    '  apk2hap --version         打印版本与安装路径（apk2hap-cli <version> (<path>)）',
+    '  apk2hap --version         打印版本、安装路径与构建标识（次行 build <gitSha>）',
     '',
     '子命令（' + list.length + '）：',
   ]
@@ -188,8 +215,11 @@ const [first, ...rest] = process.argv.slice(2)
 
 // --version 在分发器里显式处理：不处理就会被当成未知子命令 exit 2。
 // 先把 commands() 推迟到版本分支之后：安装形态可能只有 dist/ 没有 cli/，读它不该拦住版本输出。
+// 第二行是构建标识：dist 装出来的包靠它自报「哪一版」，源码树直跑则是 build source（未构建）。
 if (first === '--version' || first === '-v') {
-  process.stdout.write('apk2hap-cli ' + version() + ' (' + pkgRoot + ')\n')
+  const info = buildInfo()
+  const declared = info !== null && typeof info.version === 'string' ? info.version : ''
+  process.stdout.write('apk2hap-cli ' + version(declared) + ' (' + pkgRoot + ')\n' + buildLine(info) + '\n')
   process.exit(0)
 }
 
