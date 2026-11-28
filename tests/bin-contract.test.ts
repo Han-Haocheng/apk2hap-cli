@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -20,6 +20,9 @@ const cliDir = join(repoRoot, 'cli');
 /** 拆包后 30/32 个 cli 文件头被改写成这类文本：这是路径，不是用途。 */
 const DEGRADED_MARKERS = ['兼容 wrapper', '实现位于'];
 
+/** bin 的兜底文案前缀：三层都取不到用途时才会出现，出现即说明解析链全废。 */
+const FALLBACK_MARK = '用途说明尚未登记';
+
 interface RunResult {
   code: number | null;
   stdout: string;
@@ -33,10 +36,14 @@ interface CommandRecord {
 }
 
 function runBin(args: string[]): RunResult {
+  // 显式剔除 spec 路径覆盖：本地/CI 的 APK2HAP_TOOLS_SPEC 会改掉 --list 输出，断言只认仓内默认路径。
+  const env = { ...process.env };
+  delete env.APK2HAP_TOOLS_SPEC;
   const res = spawnSync(process.execPath, [binPath, ...args], {
     cwd: repoRoot,
     encoding: 'utf8',
-    timeout: 120000,
+    timeout: 15000,
+    env,
   });
   return { code: res.status, stdout: res.stdout ?? '', stderr: res.stderr ?? '' };
 }
@@ -75,7 +82,13 @@ test('--list：exit 0，条目集合与 cli/*.ts 文件集合一一对应', () =
   }
 });
 
-test('--list：每条 description 都是用途描述（非空、不含拆包 wrapper 标记）', () => {
+test('--list：每条 description 都是用途描述（非空、不含拆包 wrapper 标记、不落兜底文案）', () => {
+  const binSource = readFileSync(binPath, 'utf8');
+  assert.ok(
+    binSource.includes(FALLBACK_MARK),
+    '兜底文案基线漂移：bin 已不含「' + FALLBACK_MARK + '」，同步更新本断言',
+  );
+
   const list = listCommands();
   assert.ok(list.length > 0);
   for (const cmd of list) {
@@ -92,6 +105,11 @@ test('--list：每条 description 都是用途描述（非空、不含拆包 wra
       description,
       /^(?:\.{0,2}\/)?(?:src|cli)\/\S+\.(?:ts|mjs|js)$/,
       cmd.name + ' 的 description 只剩一个文件路径：' + description,
+    );
+    assert.equal(
+      description.startsWith(FALLBACK_MARK),
+      false,
+      cmd.name + ' 的 description 落到兜底文案（spec/cli/src 三层全废）：' + description,
     );
   }
 });

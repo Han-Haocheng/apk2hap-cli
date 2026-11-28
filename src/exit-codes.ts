@@ -11,19 +11,11 @@
  * 改动任一码的数值或语义 = 契约变更：先改契约，再改本文件。
  */
 
-/** 退出码并集：0/1/2 通用 + 3/4 工具特定 + 5/6 栈判定。 */
-export type ExitCode = 0 | 1 | 2 | 3 | 4 | 5 | 6;
-
-/** 判定/路由入口唯一合法集合（gate-exit-codes.md §2.1）。 */
-export type GateExitCode = 0 | 1 | 2 | 5 | 6;
-
 /** 0 成功：工具可执行 / 检查通过。 */
 export const EXIT_OK = 0;
 /** 0 port：该阶段通过。 */
 export const EXIT_PASS = 0;
 
-/** 1 通用失败：检查未通过或执行错误。 */
-export const EXIT_FAILURE = 1;
 /** 1 检查失败（多数工具的既有命名）。 */
 export const EXIT_FAIL = 1;
 /** 1 读取或解析失败（reporting、adapters 既有命名）。 */

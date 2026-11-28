@@ -11,12 +11,13 @@
  * 本文件不列举命令、不复制任何业务逻辑，只做参数转发。
  *
  * description 解析链（按优先级，逐层兜底，绝不返回路径或空串）：
- *   1. 唯一真源 apk2hap-plugin-kit/tools-spec.json 的 description（可用 APK2HAP_TOOLS_SPEC 覆盖路径）
+ *   1. 唯一真源 apk2hap-plugin-kit/tools-spec.json 的 description
+ *      （APK2HAP_TOOLS_SPEC 设了就只用它：该路径读不出也不回落兄弟包，避免环境变量静默改掉 --list 输出）
  *   2. cli/<cmd>.ts 头部注释的第一条说明（前提是它不是拆包留下的 wrapper 标记）
  *   3. wrapper 头注释 `实现位于 src/...` 指向的真实实现文件头部注释
  *   4. 明确兜底文案：说明用途尚未登记并指向 `apk2hap <cmd> --help`
  * 拆包时 30/32 个 cli 文件头被改写成「兼容 wrapper：实现位于 src/...」，
- * 这类文本是路径而不是用途，describe() 一律拒绝，任何层命中都继续往下落。
+ * 这类文本是路径而不是用途，describe() 一律拒绝；三层（含 spec）走同一判定，任何层命中都继续往下落。
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
@@ -80,41 +81,51 @@ function purpose(text) {
     .trim()
 }
 
-/** tools-spec.json 的 name -> description；文件缺失/不可解析时返回空表，不影响 --list。 */
-function specDescriptions() {
-  const candidates = []
-  const env = process.env[SPEC_ENV]
-  if (typeof env === 'string' && env.trim() !== '') candidates.push(resolve(env.trim()))
-  candidates.push(resolve(pkgRoot, '..', 'apk2hap-plugin-kit', 'tools-spec.json'))
-  for (const candidate of candidates) {
-    let text
-    try {
-      text = readFileSync(candidate, 'utf8')
-    } catch {
-      continue
-    }
-    try {
-      const parsed = JSON.parse(text)
-      const table = new Map()
-      const tools = Array.isArray(parsed && parsed.tools) ? parsed.tools : []
-      for (const tool of tools) {
-        if (!tool || typeof tool.name !== 'string' || typeof tool.description !== 'string') continue
-        const name = tool.name.replace(/_/g, '-')
-        const description = tool.description.trim()
-        if (description && !table.has(name)) table.set(name, description)
-      }
-      return table
-    } catch {
-      continue
-    }
+/** 读一个 specs 文件并解析成 name -> description；文件缺失/不可解析时返回空表，不影响 --list。 */
+function readSpec(file) {
+  let text
+  try {
+    text = readFileSync(file, 'utf8')
+  } catch {
+    return new Map()
   }
-  return new Map()
+  try {
+    const parsed = JSON.parse(text)
+    const table = new Map()
+    const tools = Array.isArray(parsed && parsed.tools) ? parsed.tools : []
+    for (const tool of tools) {
+      if (!tool || typeof tool.name !== 'string' || typeof tool.description !== 'string') continue
+      const name = tool.name.replace(/_/g, '-')
+      const description = tool.description.trim()
+      if (description && !table.has(name)) table.set(name, description)
+    }
+    return table
+  } catch {
+    return new Map()
+  }
+}
+
+/**
+ * tools-spec.json 的 name -> description 表。
+ * APK2HAP_TOOLS_SPEC 是覆盖而不是「优先尝试」：设了就只读该路径，读不出也返回空表、不回落兄弟包；
+ * 未设时行为不变，只认同仓兄弟包。
+ */
+function specDescriptions() {
+  const env = process.env[SPEC_ENV]
+  const file =
+    typeof env === 'string' && env.trim() !== ''
+      ? resolve(env.trim())
+      : resolve(pkgRoot, '..', 'apk2hap-plugin-kit', 'tools-spec.json')
+  return readSpec(file)
 }
 
 /** 解析链见文件头；任何情况都返回非空、且不含 wrapper 标记的说明。 */
 function describe(name, file, spec) {
   const declared = spec.get(name)
-  if (typeof declared === 'string' && declared) return declared
+  if (typeof declared === 'string' && declared) {
+    const text = purpose(declared)
+    if (text && !isDegraded(text)) return text
+  }
 
   const note = headerNote(file)
   if (note && !isDegraded(note)) {
