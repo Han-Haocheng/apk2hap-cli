@@ -57,6 +57,53 @@ function writeFakeHvigor(hvigor: string, stdout: string, exitCode = 0): void {
   writeFileSync(join(hvigor, '@ohos', 'hvigor', 'bin', 'hvigor.js'), script, 'utf8');
 }
 
+/** 写一份带 signingConfigs（profile 指向不存在的 .p7b）的 build-profile.json5：v2 反馈 P1-5 的现场。 */
+function writeBuildProfile(project: string): void {
+  writeFileSync(join(project, 'build-profile.json5'), [
+    '{',
+    '  "app": {',
+    '    "signingConfigs": [',
+    '      {',
+    '        "name": "default",',
+    '        "type": "HarmonyOS",',
+    '        "material": {',
+    '          "profile": "./sign/auto_ohos_debug.p7b",',
+    '          "storeFile": "./sign/default.p12",',
+    '        },',
+    '      },',
+    '    ],',
+    '    "products": [ { "name": "default", "signingConfig": "default" } ],',
+    '  },',
+    '  "modules": [ { "name": "entry", "srcPath": "./entry" } ],',
+    '}',
+    '',
+  ].join('\n'), 'utf8');
+}
+
+/**
+ * 签名感知的假 hvigor：副本 build-profile.json5 还带 signingConfigs 就报
+ * 「Invalid profile value … .p7b」并退出 1，剥离后构建成功——模拟真实行为
+ * （tempdir 里的 .p7b 不被接受），不跑真构建。
+ */
+function writeSignAwareHvigor(hvigor: string): void {
+  const log = [
+    '> hvigor ERROR: Failed :entry:default@SignHap...',
+    "Error Message: Invalid profile value: 'auto_ohos_debug.p7b' is not a valid profile file.",
+  ].join('\n');
+  const script = [
+    "const { readFileSync } = require('node:fs');",
+    "let text = '';",
+    "try { text = readFileSync(process.cwd() + '/build-profile.json5', 'utf8'); } catch {}",
+    'if (/signingConfigs/.test(text)) {',
+    '  process.stdout.write(' + JSON.stringify(log) + ');',
+    '  process.exit(1);',
+    '}',
+    "process.stdout.write('BUILD SUCCESSFUL');",
+    '',
+  ].join('\n');
+  writeFileSync(join(hvigor, '@ohos', 'hvigor', 'bin', 'hvigor.js'), script, 'utf8');
+}
+
 /**
  * 最小工程：入口页 + 一个普通模块 + 工程根 oh_modules/@cpf-kmp-cmp/compose
  * （composeConfig.cmake 是 compose::skikobridge 的替身）+ 假 SDK 26.0.0/ets + 假 hvigor。
@@ -194,4 +241,66 @@ test('reachability-probe: CMake was-not-found 失败时给出 --include-oh-modul
   assert.equal(json.pass, false);
   assert.equal(json.hints.length, 1);
   assert.match(json.hints[0], /该 target 可能由 oh_modules 注入，试用 --include-oh-modules/);
+});
+
+test('reachability-probe: --strip-signing 后副本无 signingConfigs，签名类失败消失', (t) => {
+  const env = makeEnv(t);
+  writeBuildProfile(env.project);
+  writeSignAwareHvigor(env.hvigor);
+
+  const help = runProbe(['--help'], repoRoot);
+  assert.equal(help.code, 0);
+  assert.match(help.stdout, /--strip-signing/);
+
+  const { res, json } = runKeptJson(t, env, ['--strip-signing']);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  assert.equal(json.signing.stripped, true);
+  assert.match(String(json.signing.reason), /signingConfigs/);
+  assert.equal(json.signingErrors, 0, '剥离后不应再出现签名错误');
+  assert.equal(json.arktsErrors, 0);
+  assert.deepEqual(json.errors, []);
+  assert.equal(json.pass, true);
+
+  const copyProfile = readFileSync(join(json.workDir, 'build-profile.json5'), 'utf8');
+  assert.doesNotMatch(copyProfile, /signingConfig/, '副本应已剥离 signingConfigs 与其引用');
+  const sourceProfile = readFileSync(join(env.project, 'build-profile.json5'), 'utf8');
+  assert.match(sourceProfile, /signingConfigs/, '产品树配置不应被改写');
+});
+
+test('reachability-probe: 未开 --strip-signing 时签名类失败进 signingErrors 而非 arktsErrors', (t) => {
+  const env = makeEnv(t);
+  writeBuildProfile(env.project);
+  writeFakeHvigor(env.hvigor, [
+    'Error Message: Use explicit types instead of "any" (arkts-no-any-unknown) At File: /tmp/probe/entry/src/main/ets/model/Extra.ets:1:2',
+    '> hvigor ERROR: Failed :entry:default@SignHap...',
+    "Error Message: Invalid profile value: 'auto_ohos_debug.p7b' is not a valid profile file.",
+    '',
+  ].join('\n'), 1);
+
+  const { res, json } = runKeptJson(t, env);
+  assert.equal(res.code, 1, '有错误时退出码仍非 0');
+  assert.equal(json.signing.stripped, false);
+  assert.equal(json.signingErrors, 1, '签名失败应单列');
+  assert.equal(json.arktsErrors, 1, '真实 ArkTS 违规仍计入，签名失败被扣除');
+  assert.equal(json.errors.length, 2, 'errors[] 保留全部条目（向后兼容）');
+  assert.equal(json.pass, false);
+  assert.ok(json.hints.some((hint: string) => /--strip-signing/.test(hint)));
+  assert.match(readFileSync(join(json.workDir, 'build-profile.json5'), 'utf8'), /signingConfigs/, '未开开关时副本配置不改写');
+});
+
+test('reachability-probe: 仅含 build-profile.json5 的配置错误不算签名类', (t) => {
+  const env = makeEnv(t);
+  writeBuildProfile(env.project);
+  writeFakeHvigor(env.hvigor, [
+    '> hvigor ERROR: Failed :entry:default@CompileArkTS...',
+    "Error Message: Cannot read property 'products' of undefined At File: /tmp/probe/build-profile.json5:5:3",
+    '',
+  ].join('\n'), 1);
+
+  const { res, json } = runKeptJson(t, env);
+  assert.equal(res.code, 1);
+  assert.equal(json.signingErrors, 0, '仅有配置路径的错误不得归签名桶');
+  assert.equal(json.arktsErrors, 1, '仍留在 ArkTS 桶，不被静默降级');
+  assert.equal(json.errors.length, 1);
+  assert.equal(json.signing.stripped, false);
 });

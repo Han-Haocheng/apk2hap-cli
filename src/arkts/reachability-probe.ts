@@ -20,7 +20,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { spawnSync } from 'node:child_process';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
-import { COPY_SKIP_NAMES, copyProjectTree } from './probe-copy.ts';
+import { COPY_SKIP_NAMES, copyProjectTree, isSigningFailure, stripSigningConfigs } from './probe-copy.ts';
 
 const USAGE = [
   '用法：',
@@ -41,13 +41,16 @@ const USAGE = [
   '  --keep            保留临时副本（默认清理）',
   '  --include-oh-modules  连 oh_modules 一起复制（默认排除；CMake 靠 oh_modules 注入',
   '                        composeConfig.cmake 的 target 时需要）',
+  '  --strip-signing   复制后剥离副本 build-profile.json5 的 signingConfigs（默认关）',
+  '                    临时副本里用不了产品树签名材料时，用它把签名问题与 ArkTS 错误分开',
   '  --help, -h        显示本帮助',
   '',
   '输出（默认，供 cli/port.ts 解析）：',
   '  探针模块数: <n>',
   '  注入 <已复制>/<源内总数>  （未被复制进副本、因而不在可达图里的 .ets 逐条列名）',
-  '  ArkTS 错误数: <n>（全量可达）',
+  '  ArkTS 错误数: <n>（全量可达；已扣除签名/profile 类失败）',
   '  其中 WARN 级: <n>   （仅当有 WARN 级 arkts 违规时打印）',
+  '  签名错误数: <n>   （仅当有 profile/signing 类失败时打印；JSON 里是 signingErrors）',
   '  前 10 条： ...',
   '  门禁: PASS|FAIL',
   '',
@@ -55,7 +58,7 @@ const USAGE = [
 ].join('\n');
 
 const VALUE_OPTS = new Set(['project', 'src', 'entry', 'sdk', 'hvigor', 'report']);
-const BOOL_OPTS = new Set(['json', 'keep', 'help', 'include-oh-modules']);
+const BOOL_OPTS = new Set(['json', 'keep', 'help', 'include-oh-modules', 'strip-signing']);
 
 /** 副本复制时默认排除的目录名（--include-oh-modules 时放行 oh_modules）。 */
 // 跳过目录名单一真源：./probe-copy.ts（探针拷贝与单测共用）
@@ -63,6 +66,10 @@ const BOOL_OPTS = new Set(['json', 'keep', 'help', 'include-oh-modules']);
 /** CMake 在找 compose::skikobridge 这类 target 时失败，通常是因为该 target 由 oh_modules 注入。 */
 const OH_MODULES_HINT =
   'CMake 配置失败且错误含 was not found：该 target 可能由 oh_modules 注入，试用 --include-oh-modules';
+
+/** 签名/profile 类失败被单列时的提示（v2 外部反馈 P1-5：签名失败曾被计成 arktsErrors）。 */
+const STRIP_SIGNING_HINT =
+  '签名/profile 类失败已单列 signingErrors（不计入 arktsErrors）：副本用不了产品树签名材料时，加 --strip-signing';
 
 const ANSI = /\x1b\[[0-9;]*[A-Za-z]/g;
 const WARN_FILE = /ArkTS:WARN File:\s+(.+?):(\d+):(\d+)\s*$/;
@@ -240,6 +247,7 @@ if (!isDirectory(srcDir) || !isFile(entryPage)) {
 const jsonOut = args.json === true;
 const keep = args.keep === true;
 const includeOhModules = args['include-oh-modules'] === true;
+const stripSigning = args['strip-signing'] === true;
 const copySkipNames = includeOhModules
   ? COPY_SKIP_NAMES.filter((name) => name !== 'oh_modules')
   : COPY_SKIP_NAMES;
@@ -252,6 +260,10 @@ try {
   work = join(tmpdir(), 'arkts-probe-' + process.pid);
   // verbatimSymlinks：符号链接按原样保留，否则副本里 importer 实体化会让 OhmUrl 解析出假阳性
   copyProjectTree(project, work, { skipNames: copySkipNames });
+
+  // 1a) --strip-signing：摘掉副本里的签名配置（tempdir 里 .p7b 通常不可用，v2 反馈 P1-5）
+  let signing: { stripped: boolean; reason?: string } = { stripped: false };
+  if (stripSigning) signing = stripSigningConfigs(work);
 
   // 1b) 注入覆盖面：源工程里的 .ets 有多少真的进了副本（被复制过滤掉的会进 missing）
   const sourceEts = walkEts(srcDir).filter((file) => !file.split(sep).includes('__reachability__'));
@@ -305,14 +317,27 @@ try {
   const log = (res.stdout ?? '') + (res.stderr ?? '') +
     (spawnError === null ? '' : '\n[reachability-probe] 无法启动 hvigor：' + spawnError + '\n');
 
-  // 5) 报告（ERROR + WARN 级 arkts 违规都算）
+  // 5) 报告（ERROR + WARN 级 arkts 违规都算；签名/profile 类失败另开一桶）
   const rules = countRules(log);
   const errors = parseErrors(log);
-  const total = errors.length;
-  const warnCount = errors.filter((error) => error.level === 'WARN').length;
-  const ok = res.status === 0 && spawnError === null && total === 0;
+  // 带 arkts-* 规则名的条目一律留在 ArkTS 桶，只有「没有规则名 + 文本像签名失败」的才搬走；
+  // 判据表见 probe-copy.ts 的 SIGNING_ERROR_PATTERNS（文本匹配，可能误伤配置类错误）。
+  const signingFailures = errors.filter((error) => error.rule === '?' && isSigningFailure(error.message + ' ' + error.file));
+  const arktsFailures = errors.filter((error) => !signingFailures.includes(error));
+  const total = arktsFailures.length;
+  const signingErrorCount = signingFailures.length;
+  const warnCount = arktsFailures.filter((error) => error.level === 'WARN').length;
+  const ok = res.status === 0 && spawnError === null && total === 0 && signingErrorCount === 0;
   const hints: string[] = [];
   if (!ok && /was not found/i.test(log)) hints.push(OH_MODULES_HINT);
+  if (!stripSigning && signingErrorCount > 0) hints.push(STRIP_SIGNING_HINT);
+  if (!signing.stripped && signingErrorCount > 0) {
+    signing = {
+      ...signing,
+      reason: (signing.reason === undefined ? '' : signing.reason + '；') +
+        '签名类失败已单列 signingErrors（' + signingErrorCount + ' 条），副本配置未改写',
+    };
+  }
 
   const payload = {
     project,
@@ -327,6 +352,8 @@ try {
     ohModulesIncluded: includeOhModules,
     hints,
     arktsErrors: total,
+    signingErrors: signingErrorCount,
+    signing,
     warnArktsErrors: warnCount,
     pass: ok,
     rules: Object.fromEntries(sortedRules(rules)),
@@ -348,6 +375,9 @@ try {
       if (missing.length > 10) console.log('  … 其余 ' + (missing.length - 10) + ' 个见 --json 的 missing');
     }
     console.log('ArkTS 错误数: ' + total + (total === 0 ? '（全量可达）' : ''));
+    if (signingErrorCount > 0) {
+      console.log('签名错误数: ' + signingErrorCount + '（已单列，见 --json 的 signingErrors）');
+    }
     if (warnCount > 0) console.log('其中 WARN 级: ' + warnCount);
     if (rules.size > 0) {
       for (const [rule, count] of sortedRules(rules)) {
