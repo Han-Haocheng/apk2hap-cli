@@ -32,7 +32,7 @@ interface Report {
   pass: boolean;
   casesSource: string;
   caseDir: string;
-  stages: Array<{ name: string; status: string }>;
+  stages: Array<{ name: string; status: string; exitCode?: number | null; summary?: string; logPath?: string }>;
 }
 
 const baseEnv: NodeJS.ProcessEnv = Object.assign({}, process.env);
@@ -274,5 +274,54 @@ test('--cases-dir 指向不存在的目录：exit 2，报错点名该目录且�
   assert.ok(firstIdx >= 0, 'cases-dir 候选应出现在候选清单里：' + res.stderr);
   assert.ok(firstIdx < lineOf(join(elsewhere, 'cases', 'ghost')), 'cases-dir 候选必须排在 cwd 候选之前');
   assert.ok(firstIdx < lineOf(join(root, 'cases', 'ghost')), 'cases-dir 候选必须排在 codeRoot 候选之前');
+});
+
+// ---------------------------------------------------------------------------
+// P0-4：环境错误必须报到 stderr（不许 rc=1 且全空）
+// ---------------------------------------------------------------------------
+
+test('P0-4 $APK2HAP_CODE_ROOT 配错：exit 2，stderr 非空且点名 env 与「已尝试」', (t) => {
+  const elsewhere = madeTmp(t, 'apk2hap-bad-env-');
+  const bogus = join(madeTmp(t, 'apk2hap-not-a-root-'), 'nowhere');
+  const env = Object.assign({}, baseEnv, { APK2HAP_CODE_ROOT: bogus });
+
+  const res = runCase(repoRoot, elsewhere, ['--case', 'ghost', '--json'], env);
+  assert.equal(res.code, 2, '环境/用法类错误应是 exit 2（事故里是 1）：' + res.stdout + res.stderr);
+  assert.notEqual(res.stderr.trim(), '', 'stderr 不能是空的（这正是 P0-4 的事故形态）');
+  assert.match(res.stderr, /APK2HAP_CODE_ROOT/, 'stderr 要点名 env：' + res.stderr);
+  assert.match(res.stderr, /已尝试/, 'stderr 要带「已尝试」清单：' + res.stderr);
+  assert.ok(res.stderr.includes(bogus), 'stderr 要点名配错的路径：' + res.stderr);
+  assert.equal(res.stdout.trim(), '', '环境错误不该往 stdout 吐报告');
+});
+
+// ---------------------------------------------------------------------------
+// P0-3 兜底：cases/ 项哪里都不存在 → fail-closed，并列出四种候选基准
+// ---------------------------------------------------------------------------
+
+test('P0-3 兜底 cases/ 项全不存在：fail-closed，报错列 cwd/--case 目录/casesDir/codeRoot 四候选', (t) => {
+  const root = makeSandbox(t);
+  const external = madeTmp(t, 'apk2hap-ext-root-');
+  const elsewhere = madeTmp(t, 'apk2hap-elsewhere-');
+  put(join(external, 'ghost-script', 'case.json'), JSON.stringify({
+    schemaVersion: 1, id: 'ghost-script', title: '缺 cases/ 脚本', lang: 'jvm', mode: 'stages',
+    stages: [{ name: 'prepare', title: '缺脚本', argv: ['node', 'cases/ghost-script/prepare.mjs'], optional: false }],
+  }, null, 2) + String.fromCharCode(10));
+
+  const res = runCase(root, elsewhere, ['--case', 'ghost-script', '--cases-dir', external, '--json']);
+  assert.equal(res.code, 1, res.stdout + res.stderr);
+  const stage = res.report.stages[0];
+  assert.equal(stage.status, 'FAIL');
+  assert.equal(stage.exitCode, null, '路径解析不出来时不该真的 spawn 一个不存在的文件');
+  const log = readFileSync(join(elsewhere, String(stage.logPath)), 'utf8');
+  assert.match(log, /stage 路径无法解析/, '日志要说明是 stage 路径解析失败：' + log);
+  const candidates: Array<[string, string]> = [
+    ['cwd', join(elsewhere, 'cases', 'ghost-script', 'prepare.mjs')],
+    ['--case 目录', join(external, 'ghost-script', 'ghost-script', 'prepare.mjs')],
+    ['casesDir', join(external, 'ghost-script', 'prepare.mjs')],
+    ['codeRoot', join(root, 'cases', 'ghost-script', 'prepare.mjs')],
+  ];
+  for (const [label, path] of candidates) {
+    assert.ok(log.includes(path), '日志应列出候选 ' + label + '：' + path + String.fromCharCode(10) + log);
+  }
 });
 

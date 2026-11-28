@@ -21,7 +21,18 @@ import { fileURLToPath } from 'node:url';
 import { codeRoot, isToolScriptPath, resolveToolScript } from '../repo-root.ts';
 import { EXIT_FAIL, EXIT_NOT_READY, EXIT_OK, EXIT_USAGE } from '../exit-codes.ts';
 
-const repoRoot = codeRoot();
+/**
+ * 代码包根：延迟到真正用到时才解析（P0-4）。
+ *
+ * codeRoot() 在 $APK2HAP_CODE_ROOT 配错时会抛（报文形如「repo-root: …；已尝试：…」）。在模块顶层
+ * 调用它等于把异常抛在 import 阶段——调用方只看到 rc=1 与空输出，真因埋在栈里，只能靠直接 import 复现。
+ * 延迟到 main() 内部解析，就能由入口 catch 统一写 stderr，并按「环境/用法错误」exit 2。
+ */
+let codeRootCache: string | null = null;
+function repoRootPath(): string {
+  if (codeRootCache === null) codeRootCache = codeRoot();
+  return codeRootCache;
+}
 
 /**
  * 调用者 cwd：运行产物（out/logs、out/case/<id>、默认报告）一律落这里。
@@ -49,7 +60,7 @@ function outPath(path: string): string {
  */
 function toolDataPath(value: string): string {
   if (value === '' || value.startsWith('-') || isAbsolute(value) || isOutRelative(value)) return value;
-  const inPackage = resolve(repoRoot, value);
+  const inPackage = resolve(repoRootPath(), value);
   return existsSync(inPackage) ? inPackage : value;
 }
 
@@ -58,10 +69,56 @@ function toolDataPath(value: string): string {
  * 用于 case.json 里声明的上游路径、产物目录等「工具数据」，保证同一条 case 换个 cwd 结果不变。
  * 用户输入（--case / --refs / --sdk / --hvigor / --report、以及对应 env）仍按 cwd 解析，见各 handler。
  */
-function toolPath(path: string, base: string = repoRoot): string {
+interface StagePathContext {
+  /** 调用者 cwd：诊断候选之一（也是「外部语料就放在 ./cases 下」的天然基准）。 */
+  cwd: string;
+  /** --case 解析出的案例目录（绝对路径）。 */
+  caseDir: string;
+  /** 语料根：--cases-dir/$APK2HAP_CASES_DIR 优先，否则由案例目录推导（<root>/cases/<id> → <root>/cases）。 */
+  casesDir: string;
+}
+
+/** argv 项是否属于「case 语料」相对路径（cases/ 前缀；绝对路径、参数值都不算）。 */
+function isCasesRelativePath(value: string): boolean {
+  return value !== '' && !isAbsolute(value) && /^cases[\\/]/.test(value);
+}
+
+/**
+ * stage argv 里 `cases/…` 相对项的解析（P0-3：外部语料被工具自带同名 case 抢走的事故）。
+ *
+ * 旧行为走 toolDataPath：只认代码包根，于是 `--case /my/cases/foo` 里写的
+ * `cases/foo/prepare.mjs` 仍落到 `<codeRoot>/cases/foo/prepare.mjs` —— 跑的是工具自带的同名 case
+ * （日志首行 `# 命令: node …/apk2hap-cli/cases/foo/prepare.mjs`），随后在只读的安装目录里 EROFS。
+ *
+ * 现在的顺序（第一个存在者胜）：
+ *   1) <casesDir>/<rest>  语料根优先：外部语料、调用者 cwd 语料、工具自带语料都从这里起算；
+ *   2) <codeRoot>/<item>  工具自带语料兜底（源码树与安装形态同一套，仍按包根解析）。
+ * 两个都不存在就 fail-closed 抛错，并把四种可能基准（cwd、--case 目录、casesDir、codeRoot）逐条列出，
+ * 不许再静默换成工具自带的那份。非 cases/ 前缀的项继续走 toolDataPath，行为不变。
+ */
+function resolveStagePath(item: string, ctx: StagePathContext): string {
+  const rest = stripCasesPrefix(item);
+  const viaCases = join(ctx.casesDir, rest);
+  const viaCodeRoot = join(repoRootPath(), item);
+  if (existsSync(viaCases)) return viaCases;
+  if (existsSync(viaCodeRoot)) return viaCodeRoot;
+  throw new Error([
+    'stage 路径无法解析：' + item + '（四种基准都不含它）',
+    '  a) cwd：' + join(ctx.cwd, item),
+    '  b) --case 目录：' + join(ctx.caseDir, rest),
+    '  c) casesDir：' + viaCases,
+    '  d) codeRoot：' + viaCodeRoot,
+    '  实际查找顺序：c → d；外部语料用 --cases-dir <dir> 指定语料根，或用 --case <绝对路径> 指明案例目录',
+  ].join('\n'));
+}
+
+function toolPath(path: string, base: string = repoRootPath()): string {
   return isAbsolute(path) ? path : resolve(base, path);
 }
-const CASES_DIR = join(repoRoot, 'cases');
+/** 工具自带语料根（<codeRoot>/cases）：延迟解析，理由同 repoRootPath()。 */
+function toolCasesDir(): string {
+  return join(repoRootPath(), 'cases');
+}
 const DEFAULT_REFS = '/mnt/d/Project/legado-with-MD3/.refs';
 const DEFAULT_SDK = '/mnt/d/Project/legado-with-MD3/.ohos-sdk/linux';
 const DEFAULT_HVIGOR = '/mnt/d/Project/legado-with-MD3/.ohos-tools/node_modules';
@@ -318,9 +375,45 @@ function firstMeaningfulLine(text: string): string {
   return '(无输出)';
 }
 
+/** stderr 末 n 行（去空行、每行截 200 字）：FAIL 摘要带真因，别只留栈首帧（P1-4）。 */
+function stderrTailLines(text: string, maxLines = 3, perLine = 200): string {
+  const rows = String(text)
+    .replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  return rows
+    .slice(-maxLines)
+    .map((line) => (line.length <= perLine ? line : line.slice(0, perLine - 1) + '…'))
+    .join(' | ');
+}
+
+/**
+ * stage FAIL 摘要：现有内容 + stderr 末 3 行 + 日志绝对路径（P1-4）。
+ *
+ * 事故里 JSON 只给了 `"summary": "exit 1：node:fs:3028"`（栈首帧），真因只在 out/logs/… 里、
+ * 而调用方不知道路径。所以这里把「末 3 行 stderr」与「日志绝对路径」直接塞进摘要。
+ * 总长仍守既有上限（默认 200）：超了先截 stderr，再截路径（路径保留尾部，文件名比根目录有用）。
+ */
+function failSummary(base: string, stderr: string, logPath: string, max = 200): string {
+  const head = oneLine(base, max);
+  const tail = stderrTailLines(stderr);
+  const stderrTag = '；stderr：';
+  const logTag = '；日志：';
+  const full = head + (tail === '' ? '' : stderrTag + tail) + logTag + logPath;
+  if (full.length <= max) return full;
+  const roomForTail = max - head.length - logTag.length - logPath.length - stderrTag.length - 1;
+  if (tail !== '' && roomForTail >= 8) {
+    return head + stderrTag + tail.slice(0, roomForTail) + '…' + logTag + logPath;
+  }
+  const roomForPath = max - head.length - logTag.length - 1;
+  if (roomForPath >= 12) return head + logTag + '…' + logPath.slice(-(roomForPath - 1));
+  return head;
+}
+
 /** 报告里的展示路径：先在代码包根内取相对路径（跨 cwd 稳定），再退回 cwd 相对。 */
 function relPath(path: string): string {
-  for (const base of [WORK_DIR, repoRoot]) {
+  for (const base of [WORK_DIR, repoRootPath()]) {
     const rel = relative(base, path);
     if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) continue;
     return rel;
@@ -420,7 +513,7 @@ function resolveCaseDir(value: string, casesDir: string | null): CaseResolution 
   if (inCwd !== null) return inCwd;
 
   // d) 兜底：工具自带语料（命中必须提示，否则就是「静默换源」）
-  const inTool = attempt(join(CASES_DIR, id), 'codeRoot');
+  const inTool = attempt(join(toolCasesDir(), id), 'codeRoot');
   if (inTool !== null) {
     console.error('case: 用的是工具自带语料：' + inTool.dir);
     console.error('case: 这是工具自带语料（codeRoot/cases），不是调用者的语料；要跑自己的 case 用 --case <绝对路径> 或 --cases-dir <dir>');
@@ -637,7 +730,7 @@ function evaluateExpectReport(expected: Record<string, unknown>, metrics: Record
   return mismatches;
 }
 
-function runStages(manifest: Manifest, args: Args, refs: string | null, sdk: string, hvigor: string): StageResult[] {
+function runStages(manifest: Manifest, args: Args, refs: string | null, sdk: string, hvigor: string, pathCtx: StagePathContext): StageResult[] {
   const requested = requestedStages(manifest, args.stages);
   const stages = (manifest.stages ?? []).filter((stage) => requested.includes(stage.name));
   const vars = { refs: refs ?? '', sdk, hvigor, device: args.device };
@@ -652,13 +745,24 @@ function runStages(manifest: Manifest, args: Args, refs: string | null, sdk: str
     // 安装形态回落到 dist 产物；用户输入与绝对路径原样保留。
     const argv: string[] = [];
     let scriptError: string | null = null;
+    let stagePathError: string | null = null;
     for (const item of stage.argv.map((entry) => substitute(entry, vars))) {
       if (isToolScriptPath(item)) {
         try {
-          argv.push(resolveToolScript(item, repoRoot));
+          argv.push(resolveToolScript(item, repoRootPath()));
         } catch (error) {
           argv.push(item);
           scriptError = (error as Error).message;
+        }
+        continue;
+      }
+      // cases/… 是「case 语料」相对路径：按语料根解析，不再无条件落到代码包根（P0-3）
+      if (isCasesRelativePath(item)) {
+        try {
+          argv.push(resolveStagePath(item, pathCtx));
+        } catch (error) {
+          argv.push(item);
+          stagePathError = (error as Error).message;
         }
         continue;
       }
@@ -678,10 +782,11 @@ function runStages(manifest: Manifest, args: Args, refs: string | null, sdk: str
       }
       continue;
     }
-    if (scriptError !== null) {
+    if (scriptError !== null || stagePathError !== null) {
       // fail-closed：脚本解析不出来就不要 spawn 一个不存在的文件（否则只会得到 CJS loader 的 MODULE_NOT_FOUND）
-      writeFileSync(logPath, '# 状态: FAIL\n# 命令: ' + argv.join(' ') + '\n# 原因: ' + scriptError + '\n', 'utf8');
-      results.push({ name: stage.name, title: stage.title ?? stage.name, status: 'FAIL', exitCode: null, durationMs: 0, summary: oneLine('工具脚本缺失：' + scriptError, 240), logPath: relPath(logPath), optional });
+      const reason = stagePathError ?? ('工具脚本缺失：' + scriptError);
+      writeFileSync(logPath, '# 状态: FAIL\n# 命令: ' + argv.join(' ') + '\n# 原因: ' + reason + '\n', 'utf8');
+      results.push({ name: stage.name, title: stage.title ?? stage.name, status: 'FAIL', exitCode: null, durationMs: 0, summary: oneLine(reason, 240), logPath: relPath(logPath), optional });
       if (!args.doContinue) break;
       continue;
     }
@@ -705,13 +810,13 @@ function runStages(manifest: Manifest, args: Args, refs: string | null, sdk: str
       .join('');
     if (run.timedOut) {
       status = 'FAIL';
-      summary = '超时（--timeout ' + args.timeoutMs + 'ms）';
+      summary = failSummary('超时（--timeout ' + args.timeoutMs + 'ms）', run.stderr, logPath);
     } else if (run.spawnError !== null) {
       status = 'FAIL';
-      summary = '无法启动：' + run.spawnError;
+      summary = failSummary('无法启动：' + run.spawnError, run.stderr, logPath);
     } else if (run.exitCode !== expectedExit) {
       status = 'FAIL';
-      summary = 'exit ' + String(run.exitCode) + '：' + firstMeaningfulLine(run.stderr || run.stdout);
+      summary = failSummary('exit ' + String(run.exitCode) + '：' + firstMeaningfulLine(run.stderr || run.stdout), run.stderr, logPath);
     } else {
       summary = 'exit ' + String(run.exitCode);
     }
@@ -805,7 +910,7 @@ function runRunner(manifest: Manifest, args: Args, refs: string | null, sdk: str
     const logPath = join(logsDir, 'case-' + manifest.id + '-' + invocation.replace(/[^a-zA-Z0-9_-]/g, '_') + '.log');
     // 防止读到上一次运行的 stale evidence
     if (evidencePath !== null) rmSync(evidencePath, { force: true });
-    const run = runProcess(command, argv, repoRoot, args.timeoutMs, { ARKTS_PORT_CASE_REFS: refs ?? '' });
+    const run = runProcess(command, argv, repoRootPath(), args.timeoutMs, { ARKTS_PORT_CASE_REFS: refs ?? '' });
     writeFileSync(logPath, ['# 命令: ' + run.command, '# 退出码: ' + String(run.exitCode), '# 耗时: ' + run.durationMs + 'ms', '---', run.stdout, run.stderr].join('\n') + '\n', 'utf8');
     const evidence = evidencePath !== null && isFile(evidencePath) ? asObject(readJsonFile(evidencePath)) : asObject(parseJsonText(run.stdout));
     let stageResults: StageResult[] = [];
@@ -956,7 +1061,7 @@ function caseDigestOf(caseDir: string): CaseDigest {
  * 否则装出来的包会自报 source，缓存键就失去「工具版本」这一维。
  */
 function toolBuildSha(): string {
-  for (const file of [join(repoRoot, 'dist', 'build-info.json'), join(repoRoot, 'build-info.json')]) {
+  for (const file of [join(repoRootPath(), 'dist', 'build-info.json'), join(repoRootPath(), 'build-info.json')]) {
     const info = asObject(readJsonFile(file));
     if (info === null) continue;
     const sha = info.gitSha;
@@ -968,7 +1073,7 @@ function toolBuildSha(): string {
 
 /** toolVersion：代码包根 package.json 的 version（读不到报 'unknown'，不编造）。 */
 function toolVersionOf(): string {
-  const info = asObject(readJsonFile(join(repoRoot, 'package.json')));
+  const info = asObject(readJsonFile(join(repoRootPath(), 'package.json')));
   const version = info === null ? null : info.version;
   return typeof version === 'string' && version.trim() !== '' ? version.trim() : 'unknown';
 }
@@ -1023,7 +1128,7 @@ function runDigest(manifest: Manifest, resolved: CaseResolution, json: boolean):
 // ---------------------------------------------------------------------------
 
 function listCases(json: boolean, casesDir: string | null): void {
-  const baseDir = casesDir ?? CASES_DIR;
+  const baseDir = casesDir ?? toolCasesDir();
   const entries = discoverAll(baseDir);
   const rows = entries.map((entry) => {
     if (entry.manifest === null) {
@@ -1083,8 +1188,15 @@ function main(): void {
   if (args.caseArg === '') failUsage('缺少 --case <id|dir>');
   if (args.update && !args.caseArg) failUsage('--update 需要 --case');
 
-  const resolved = resolveCaseDir(args.caseArg, resolveCasesDirOverride(args.casesDir));
+  const casesDirOverride = resolveCasesDirOverride(args.casesDir);
+  const resolved = resolveCaseDir(args.caseArg, casesDirOverride);
   const caseDir = resolved.dir;
+  // stage argv 里 cases/… 的解析基准（P0-3）：语料根优先，代码包根兜底
+  const pathCtx: StagePathContext = {
+    cwd: WORK_DIR,
+    caseDir,
+    casesDir: casesDirOverride ?? dirname(caseDir),
+  };
   const manifest = validateManifest(join(caseDir, 'case.json'), false) as Manifest;
   // --digest 在 stage 规划之前短路：只算摘要，不解析 refs/sdk/hvigor，更不执行 stage。
   if (args.digest) {
@@ -1109,7 +1221,7 @@ function main(): void {
   if (manifest.mode === 'runner') {
     stages = runRunner(manifest, args, refs, sdk, hvigor);
   } else {
-    stages = runStages(manifest, args, refs, sdk, hvigor);
+    stages = runStages(manifest, args, refs, sdk, hvigor, pathCtx);
   }
 
   const requestedSet = new Set(requested);
@@ -1161,4 +1273,31 @@ function main(): void {
   process.exit(counts.fail > 0 ? EXIT_FAIL : skippedNonOptional > 0 ? EXIT_NOT_READY : EXIT_OK);
 }
 
-main();
+/**
+ * 入口兜底（P0-4）：工具内部本来就有可读的具体报错（例如 repo-root 的「已尝试」清单），
+ * 漏到顶层就变成 rc=1 + 空输出，调用方只能靠直接 import 复现。
+ * 这里统一写到 stderr：环境/用法类（repo-root / APK2HAP_CODE_ROOT / APK2HAP_PROJECT_ROOT）→ exit 2，
+ * 其余 → exit 1；无论如何至少留一行 stderr。
+ */
+function reportFatal(error: unknown): never {
+  const message = error instanceof Error ? error.message : String(error);
+  const text = message.trim() === '' ? '未捕获错误（无 message）' : message;
+  const environmental = /repo-root:|APK2HAP_CODE_ROOT|APK2HAP_PROJECT_ROOT/.test(text);
+  const lines: string[] = ['case: ' + text];
+  if (!environmental) {
+    // 环境类报文已经点名该改哪个变量，再贴栈只是噪音；其余错误保留末 3 帧便于定位
+    const stack = error instanceof Error && typeof error.stack === 'string' ? error.stack.split('\n').slice(1, 4) : [];
+    for (const frame of stack) {
+      const line = frame.trim();
+      if (line !== '') lines.push('  ' + line);
+    }
+  }
+  process.stderr.write(lines.join('\n') + '\n');
+  process.exit(environmental ? EXIT_USAGE : EXIT_FAIL);
+}
+
+try {
+  main();
+} catch (error) {
+  reportFatal(error);
+}

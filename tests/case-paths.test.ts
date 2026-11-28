@@ -33,6 +33,7 @@ interface Stage {
   name: string;
   status: string;
   exitCode: number | null;
+  summary: string;
   logPath: string;
   metrics?: Record<string, unknown>;
 }
@@ -418,6 +419,90 @@ test('argv 里的工具只读数据（cases/…）改写成包根绝对路径，
   const metrics = res.report.stages[0].metrics as Record<string, unknown> | undefined;
   assert.equal(metrics?.content, 'package-root-data\n', '脚本应按改写后的路径读到包根数据');
   assert.equal(metrics?.target, join(root, 'cases', 'data-read', 'data.txt'), 'argv 应被改写为包根绝对路径');
+});
+
+// ---------------------------------------------------------------------------
+// P0-3：stage argv 里的 cases/… 必须按「语料根」解析，不许被工具自带同名 case 抢走
+// ---------------------------------------------------------------------------
+
+test('P0-3 cases/… 的 stage 脚本按语料根解析：外置同名 case 不再被工具自带的那份抢走', (t) => {
+  const root = makeSandbox(t);
+  const elsewhere = madeTmp(t, 'apk2hap-ext-root-');
+  const externalCases = join(elsewhere, 'cases');
+
+  /** 造一份「同名 case + 自带 prepare.mjs」；脚本打印 marker，日志首行记录实际 spawn 的命令。 */
+  const makePrepareCase = (casesDir: string, marker: string): string => {
+    const dir = join(casesDir, 'dup-prepare');
+    put(join(dir, 'case.json'), JSON.stringify({
+      schemaVersion: 1, id: 'dup-prepare', title: 'cases/ argv 解析', lang: 'jvm', mode: 'stages',
+      stages: [{ name: 'prepare', title: '跑 prepare', argv: ['node', 'cases/dup-prepare/prepare.mjs'], optional: false }],
+    }, null, 2) + '\n');
+    put(join(dir, 'prepare.mjs'), "console.log(JSON.stringify({ marker: '" + marker + "' }));" + '\n');
+    return dir;
+  };
+
+  const externalDir = makePrepareCase(externalCases, 'EXTERNAL');
+  // 工具自带同名 case：旧行为（toolDataPath 只认代码包根）会跑到这份，日志首行是 <codeRoot>/cases/…
+  makePrepareCase(join(root, 'cases'), 'TOOL');
+
+  const check = (res: { code: number | null; report: Report; stdout: string; stderr: string }, label: string) => {
+    assert.equal(res.code, 0, label + '：' + res.stdout + res.stderr);
+    const stage = res.report.stages[0];
+    assert.equal(stage.status, 'PASS', label);
+    assert.equal((stage.metrics as Record<string, unknown> | undefined)?.marker, 'EXTERNAL', label + '：跑的必须是外置语料那份');
+    const log = readFileSync(join(root, stage.logPath), 'utf8');
+    const commandLine = log.split('\n').find((line) => line.startsWith('# 命令:')) ?? '';
+    assert.ok(commandLine.includes(join(externalDir, 'prepare.mjs')), label + '：实际 spawn 应是外置语料脚本：' + commandLine);
+    assert.equal(commandLine.includes(join(root, 'cases', 'dup-prepare', 'prepare.mjs')), false,
+      label + '：不应 spawn 工具自带同名 case：' + commandLine);
+  };
+
+  // (a) --case <绝对路径>：语料根由案例目录推导（<root>/cases/<id> → <root>/cases）
+  check(runCase(root, root, ['--case', externalDir, '--json']), '--case 绝对路径');
+  // (b) --cases-dir：显式语料根优先于 cwd 语料（root/cases 里就有同名 case 做对照）
+  check(runCase(root, root, ['--case', 'dup-prepare', '--cases-dir', externalCases, '--json']), '--cases-dir');
+});
+
+// ---------------------------------------------------------------------------
+// P1-4：stage FAIL 的 summary 要带真因，不能只留栈首帧
+// ---------------------------------------------------------------------------
+
+test('P1-4 stage FAIL 的 summary 带 stderr 末 3 行与日志绝对路径（总长 ≤ 200）', (t) => {
+  const root = makeSandbox(t);
+  const elsewhere = madeTmp(t, 'apk2hap-fail-');
+  put(join(root, 'fixtures', 'boom.mjs'), [
+    "console.error('BOOM-L1');",
+    "console.error('BOOM-L2');",
+    "console.error('BOOM-L3');",
+    "console.error('BOOM-L4');",
+    "console.error('BOOM-L5');",
+    'process.exit(1);',
+    '',
+  ].join('\n'));
+  put(join(root, 'cases', 'fail-shot', 'case.json'), JSON.stringify({
+    schemaVersion: 1, id: 'fail-shot', title: '必败 stage', lang: 'jvm', mode: 'stages',
+    stages: [{ name: 'fail', title: '必败', argv: ['node', 'fixtures/boom.mjs'], optional: false }],
+  }, null, 2) + '\n');
+
+  const res = runCase(root, elsewhere, ['--case', 'fail-shot', '--json']);
+  assert.equal(res.code, 1, res.stdout + res.stderr);
+  const stage = res.report.stages[0];
+  assert.equal(stage.status, 'FAIL');
+  const summary = String(stage.summary);
+  const absLog = join(elsewhere, 'out', 'logs', 'case-fail-shot-fail.log');
+  assert.ok(summary.includes(absLog), '摘要必须给出日志绝对路径：' + summary);
+  assert.ok(summary.startsWith('exit 1：BOOM-L1'), '既有形态保留：exit <code> + 首条有效输出：' + summary);
+  // 「末尾 3 行」只对 stderr 段成立：基础部分本来就带首条有效输出（BOOM-L1）
+  const tailSection = summary.split('；stderr：')[1] ?? '';
+  for (const line of ['BOOM-L3', 'BOOM-L4', 'BOOM-L5']) {
+    assert.ok(tailSection.includes(line), 'stderr 段应含末 3 行中的 ' + line + '：' + summary);
+  }
+  assert.equal(tailSection.includes('BOOM-L1'), false, 'stderr 段只带末 3 行，不该含最早的 L1：' + summary);
+  assert.equal(tailSection.includes('BOOM-L2'), false, 'stderr 段只带末 3 行，不该含最早的 L2：' + summary);
+  assert.ok(summary.length <= 200, '总长仍受既有 200 上限约束，实际 ' + summary.length + '：' + summary);
+  assert.ok(existsSync(absLog), '日志应真的落在摘要给出的绝对路径上：' + absLog);
+  // 摘要之外的完整真因仍在日志里
+  assert.match(readFileSync(absLog, 'utf8'), /BOOM-L1/);
 });
 
 
