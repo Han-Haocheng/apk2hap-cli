@@ -18,7 +18,7 @@
  * 纯 TS、零依赖，只用 node 内置模块。
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -145,6 +145,66 @@ export function resolveCodePath(file: string, cwd?: string): string {
   if (existsSync(fromCwd)) return fromCwd;
   const fromCode = resolve(codeRoot(), file);
   return existsSync(fromCode) ? fromCode : fromCwd;
+}
+
+
+// ---------------------------------------------------------------------------
+// 工具内脚本解析（源码树 ↔ npm 安装形态）
+// ---------------------------------------------------------------------------
+
+/**
+ * 为什么放在本文件：这里的沙箱夹具（tests/case.test.ts）会按固定名单拷贝 src 依赖，
+ * 多一个新模块就会让那些用例在装不到模块时整片红；路径解析本来就是本文件的职责。
+ * src/tool-script.ts 是同一套 API 的对外门面（重新导出），供新代码按功能命名引用。
+ *
+ * 背景：cases/<id>/case.json 的 stage argv 写的是源码路径（cli/gen-golden.ts / cli/diff-gate.ts …），
+ * 属「工具内路径」；但 npm 安装形态只发 dist/（cli 与 src 下的 .ts 已擦类型为 dist 下同名 .js），
+ * 安装包里没有 cli/，照源码路径 spawn 只会得到 CJS loader 的 MODULE_NOT_FOUND。
+ *
+ * 契约：只对工具内路径生效（相对 + cli/ | src/ | scripts/ 前缀 + 脚本后缀），
+ * 绝对路径与用户输入一律不动；候选 <codeRoot>/<rel> → <codeRoot>/dist/<rel，TS 后缀换 .js>；
+ * 都不存在则 fail-closed 抛错，报文列出两个候选并提示安装形态缺 dist 产物。
+ */
+
+/** 工具内路径的顶层前缀（cases/ 与其他都是 case 数据或外部输入，不在此列）。 */
+const TOOL_PREFIXES = ['cli/', 'src/', 'scripts/'];
+
+/** 会被当作脚本 spawn 的后缀。 */
+const SCRIPT_SUFFIX = /\.(?:ts|tsx|mts|cts|mjs|cjs|js)$/;
+
+/** dist 里源码后缀的归宿：只有 TypeScript 需要换成 .js，.mjs/.js 原样保留。 */
+const TS_SOURCE_SUFFIX = /\.(?:ts|tsx|mts|cts)$/;
+
+/** 这个 argv 值是否属于「工具内脚本」；绝对路径与用户输入返回 false。 */
+export function isToolScriptPath(value: string): boolean {
+  if (value === '') return false;
+  if (isAbsolute(value)) return false;
+  const normalized = value.replace(/\\/g, '/');
+  if (!TOOL_PREFIXES.some((prefix) => normalized.startsWith(prefix))) return false;
+  return SCRIPT_SUFFIX.test(normalized);
+}
+
+/** 两个候选路径，顺序即优先级：源码树原样 → 安装形态 dist 产物。 */
+export function toolScriptCandidates(value: string, code: string): string[] {
+  const normalized = value.replace(/\\/g, '/');
+  const source = resolve(code, normalized);
+  const dist = TS_SOURCE_SUFFIX.test(normalized)
+    ? join(code, 'dist', normalized.replace(TS_SOURCE_SUFFIX, '.js'))
+    : join(code, 'dist', normalized);
+  return source === dist ? [source] : [source, dist];
+}
+
+/** 解析工具内脚本：源码树命中源码，安装形态命中 dist 产物；都找不到则 fail-closed。 */
+export function resolveToolScript(value: string, code: string): string {
+  const candidates = toolScriptCandidates(value, code);
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  throw new Error(
+    'tool-script: 找不到工具脚本 ' + value + '；已尝试：' + candidates.join(' → ') +
+      '；若这是安装形态（安装包只发 dist/，不含 cli/ 与 src/），说明 dist 产物缺失或不完整，' +
+      '请重装该包，或在源码树里先跑 npm run build:dist',
+  );
 }
 
 /** 解析项目根路径（README.md / HANDOFF.md / docs/x.md …）：先 cwd，再 projectRoot，最后 docRoot。 */

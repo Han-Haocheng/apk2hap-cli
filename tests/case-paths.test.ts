@@ -12,13 +12,15 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 import { codeRoot, locateCodeRoot } from '../src/repo-root.ts';
+import { isToolScriptPath, resolveToolScript } from '../src/tool-script.ts';
 
 interface TestHooks {
   after(fn: () => void): void;
@@ -60,8 +62,10 @@ function put(path: string, content: string): void {
 /** 假 CLI：像 cli/adapt-arkts.ts 那样把产物写到「工具内相对路径」out/case/<id>/ets 下。 */
 const FAKE_EMIT = [
   "import { mkdirSync, writeFileSync } from 'node:fs';",
-  "mkdirSync('out/case/cwd-demo/ets', { recursive: true });",
-  "writeFileSync('out/case/cwd-demo/ets/Probe.ets', 'export const PROBE = 1;' + String.fromCharCode(10));",
+  "const argv = process.argv.slice(2);",
+  "const out = argv[argv.indexOf('--out') + 1];",
+  "mkdirSync(out, { recursive: true });",
+  "writeFileSync(out + '/Probe.ets', 'export const PROBE = 1;' + String.fromCharCode(10));",
   "console.log(JSON.stringify({ files: 1, pass: true }));",
   '',
 ].join('\n');
@@ -69,7 +73,8 @@ const FAKE_EMIT = [
 /** 假校验器：像 cli/diff-gate.ts 那样直接按 out/case/<id>/ets 读产物，缺了就失败。 */
 const FAKE_CHECK = [
   "import { existsSync, readFileSync } from 'node:fs';",
-  "const target = 'out/case/cwd-demo/ets/Probe.ets';",
+  "const argv = process.argv.slice(2);",
+  "const target = argv[argv.indexOf('--in') + 1] + '/Probe.ets';",
   "if (!existsSync(target)) { console.error('产物缺失：' + target); process.exit(1); }",
   "if (!readFileSync(target, 'utf8').includes('PROBE')) { console.error('产物内容不符'); process.exit(1); }",
   "console.log(JSON.stringify({ probe: true }));",
@@ -83,7 +88,7 @@ const FAKE_CHECK = [
 function makeSandbox(t: TestHooks): string {
   const root = madeTmp(t, 'apk2hap-case-paths-');
   put(join(root, 'package.json'), JSON.stringify({ name: 'case-paths-sandbox', type: 'module' }));
-  for (const rel of ['cli/case.ts', 'src/orchestration/case.ts', 'src/repo-root.ts', 'src/exit-codes.ts']) {
+  for (const rel of ['cli/case.ts', 'src/orchestration/case.ts', 'src/repo-root.ts', 'src/tool-script.ts', 'src/exit-codes.ts']) {
     mkdirSync(join(root, rel, '..'), { recursive: true });
     cpSync(join(repoRoot, rel), join(root, rel));
   }
@@ -98,8 +103,8 @@ function makeSandbox(t: TestHooks): string {
     mode: 'stages',
     upstream: { paths: ['fixtures/upstream'] },
     stages: [
-      { name: 'emit', title: '写产物', argv: ['node', 'fixtures/fake-emit.mjs'], stdoutFile: 'out/case/cwd-demo/actual.json', optional: false },
-      { name: 'check', title: '读产物', argv: ['node', 'fixtures/fake-check.mjs'], optional: false },
+      { name: 'emit', title: '写产物', argv: ['node', 'fixtures/fake-emit.mjs', '--out', 'out/case/cwd-demo/ets'], stdoutFile: 'out/case/cwd-demo/actual.json', optional: false },
+      { name: 'check', title: '读产物', argv: ['node', 'fixtures/fake-check.mjs', '--in', 'out/case/cwd-demo/ets'], optional: false },
     ],
   }, null, 2) + '\n');
   return root;
@@ -135,9 +140,9 @@ test('cwd 无关：两个不同的 cwd 下判定与产物逐字段一致', (t) =
   assert.equal(fromRoot.report.reportPath, reportRel, '--report 相对路径按相对形态展示');
   assert.ok(existsSync(reportFileAt(root)), '报告应落在 cwd 下的相对位置：' + reportFileAt(root));
 
-  // 换 cwd 前先清掉产物，证明「不产出」不是因为旧文件还在
-  rmSync(join(root, 'out', 'case'), { recursive: true, force: true });
-  assert.equal(existsSync(join(root, PRODUCED)), false, '清场后不应还有产物');
+  // 换 cwd 前把包根下的产物整块删掉：产物本来就该跟 cwd 走，第二个 cwd 不该再往包根写
+  rmSync(join(root, 'out'), { recursive: true, force: true });
+  assert.equal(existsSync(join(root, 'out')), false, '清场后包根不应有 out/');
 
   const fromElsewhere = runCase(root, elsewhere, ['--case', 'cwd-demo', '--json', '--report', reportRel]);
   assert.equal(fromElsewhere.code, 0, fromElsewhere.stdout + fromElsewhere.stderr);
@@ -164,8 +169,13 @@ test('cwd 无关：两个不同的 cwd 下判定与产物逐字段一致', (t) =
     stages: report.stages.map((stage) => [stage.name, stage.status, stage.exitCode, stage.logPath]),
   });
   assert.equal(strip(fromElsewhere.report), strip(fromRoot.report), '两次运行的报告除 durationMs 外应逐字段一致');
-  assert.equal(readFileSync(join(root, PRODUCED), 'utf8'), producedAtRoot, '产物内容必须一致');
-  assert.ok(existsSync(join(root, 'out', 'case', 'cwd-demo', 'actual.json')), 'stdoutFile 必须落在代码包根下');
+  // 产物一律落「本次调用的 cwd」，不再是代码包根
+  assert.equal(readFileSync(join(elsewhere, PRODUCED), 'utf8'), producedAtRoot, '另一个 cwd 下产物内容必须一致');
+  assert.ok(existsSync(join(elsewhere, 'out', 'case', 'cwd-demo', 'actual.json')), 'stdoutFile 必须落在 cwd 下');
+  assert.equal(existsSync(join(root, 'out')), false, '外部 cwd 跑完也不应往包根写 out/');
+  for (const stage of fromElsewhere.report.stages) {
+    assert.ok(existsSync(join(elsewhere, stage.logPath)), '日志应按 cwd 可解析：' + stage.logPath);
+  }
 });
 
 test('--case 的 id 与前缀形式在任意 cwd 都能发现', (t) => {
@@ -222,3 +232,149 @@ test('APK2HAP_CODE_ROOT 指向非包根：报错点名 env、路径与「已尝�
   assert.ok(triedLine.includes(bogus), '清单应含 override 路径：' + triedLine.trim());
   assert.equal(/已尝试：[^\n]*→/.test(triedLine), false, '单一候选不应出现上溯箭头链');
 });
+
+// ---------------------------------------------------------------------------
+// 安装形态：只发 dist/，不含 cli/ 与 src/
+// ---------------------------------------------------------------------------
+
+/** 与 scripts/build-dist.mjs 同规则的最小实现：擦类型 + 把相对 .ts 说明符改写成 .js。 */
+function transpile(from: string, to: string): void {
+  const code = stripTypeScriptTypes(readFileSync(from, 'utf8'), { mode: 'strip' })
+    .replace(/(\bfrom\s*|\bimport\s*|\bimport\(\s*)(['"])(\.{1,2}\/[^'"\n]+)\.ts\2/g, (_m, keyword: string, quote: string, spec: string) => keyword + quote + spec + '.js' + quote);
+  mkdirSync(dirname(to), { recursive: true });
+  writeFileSync(to, code, 'utf8');
+}
+
+function walkFiles(dir: string, base = dir): string[] {
+  const found: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) found.push(...walkFiles(full, base));
+    else if (name.endsWith('.ts')) found.push(relative(base, full));
+  }
+  return found;
+}
+
+/**
+ * 造一个「安装形态」sandbox：cli/ 与 src/ 全部擦类型到 dist/，然后删掉 cli/ 与 src/，
+ * 只留 package.json（带 harmonySupportRole）+ dist/ + cases/。跑的是 dist/cli/case.js。
+ */
+function makeDistOnlySandbox(t: TestHooks, cases: Record<string, unknown>): string {
+  const root = madeTmp(t, 'apk2hap-dist-only-');
+  put(join(root, 'package.json'), JSON.stringify({ name: 'dist-only-sandbox', type: 'module', harmonySupportRole: 'cli' }));
+  for (const tree of ['cli', 'src']) {
+    for (const rel of walkFiles(join(repoRoot, tree))) {
+      transpile(join(repoRoot, tree, rel), join(root, 'dist', tree, rel.replace(/\.ts$/, '.js')));
+    }
+  }
+  for (const [id, manifest] of Object.entries(cases)) {
+    put(join(root, 'cases', id, 'case.json'), JSON.stringify(manifest, null, 2) + '\n');
+  }
+  rmSync(join(root, 'cli'), { recursive: true, force: true });
+  rmSync(join(root, 'src'), { recursive: true, force: true });
+  assert.equal(existsSync(join(root, 'cli')), false, '安装形态不应有 cli/');
+  assert.equal(existsSync(join(root, 'src')), false, '安装形态不应有 src/');
+  assert.ok(existsSync(join(root, 'dist', 'cli', 'case.js')), 'dist 里应有 case.js');
+  return root;
+}
+
+function runDistCase(root: string, cwd: string, args: string[]): { code: number | null; report: Report; stdout: string; stderr: string } {
+  const res = spawnSync(process.execPath, [join(root, 'dist', 'cli', 'case.js'), ...args], { cwd, encoding: 'utf8', env: baseEnv });
+  const stdout = res.stdout ?? '';
+  let report: Report;
+  try {
+    report = JSON.parse(stdout) as Report;
+  } catch {
+    throw new Error('报告无法解析：rc=' + String(res.status) + '\nstdout=' + stdout.slice(0, 400) + '\nstderr=' + (res.stderr ?? '').slice(0, 400));
+  }
+  return { code: res.status, report, stdout, stderr: res.stderr ?? '' };
+}
+
+test('resolveToolScript：源码树命中源码、安装形态命中 dist、用户输入不动', (t) => {
+  const root = madeTmp(t, 'apk2hap-resolver-');
+  put(join(root, 'cli', 'probe.ts'), 'export {};\n');
+  assert.equal(resolveToolScript('cli/probe.ts', root), join(root, 'cli', 'probe.ts'), '源码存在时命中源码');
+  rmSync(join(root, 'cli'), { recursive: true, force: true });
+  put(join(root, 'dist', 'cli', 'probe.js'), 'console.log(1);\n');
+  assert.equal(resolveToolScript('cli/probe.ts', root), join(root, 'dist', 'cli', 'probe.js'), '无源码时回落到 dist');
+  for (const value of ['fixtures/fake-emit.mjs', 'cases/demo/run.mjs', '/abs/cli/x.ts', 'cli/probe.ts.bak', 'out/case/x/ets']) {
+    assert.equal(isToolScriptPath(value), false, '不是工具内脚本：' + value);
+  }
+  assert.equal(isToolScriptPath('scripts/stage-case.mjs'), true);
+});
+
+test('安装形态（只有 dist/）：stage 脚本命中 dist/cli/*.js，不再 MODULE_NOT_FOUND', (t) => {
+  const root = makeDistOnlySandbox(t, {
+    'dist-demo': {
+      schemaVersion: 1, id: 'dist-demo', title: 'dist 形态 fixture', lang: 'jvm', mode: 'stages',
+      stages: [{ name: 'probe', title: '跑 dist 产物', argv: ['node', 'cli/probe.ts'], optional: false }],
+    },
+  });
+  put(join(root, 'dist', 'cli', 'probe.js'), "console.log(JSON.stringify({ dist: true }));\n");
+  const elsewhere = madeTmp(t, 'apk2hap-elsewhere-');
+  const res = runDistCase(root, elsewhere, ['--case', 'dist-demo', '--stage', 'probe', '--json']);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  const stage = res.report.stages[0];
+  assert.equal(stage.status, 'PASS');
+  assert.equal((res.stdout + res.stderr).includes('MODULE_NOT_FOUND'), false, '不应再出现 MODULE_NOT_FOUND');
+  // 命中的是 dist 产物而不是源码路径：日志首行的命令即实际 spawn 的目标
+  const log = readFileSync(join(elsewhere, stage.logPath), 'utf8');
+  const commandLine = log.split('\n').find((line) => line.startsWith('# 命令:')) ?? '';
+  assert.equal(commandLine.includes(join('dist', 'cli', 'probe.js')), true, '实际 spawn 应是 dist 产物：' + commandLine);
+  assert.equal(commandLine.includes(join('cli', 'probe.ts')), false, '不应再 spawn 源码路径：' + commandLine);
+  // 日志/产物是本工具的运行产物 → 落调用者 cwd；包根（安装形态可能只读）不应被写
+  assert.ok(existsSync(join(elsewhere, stage.logPath)), '日志应落在 cwd 下并可解析：' + stage.logPath);
+  assert.equal(existsSync(join(root, stage.logPath)), false, '日志不应写进包根');
+  assert.equal(existsSync(join(root, 'out')), false, '包根不应出现 out/');
+});
+
+test('包根不可写（0555）：不往包根写任何东西，日志与产物落 cwd 且报告路径可解析', (t) => {
+  const root = makeSandbox(t);
+  const elsewhere = madeTmp(t, 'apk2hap-readonly-');
+  chmodSync(root, 0o555);
+  try {
+    const res = runCase(root, elsewhere, ['--case', 'cwd-demo', '--json']);
+    assert.equal(res.code, 0, res.stdout + res.stderr);
+    assert.equal(res.report.pass, true);
+    // (a) 包根一个文件都没写
+    assert.equal(existsSync(join(root, 'out')), false, '包根不应出现 out/（只读安装形态的核心约束）');
+    // (b) 日志与产物都在 cwd
+    assert.ok(existsSync(join(elsewhere, PRODUCED)), '产物应在 cwd 下');
+    assert.ok(existsSync(resolve(elsewhere, 'out', 'case', 'cwd-demo', 'actual.json')), 'stdoutFile 应在 cwd 下');
+    for (const stage of res.report.stages) {
+      assert.ok(existsSync(join(elsewhere, stage.logPath)), '日志应在 cwd 下：' + stage.logPath);
+    }
+    // (c) 报告里的展示路径是相对形态，且按 cwd 解析得到真实文件
+    const first = res.report.stages[0];
+    assert.equal(isAbsolute(first.logPath), false, 'logPath 应是相对形态');
+    assert.ok(existsSync(resolve(elsewhere, first.logPath)), 'logPath 按 cwd 必须解析到真实文件');
+    assert.equal(res.report.reportPath, join('out', 'case-report.json'));
+    assert.ok(existsSync(resolve(elsewhere, res.report.reportPath)), 'reportPath 按 cwd 必须解析到真实文件');
+  } finally {
+    chmodSync(root, 0o755);
+  }
+});
+
+test('安装形态缺 dist 产物：fail-closed，报文列出两个候选并提示安装形态', (t) => {
+  const root = makeDistOnlySandbox(t, {
+    'dist-ghost': {
+      schemaVersion: 1, id: 'dist-ghost', title: '缺产物 fixture', lang: 'jvm', mode: 'stages',
+      stages: [{ name: 'ghost', title: '缺脚本', argv: ['node', 'cli/ghost.ts'], optional: false }],
+    },
+  });
+  const elsewhere = madeTmp(t, 'apk2hap-elsewhere-');
+  const res = runDistCase(root, elsewhere, ['--case', 'dist-ghost', '--stage', 'ghost', '--json']);
+  assert.equal(res.code, 1, res.stdout + res.stderr);
+  const stage = res.report.stages[0];
+  assert.equal(stage.status, 'FAIL');
+  assert.equal(stage.exitCode, null, '不应真的 spawn 一个不存在的文件');
+  const summary = String(stage.summary);
+  for (const candidate of [join(root, 'cli', 'ghost.ts'), join(root, 'dist', 'cli', 'ghost.js')]) {
+    assert.ok(summary.includes(candidate), '报文应列出候选：' + candidate);
+  }
+  assert.match(summary, /安装形态/);
+  assert.equal((res.stdout + res.stderr).includes('MODULE_NOT_FOUND'), false);
+  assert.ok(existsSync(join(elsewhere, stage.logPath)), 'fail-closed 也要留日志（按 cwd）：' + stage.logPath);
+  assert.equal(existsSync(join(root, 'out')), false, 'fail-closed 也不应往包根写');
+});
+

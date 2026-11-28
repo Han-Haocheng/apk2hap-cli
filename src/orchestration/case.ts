@@ -18,10 +18,26 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { spawnSync } from 'node:child_process';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { codeRoot } from '../repo-root.ts';
+import { codeRoot, isToolScriptPath, resolveToolScript } from '../repo-root.ts';
 import { EXIT_FAIL, EXIT_NOT_READY, EXIT_OK, EXIT_USAGE } from '../exit-codes.ts';
 
 const repoRoot = codeRoot();
+
+/**
+ * 调用者 cwd：运行产物（out/logs、out/case/<id>、默认报告）一律落这里。
+ * 安装形态（npm i -g --prefix …）的包根可能只读，绝不能往里写；只有只读数据（rules/cases/templates…）用 repoRoot。
+ */
+const WORK_DIR = process.cwd();
+
+/** 相对且以 out/ 开头 = 运行产物（写）；其余相对路径是 case 只读数据，仍由子进程按包根 cwd 解析。 */
+function isOutRelative(value: string): boolean {
+  return !isAbsolute(value) && /^out[\\/]/.test(value);
+}
+
+/** 运行产物路径：一律以调用者 cwd 为基准（绝对路径原样保留）。 */
+function outPath(path: string): string {
+  return isAbsolute(path) ? path : resolve(WORK_DIR, path);
+}
 
 /**
  * 工具内路径：一律以代码包根（runtime 产物/仓库数据）为基准解析，绝不看 cwd。
@@ -280,7 +296,7 @@ function firstMeaningfulLine(text: string): string {
 
 /** 报告里的展示路径：先在代码包根内取相对路径（跨 cwd 稳定），再退回 cwd 相对。 */
 function relPath(path: string): string {
-  for (const base of [repoRoot, process.cwd()]) {
+  for (const base of [WORK_DIR, repoRoot]) {
     const rel = relative(base, path);
     if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) continue;
     return rel;
@@ -517,12 +533,28 @@ function runStages(manifest: Manifest, args: Args, refs: string | null, sdk: str
   const vars = { refs: refs ?? '', sdk, hvigor, device: args.device };
   const upstream = upstreamReady(manifest);
   const results: StageResult[] = [];
-  const logsDir = join(repoRoot, LOGS_DIR);
+  const logsDir = join(WORK_DIR, LOGS_DIR);
   mkdirSync(logsDir, { recursive: true });
   const stoppedAt = (name: string) => results.some((stage) => stage.status === 'FAIL') && !args.doContinue && name !== results[results.length - 1].name;
   for (const stage of stages) {
     const logPath = join(logsDir, 'case-' + manifest.id + '-' + stage.name + '.log');
-    const argv = stage.argv.map((item) => substitute(item, vars));
+    // 工具内脚本（cli/ | src/ | scripts/ 开头）按代码包根解析：源码树命中源码，
+    // 安装形态回落到 dist 产物；用户输入与绝对路径原样保留。
+    const argv: string[] = [];
+    let scriptError: string | null = null;
+    for (const item of stage.argv.map((entry) => substitute(entry, vars))) {
+      if (isToolScriptPath(item)) {
+        try {
+          argv.push(resolveToolScript(item, repoRoot));
+        } catch (error) {
+          argv.push(item);
+          scriptError = (error as Error).message;
+        }
+        continue;
+      }
+      // out/… 是运行产物：先写成 cwd 绝对路径，子进程（cwd=包根）才不会写进安装包
+      argv.push(isOutRelative(item) ? outPath(item) : item);
+    }
     const optional = stage.optional === true;
     PLACEHOLDER.lastIndex = 0;
     const unresolvedArgv = argv.filter((item) => item.includes('$' + '{'));
@@ -536,13 +568,20 @@ function runStages(manifest: Manifest, args: Args, refs: string | null, sdk: str
       }
       continue;
     }
+    if (scriptError !== null) {
+      // fail-closed：脚本解析不出来就不要 spawn 一个不存在的文件（否则只会得到 CJS loader 的 MODULE_NOT_FOUND）
+      writeFileSync(logPath, '# 状态: FAIL\n# 命令: ' + argv.join(' ') + '\n# 原因: ' + scriptError + '\n', 'utf8');
+      results.push({ name: stage.name, title: stage.title ?? stage.name, status: 'FAIL', exitCode: null, durationMs: 0, summary: oneLine('工具脚本缺失：' + scriptError, 240), logPath: relPath(logPath), optional });
+      if (!args.doContinue) break;
+      continue;
+    }
     const command = argv[0];
     const childArgs = argv.slice(1);
     const run = runProcess(command, childArgs, repoRoot, args.timeoutMs, { ARKTS_PORT_CASE_REFS: refs ?? '' });
     const logLines = ['# 命令: ' + run.command, '# 退出码: ' + String(run.exitCode), '# 耗时: ' + run.durationMs + 'ms', '---', run.stdout, run.stderr];
     writeFileSync(logPath, logLines.join('\n') + '\n', 'utf8');
     if (stage.stdoutFile !== undefined) {
-      const target = resolve(repoRoot, stage.stdoutFile);
+      const target = outPath(stage.stdoutFile);
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, run.stdout, 'utf8');
     }
@@ -586,7 +625,7 @@ function runStages(manifest: Manifest, args: Args, refs: string | null, sdk: str
       logPath: relPath(logPath),
       optional,
     };
-    if (stage.reportPath !== undefined) result.reportPath = relPath(resolve(repoRoot, stage.reportPath));
+    if (stage.reportPath !== undefined) result.reportPath = relPath(outPath(stage.reportPath));
     results.push(result);
     if (status === 'FAIL' && !args.doContinue) break;
   }
@@ -630,7 +669,8 @@ function runRunner(manifest: Manifest, args: Args, refs: string | null, sdk: str
   const singleInvocation = args.stages === 'all';
   const invocations = singleInvocation ? ['all'] : requested;
   const results: StageResult[] = [];
-  const logsDir = join(repoRoot, LOGS_DIR);
+  // 日志是本工具的运行产物 → cwd；runner 的 evidence 由 case 自带脚本按包根 cwd 写入，仍是包根
+  const logsDir = join(WORK_DIR, LOGS_DIR);
   mkdirSync(logsDir, { recursive: true });
   const evidencePath = runner.evidence === undefined ? null : resolve(repoRoot, runner.evidence);
   for (const invocation of invocations) {
