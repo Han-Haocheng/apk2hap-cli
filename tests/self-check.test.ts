@@ -1,3 +1,5 @@
+// 维护提示：EXPECTED_IDS / EXPECTED_ACTUALS 是手写字面量契约——改 scripts/fixtures/self-check/** 的夹具必须同步改这两个常量，
+// 否则本文件会红；反过来，一旦常量改成从 --json 输出反读，这层防漂移就失效了。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
