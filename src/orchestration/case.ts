@@ -14,7 +14,7 @@
  *   3 = 无 FAIL，但至少一个非 optional stage 因外部前置缺失（refs/SDK/hvigor/device/upstream）SKIP
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,7 +74,7 @@ const PLACEHOLDER = /\$\{([a-z]+)\}/g;
 const USAGE = [
   '用法：',
   '  node cli/case.ts --case <id|dir> [--stage all|<name>[,<name>...]]',
-  '                   [--cases-dir <dir>] [--list] [--json] [--report <path.json>] [--update]',
+  '                   [--cases-dir <dir>] [--list] [--digest] [--json] [--report <path.json>] [--update]',
   '                   [--refs <dir>] [--sdk <p>] [--hvigor <p>] [--device <ip:port>]',
   '                   [--continue] [--timeout <ms>] [--case-arg <arg>]... [--help]',
   '',
@@ -83,6 +83,7 @@ const USAGE = [
   '  --cases-dir <dir> 外部语料根（<dir>/<id>/case.json）；优先于 cwd，报告里 casesSource=cases-dir',
   '  --stage <list>    默认 all；按清单顺序执行子集；未知 stage → exit 2',
   '  --list            列出发现到的 case（id/mode/stages/是否就绪），不执行',
+  '  --digest          只算摘要（caseSha/toolSha/digest），不执行任何 stage、不写 out/；配 --json 只输出摘要 JSON',
   '  --json            stdout 只输出统一报告 JSON（与 --report 一致）',
   '  --report <path>   报告路径（默认 ' + DEFAULT_REPORT + '）',
   '  --update          仅 runner 模式支持时透传（更新 golden/actual）；stages 模式 → exit 2',
@@ -147,6 +148,8 @@ interface Args {
   caseArgs: string[];
   list: boolean;
   casesDir: string | null;
+  /** 只算摘要（--digest）：不执行 stage，输出 caseSha/toolSha/digest。 */
+  digest: boolean;
 }
 
 interface StageResult {
@@ -190,7 +193,7 @@ interface Report {
 // ---------------------------------------------------------------------------
 
 const VALUE_OPTS = new Set(['case', 'stage', 'report', 'refs', 'sdk', 'hvigor', 'device', 'timeout', 'case-arg', 'cases-dir']);
-const BOOL_OPTS = new Set(['list', 'json', 'update', 'continue', 'help']);
+const BOOL_OPTS = new Set(['list', 'json', 'update', 'continue', 'help', 'digest']);
 
 function failUsage(message: string): never {
   console.error('case: ' + message);
@@ -250,6 +253,7 @@ function parseArgs(argv: string[]): Args {
     caseArgs,
     list: raw.list === true,
     casesDir: typeof raw['cases-dir'] === 'string' ? raw['cases-dir'] : null,
+    digest: raw.digest === true,
   };
 }
 
@@ -887,6 +891,134 @@ function writeReport(reportPath: string, report: Report): void {
 }
 
 // ---------------------------------------------------------------------------
+// --digest（案例摘要：给外部消费方的门禁缓存键）
+// ---------------------------------------------------------------------------
+
+/**
+ * 摘要排除的目录名（任意层级）：out/ 是运行产物、.git/ 与 node_modules/ 是版本库/依赖元数据，
+ * 都不该改变「同一个 case」的身份。逐层按名字排除，子目录里的同样排掉。
+ */
+const DIGEST_EXCLUDED_DIRS = new Set(['out', '.git', 'node_modules']);
+
+interface CaseDigest {
+  caseSha: string;
+  caseFileCount: number;
+}
+
+/**
+ * caseSha：caseDir 下全部条目按「相对路径排序」后流式喂
+ * `relpath \0 sha256(content)`，最后对整个流取 sha256。
+ *
+ * 软链不跟随（lstat + readlink）：按 `relpath \0 link \0 target` 参与，于是「目标内容变了、
+ * link 文本没变」时摘要不变 —— 否则同一份语料会因为软链指向的仓库更新而漂移。
+ * 绝对路径不进摘要，换 cwd / 换盘符摘要不变。
+ */
+function caseDigestOf(caseDir: string): CaseDigest {
+  const entries: Array<{ rel: string; link: string | null }> = [];
+  const walk = (dir: string, prefix: string): void => {
+    for (const name of readdirSync(dir)) {
+      const abs = join(dir, name);
+      const rel = prefix === '' ? name : prefix + '/' + name;
+      const st = lstatSync(abs, { throwIfNoEntry: false });
+      if (st === undefined) continue;
+      if (st.isDirectory()) {
+        if (DIGEST_EXCLUDED_DIRS.has(name)) continue;
+        walk(abs, rel);
+        continue;
+      }
+      if (st.isSymbolicLink()) {
+        entries.push({ rel, link: readlinkSync(abs) });
+        continue;
+      }
+      if (st.isFile()) entries.push({ rel, link: null });
+    }
+  };
+  walk(caseDir, '');
+  entries.sort((left, right) => (left.rel < right.rel ? -1 : left.rel > right.rel ? 1 : 0));
+  const hash = createHash('sha256');
+  for (const entry of entries) {
+    hash.update(entry.rel);
+    hash.update('\0');
+    if (entry.link === null) {
+      hash.update(sha256File(join(caseDir, entry.rel)));
+    } else {
+      hash.update('link');
+      hash.update('\0');
+      hash.update(entry.link);
+    }
+  }
+  return { caseSha: hash.digest('hex'), caseFileCount: entries.length };
+}
+
+/**
+ * toolSha：构建标识里的 gitSha。源码树没有 dist/build-info.json → 'source'（明确的「未构建」）；
+ * dist 形态的发布包把 build-info.json 放在包根（scripts/build-dist.mjs 的布局），也认，
+ * 否则装出来的包会自报 source，缓存键就失去「工具版本」这一维。
+ */
+function toolBuildSha(): string {
+  for (const file of [join(repoRoot, 'dist', 'build-info.json'), join(repoRoot, 'build-info.json')]) {
+    const info = asObject(readJsonFile(file));
+    if (info === null) continue;
+    const sha = info.gitSha;
+    if (typeof sha === 'string' && sha.trim() !== '') return sha.trim();
+    return 'unknown';
+  }
+  return 'source';
+}
+
+/** toolVersion：代码包根 package.json 的 version（读不到报 'unknown'，不编造）。 */
+function toolVersionOf(): string {
+  const info = asObject(readJsonFile(join(repoRoot, 'package.json')));
+  const version = info === null ? null : info.version;
+  return typeof version === 'string' && version.trim() !== '' ? version.trim() : 'unknown';
+}
+
+interface DigestReport {
+  caseId: string;
+  caseDir: string;
+  casesSource: CasesSource;
+  caseSha: string;
+  caseFileCount: number;
+  toolSha: string;
+  toolVersion: string;
+  digest: string;
+}
+
+/** digest = sha256("case:<caseSha>\ntool:<toolSha>\nversion:<toolVersion>")：三个分量可复算，无时间戳。 */
+function digestOf(caseSha: string, toolSha: string, version: string): string {
+  return createHash('sha256').update('case:' + caseSha + '\ntool:' + toolSha + '\nversion:' + version).digest('hex');
+}
+
+/**
+ * --digest：只算摘要，不执行任何 stage、不写 out/ 与报告（缓存键的输入侧必须零副作用）。
+ * 用法错误 / 未知 case 仍走 failUsage（exit 2），与正常执行同一套前置校验。
+ */
+function runDigest(manifest: Manifest, resolved: CaseResolution, json: boolean): void {
+  const computed = caseDigestOf(resolved.dir);
+  const toolSha = toolBuildSha();
+  const toolVersion = toolVersionOf();
+  const report: DigestReport = {
+    caseId: manifest.id,
+    caseDir: resolved.dir,
+    casesSource: resolved.source,
+    caseSha: computed.caseSha,
+    caseFileCount: computed.caseFileCount,
+    toolSha,
+    toolVersion,
+    digest: digestOf(computed.caseSha, toolSha, toolVersion),
+  };
+  if (json) {
+    console.log(JSON.stringify(report));
+    return;
+  }
+  console.log('case ' + report.caseId);
+  console.log('caseDir ' + report.caseDir);
+  console.log('caseSha ' + report.caseSha + '（' + report.caseFileCount + ' 个条目）');
+  console.log('tool build ' + report.toolSha + ', version ' + report.toolVersion);
+  console.log('digest ' + report.digest);
+}
+
+// ---------------------------------------------------------------------------
 // --list
 // ---------------------------------------------------------------------------
 
@@ -954,6 +1086,11 @@ function main(): void {
   const resolved = resolveCaseDir(args.caseArg, resolveCasesDirOverride(args.casesDir));
   const caseDir = resolved.dir;
   const manifest = validateManifest(join(caseDir, 'case.json'), false) as Manifest;
+  // --digest 在 stage 规划之前短路：只算摘要，不解析 refs/sdk/hvigor，更不执行 stage。
+  if (args.digest) {
+    runDigest(manifest, resolved, args.json);
+    process.exit(EXIT_OK);
+  }
   const requested = requestedStages(manifest, args.stages);
   if (args.update && manifest.mode !== 'runner') failUsage('case ' + manifest.id + ' 不支持 --update（stages 模式无更新语义）');
 
