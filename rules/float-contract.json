@@ -1,0 +1,238 @@
+{
+  "schema": 1,
+  "generator": "scripts/float-contract.mjs",
+  "shaScope": "sha256(JSON.stringify(entries))",
+  "sha": "79bb871291486e7480195a6b021ee41e4032288e1bdeb293fce45379e0d65e8a",
+  "entries": [
+    {
+      "symbol": "confidence",
+      "kind": "val",
+      "type": "Float",
+      "file": "cases/book-knowledge-repository/stubs/entities_BookKnowledge.kt",
+      "line": 17,
+      "owner": null,
+      "paramIndex": null,
+      "fileSha256": "8129616daa53cd022a4bdd80e3ec618f68a18a8075dda191be720007ea91c563"
+    },
+    {
+      "symbol": "confidence",
+      "kind": "val",
+      "type": "Float",
+      "file": "cases/book-knowledge-repository/stubs/entities_BookKnowledge.kt",
+      "line": 69,
+      "owner": null,
+      "paramIndex": null,
+      "fileSha256": "8129616daa53cd022a4bdd80e3ec618f68a18a8075dda191be720007ea91c563"
+    },
+    {
+      "symbol": "confidence",
+      "kind": "val",
+      "type": "Float",
+      "file": "cases/book-knowledge-repository/stubs/entities_BookKnowledge.kt",
+      "line": 87,
+      "owner": null,
+      "paramIndex": null,
+      "fileSha256": "8129616daa53cd022a4bdd80e3ec618f68a18a8075dda191be720007ea91c563"
+    },
+    {
+      "symbol": "confidence",
+      "kind": "val",
+      "type": "Float",
+      "file": "cases/book-knowledge-repository/stubs/entities_BookKnowledge.kt",
+      "line": 104,
+      "owner": null,
+      "paramIndex": null,
+      "fileSha256": "8129616daa53cd022a4bdd80e3ec618f68a18a8075dda191be720007ea91c563"
+    },
+    {
+      "symbol": "confidence",
+      "kind": "val",
+      "type": "Float",
+      "file": "cases/book-knowledge-repository/stubs/entities_BookKnowledge.kt",
+      "line": 133,
+      "owner": null,
+      "paramIndex": null,
+      "fileSha256": "8129616daa53cd022a4bdd80e3ec618f68a18a8075dda191be720007ea91c563"
+    },
+    {
+      "symbol": "lineHeightPx",
+      "kind": "fun-param",
+      "type": "Float",
+      "file": "cases/legado/harness/pagination/Main.kt",
+      "line": 19,
+      "owner": "textBlock",
+      "paramIndex": 5,
+      "fileSha256": "e3ce37a44f663789fa2de33d4835cb44a0838a2d5248453f4034ef230a47db6a"
+    },
+    {
+      "symbol": "letterSpacingPx",
+      "kind": "fun-param",
+      "type": "Float?",
+      "file": "cases/legado/harness/pagination/Main.kt",
+      "line": 20,
+      "owner": "textBlock",
+      "paramIndex": 6,
+      "fileSha256": "e3ce37a44f663789fa2de33d4835cb44a0838a2d5248453f4034ef230a47db6a"
+    },
+    {
+      "symbol": "width",
+      "kind": "fun-param",
+      "type": "Float",
+      "file": "cases/legado/harness/pagination/Main.kt",
+      "line": 42,
+      "owner": "uniform",
+      "paramIndex": 1,
+      "fileSha256": "e3ce37a44f663789fa2de33d4835cb44a0838a2d5248453f4034ef230a47db6a"
+    },
+    {
+      "symbol": "paddingBottomPx",
+      "kind": "fun-param",
+      "type": "Float",
+      "file": "cases/legado/harness/pagination/Main.kt",
+      "line": 48,
+      "owner": "config",
+      "paramIndex": 3,
+      "fileSha256": "e3ce37a44f663789fa2de33d4835cb44a0838a2d5248453f4034ef230a47db6a"
+    },
+    {
+      "symbol": "paragraphSpacingPx",
+      "kind": "fun-param",
+      "type": "Float",
+      "file": "cases/legado/harness/pagination/Main.kt",
+      "line": 49,
+      "owner": "config",
+      "paramIndex": 4,
+      "fileSha256": "e3ce37a44f663789fa2de33d4835cb44a0838a2d5248453f4034ef230a47db6a"
+    },
+    {
+      "symbol": "lh",
+      "kind": "fun-param",
+      "type": "Float",
+      "file": "cases/legado/harness/pagination/Main.kt",
+      "line": 166,
+      "owner": "bigConfig",
+      "paramIndex": 2,
+      "fileSha256": "e3ce37a44f663789fa2de33d4835cb44a0838a2d5248453f4034ef230a47db6a"
+    },
+    {
+      "symbol": "pad",
+      "kind": "fun-param",
+      "type": "Float",
+      "file": "cases/legado/harness/pagination/Main.kt",
+      "line": 166,
+      "owner": "bigConfig",
+      "paramIndex": 4,
+      "fileSha256": "e3ce37a44f663789fa2de33d4835cb44a0838a2d5248453f4034ef230a47db6a"
+    },
+    {
+      "symbol": "f",
+      "kind": "fun-param",
+      "type": "Float",
+      "file": "cases/read-aloud-audio-store/harness/Main.kt",
+      "line": 66,
+      "owner": "fmtF",
+      "paramIndex": 0,
+      "fileSha256": "b9f9467e3d4fc88a355bcf44527dfb9e17be50e446abdf575ac725fff86ee88a"
+    },
+    {
+      "symbol": "slope",
+      "kind": "val",
+      "type": "Float",
+      "file": "cases/whole-book-page-coordinator/stubs/io_legado_app_ui_book_read_pageestimate_PageEstimateCalibration.kt",
+      "line": 11,
+      "owner": null,
+      "paramIndex": null,
+      "fileSha256": "583095b999825c4dfc4d616edbd2ab400a6eb299fd38591956ccd6f283ea3c13"
+    },
+    {
+      "symbol": "intercept",
+      "kind": "val",
+      "type": "Float",
+      "file": "cases/whole-book-page-coordinator/stubs/io_legado_app_ui_book_read_pageestimate_PageEstimateCalibration.kt",
+      "line": 12,
+      "owner": null,
+      "paramIndex": null,
+      "fileSha256": "583095b999825c4dfc4d616edbd2ab400a6eb299fd38591956ccd6f283ea3c13"
+    },
+    {
+      "symbol": "estimatedPages",
+      "kind": "fun-param",
+      "type": "Float",
+      "file": "cases/whole-book-page-coordinator/stubs/io_legado_app_ui_book_read_pageestimate_PageEstimateCalibration.kt",
+      "line": 16,
+      "owner": "apply",
+      "paramIndex": 0,
+      "fileSha256": "583095b999825c4dfc4d616edbd2ab400a6eb299fd38591956ccd6f283ea3c13"
+    },
+    {
+      "symbol": "estimatedPages",
+      "kind": "fun-param",
+      "type": "Float",
+      "file": "cases/whole-book-page-coordinator/stubs/io_legado_app_ui_book_read_pageestimate_PageEstimateCalibration.kt",
+      "line": 34,
+      "owner": "record",
+      "paramIndex": 1,
+      "fileSha256": "583095b999825c4dfc4d616edbd2ab400a6eb299fd38591956ccd6f283ea3c13"
+    },
+    {
+      "symbol": "estimatedPages",
+      "kind": "fun-param",
+      "type": "Float",
+      "file": "cases/whole-book-page-coordinator/stubs/io_legado_app_ui_book_read_pageestimate_PageEstimateCalibration.kt",
+      "line": 40,
+      "owner": "record",
+      "paramIndex": 1,
+      "fileSha256": "583095b999825c4dfc4d616edbd2ab400a6eb299fd38591956ccd6f283ea3c13"
+    },
+    {
+      "symbol": "estimatedPages",
+      "kind": "fun-param",
+      "type": "Float",
+      "file": "cases/whole-book-page-coordinator/stubs/io_legado_app_ui_book_read_pageestimate_PageEstimateCalibration.kt",
+      "line": 104,
+      "owner": "record",
+      "paramIndex": 1,
+      "fileSha256": "583095b999825c4dfc4d616edbd2ab400a6eb299fd38591956ccd6f283ea3c13"
+    },
+    {
+      "symbol": "value",
+      "kind": "fun-param",
+      "type": "Float",
+      "file": "templates/kotlin-adapters/harness.kt",
+      "line": 37,
+      "owner": "f32",
+      "paramIndex": 0,
+      "fileSha256": "7563a49466989fd28f17cb27b16ffb6eb51de9fe6d6090ed85d578e4677fa1da"
+    },
+    {
+      "symbol": "value",
+      "kind": "fun-param",
+      "type": "Float",
+      "file": "templates/kotlin-harness/harness.kt",
+      "line": 51,
+      "owner": "f32",
+      "paramIndex": 0,
+      "fileSha256": "287a0afdd42d990d1909b95d31c531496dad7d778ba59dd97ddb53eedcd37f97"
+    },
+    {
+      "symbol": "scaled",
+      "kind": "val",
+      "type": "Float",
+      "file": "templates/kotlin-harness/harness.kt",
+      "line": 58,
+      "owner": null,
+      "paramIndex": null,
+      "fileSha256": "287a0afdd42d990d1909b95d31c531496dad7d778ba59dd97ddb53eedcd37f97"
+    },
+    {
+      "symbol": "scale",
+      "kind": "fun-param",
+      "type": "Float",
+      "file": "templates/kotlin-harness/harness.kt",
+      "line": 60,
+      "owner": "estimate",
+      "paramIndex": 2,
+      "fileSha256": "287a0afdd42d990d1909b95d31c531496dad7d778ba59dd97ddb53eedcd37f97"
+    }
+  ]
+}
