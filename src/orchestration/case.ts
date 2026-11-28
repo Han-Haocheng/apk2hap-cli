@@ -650,7 +650,7 @@ function runStages(manifest: Manifest, args: Args, refs: string | null, sdk: str
 function readRunnerEvidence(manifest: Manifest): Record<string, unknown> | null {
   const evidence = manifest.runner?.evidence;
   if (evidence === undefined) return null;
-  return asObject(readJsonFile(resolve(repoRoot, evidence)));
+  return asObject(readJsonFile(outPath(evidence)));
 }
 
 function normalizeGates(evidence: Record<string, unknown>, logPath: string, reportPath: string | null): StageResult[] {
@@ -684,10 +684,11 @@ function runRunner(manifest: Manifest, args: Args, refs: string | null, sdk: str
   const singleInvocation = args.stages === 'all';
   const invocations = singleInvocation ? ['all'] : requested;
   const results: StageResult[] = [];
-  // 日志是本工具的运行产物 → cwd；runner 的 evidence 由 case 自带脚本按包根 cwd 写入，仍是包根
+  // 日志与 runner 的 evidence 都是本工具的运行产物 → 调用者 cwd：runner 收到 --out-root 后
+  // 把 out/ 产物（含 evidence）写到 <WORK_DIR>/out/…，这里按同一基准读回。
   const logsDir = join(WORK_DIR, LOGS_DIR);
   mkdirSync(logsDir, { recursive: true });
-  const evidencePath = runner.evidence === undefined ? null : resolve(repoRoot, runner.evidence);
+  const evidencePath = runner.evidence === undefined ? null : outPath(runner.evidence);
   for (const invocation of invocations) {
     // runner 模式与 stages 不同：case 自带 run.mjs 自己按包根 cwd 派生脚本（cases/js-ts/run.mjs 的
     // spawn 写死 cwd: repoRoot，并按 cases/… 相对路径读数据），所以子进程 cwd 保持包根，
@@ -696,6 +697,8 @@ function runRunner(manifest: Manifest, args: Args, refs: string | null, sdk: str
     const argv = runner.cmd.slice(1).map((item) => toolDataPath(item));
     argv.push(runner.jsonFlag ?? '--json');
     argv.push(runner.stageFlag ?? '--stage', invocation);
+    // 产物根 = 调用者 cwd：runner 的 out/ 写入不再落到（安装形态只读的）包根
+    argv.push('--out-root', WORK_DIR);
     if (args.update) {
       if (runner.updateFlag === undefined) failUsage('case ' + manifest.id + ' 的 runner 不支持 --update');
       argv.push(runner.updateFlag);

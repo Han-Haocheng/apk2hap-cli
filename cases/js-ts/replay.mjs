@@ -5,11 +5,12 @@
  * js-ts 的语义转写在本案例是恒等变换：extract-closure --out 原样复制（逐字节等于上游），
  * 所以 actual 与 golden 应逐字节相同——这正是本案例要证明的机制闭环。
  *
- * 用法（仓库根目录）：node cases/js-ts/replay.mjs [--src <file.ts>] > out/js-ts/actual.json
+ * 用法：node cases/js-ts/replay.mjs [--src <file.ts>] [--out-root <dir>] > <out-root>/out/js-ts/actual.json
  * actual 来源（按优先级）：
  *   1) --src <file.ts>
- *   2) <repo>/out/js-ts/closure/src/utils/chapterProgress.ts（extract-closure 产物，默认）
+ *   2) <out-root>/out/js-ts/closure/src/utils/chapterProgress.ts（extract-closure 产物，默认）
  *   3) 上游 refs 路径（无闭包副本时的回退）
+ * --out-root 缺省 = 仓库根（开发直跑行为不变）；runner 模式由 cases/js-ts/run.mjs 透传。
  * 用闭包副本时会校验它与上游逐字节相同，不一致直接 exit 1（actual 不可信）。
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -20,22 +21,32 @@ import { buildReport, loadParagraphAtPosition, printJson, resolveSource, skip, S
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const argv = process.argv.slice(2);
 let explicit = null;
+let outRootArg = null;
 for (let i = 0; i < argv.length; i++) {
   if (argv[i] === '--src') {
     const value = argv[i + 1];
     if (value === undefined) {
-      process.stderr.write('用法：node cases/js-ts/replay.mjs [--src <file.ts>]\n');
+      process.stderr.write('用法：node cases/js-ts/replay.mjs [--src <file.ts>] [--out-root <dir>]\n');
       process.exit(2);
     }
     explicit = resolve(value);
     i++;
+  } else if (argv[i] === '--out-root') {
+    const value = argv[i + 1];
+    if (value === undefined || value === '') {
+      process.stderr.write('用法：node cases/js-ts/replay.mjs [--src <file.ts>] [--out-root <dir>]\n');
+      process.exit(2);
+    }
+    outRootArg = resolve(value);
+    i++;
   } else {
-    process.stderr.write('未知参数：' + argv[i] + '（用法：node cases/js-ts/replay.mjs [--src <file.ts>]）\n');
+    process.stderr.write('未知参数：' + argv[i] + '（用法：node cases/js-ts/replay.mjs [--src <file.ts>] [--out-root <dir>]）\n');
     process.exit(2);
   }
 }
 
-const closurePath = resolve(repoRoot, 'out/js-ts/closure', SOURCE_REL);
+const outRoot = outRootArg === null ? repoRoot : outRootArg;
+const closurePath = resolve(outRoot, 'out/js-ts/closure', SOURCE_REL);
 let source = explicit;
 let origin = '--src';
 if (source === null && existsSync(closurePath)) {

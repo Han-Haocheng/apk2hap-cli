@@ -6,9 +6,9 @@
  * 唯一预处理：index.ts 的 from './enums.js' → from './enums.ts'（Node 26 ESM 要求显式扩展名；
  * extract-closure --out 只原样复制，不重写说明符，见 docs/js-ts-scale-candidates.md §4）。
  *
- * 用法（仓库根目录）：
- *   node cases/js-ts-yoga/stage.mjs [--src <dir>] [--out <dir>] [--json]
- *   node cases/js-ts-yoga/stage.mjs --check [--json]     # 校验已 staged 文件（sha256 + 预处理）
+ * 用法：
+ *   node cases/js-ts-yoga/stage.mjs [--src <dir>] [--out <dir>] [--out-root <dir>] [--json]
+ *   node cases/js-ts-yoga/stage.mjs --check [--out-root <dir>] [--json]   # 校验已 staged 文件（sha256 + 预处理）
  *
  * --src 默认 /mnt/d/Project/dsh-TUI/src/native-ts/yoga-layout（或 ARKTS_PORT_YOGA_SRC）。
  * 退出码：0 成功；1 --check 不一致；2 用法错误；3 上游缺失（SKIP，不算失败）。
@@ -19,19 +19,19 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
-const OUT_ROOT = resolve(repoRoot, 'out', 'js-ts-yoga');
 const DEFAULT_SRC = '/mnt/d/Project/dsh-TUI/src/native-ts/yoga-layout';
 const FILES = ['index.ts', 'enums.ts'];
 const REWRITE = { path: 'index.ts', from: "from './enums.js'", to: "from './enums.ts'" };
 
 const USAGE = [
   '用法：',
-  '  node cases/js-ts-yoga/stage.mjs [--src <dir>] [--out <dir>] [--json]',
-  '  node cases/js-ts-yoga/stage.mjs --check [--out <dir>] [--json]',
+  '  node cases/js-ts-yoga/stage.mjs [--src <dir>] [--out <dir>] [--out-root <dir>] [--json]',
+  '  node cases/js-ts-yoga/stage.mjs --check [--out-root <dir>] [--json]',
   '',
-  '把 yoga-layout 的 index.ts + enums.ts staged 到 <out>（默认 out/js-ts-yoga/src/yoga），',
+  '把 yoga-layout 的 index.ts + enums.ts staged 到 <out>（默认 <out-root>/out/js-ts-yoga/src/yoga），',
   '并把 index.ts 的 ./enums.js 说明符改成 ./enums.ts（1 处，必须恰好 1 处）。',
-  '--check 按 out/js-ts-yoga/stage.json 校验 sha256 与预处理是否与 staged 文件一致。',
+  '--out-root 是运行产物根（默认仓库根）：stage.json 与 src/yoga 都落在它下面，缺省行为不变。',
+  '--check 按 <out-root>/out/js-ts-yoga/stage.json 校验 sha256 与预处理是否与 staged 文件一致。',
   '',
   '上游：/mnt/d/Project/dsh-TUI/src/native-ts/yoga-layout（MIT；或 ARKTS_PORT_YOGA_SRC）',
   '退出码：0 成功；1 --check 不一致；2 用法错误；3 上游缺失（SKIP）',
@@ -48,7 +48,7 @@ function usageFail(message) {
 }
 
 const argv = process.argv.slice(2);
-const args = { src: null, out: null, check: false, json: false, help: false };
+const args = { src: null, out: null, outRoot: null, check: false, json: false, help: false };
 for (let i = 0; i < argv.length; i++) {
   const token = argv[i];
   if (token === '--check') args.check = true;
@@ -59,6 +59,11 @@ for (let i = 0; i < argv.length; i++) {
     if (value === undefined || value === '') usageFail(token + ' 缺少取值');
     args[token.slice(2)] = resolve(value);
     i++;
+  } else if (token === '--out-root') {
+    const value = argv[i + 1];
+    if (value === undefined || value === '') usageFail(token + ' 缺少取值');
+    args.outRoot = resolve(value);
+    i++;
   } else usageFail('未知参数：' + token);
 }
 if (args.help) {
@@ -66,6 +71,9 @@ if (args.help) {
   process.exit(0);
 }
 
+// 产物根：缺省保持仓库根（开发直跑行为不变）；runner 模式由 run.mjs 透传调用者 cwd
+const outRoot = args.outRoot === null ? repoRoot : args.outRoot;
+const OUT_ROOT = resolve(outRoot, 'out', 'js-ts-yoga');
 const sourceDir = args.src === null ? resolve(process.env.ARKTS_PORT_YOGA_SRC || DEFAULT_SRC) : args.src;
 const stagedDir = args.out === null ? join(OUT_ROOT, 'src', 'yoga') : args.out;
 const manifestPath = join(OUT_ROOT, 'stage.json');

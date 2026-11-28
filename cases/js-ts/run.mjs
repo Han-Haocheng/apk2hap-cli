@@ -4,7 +4,7 @@
  *
  * 用法（仓库根目录）：
  *   node cases/js-ts/run.mjs [--stage all|g1|g2|g3|g4] [--json] [--update]
- *                            [--sdk <path>] [--hvigor <path>]
+ *                            [--out-root <dir>] [--sdk <path>] [--hvigor <path>]
  *
  * 阶段（固定顺序，--stage 只选子集）：
  *   g1  extract-closure + gen-golden（两次逐字节一致）→ golden + sha256（--update 同步 cases/js-ts/golden.json）
@@ -17,17 +17,17 @@
  *   --sdk / OHOS_BASE_SDK_HOME     默认 /mnt/d/Project/legado-with-MD3/.ohos-sdk/linux
  *   --hvigor / HVIGOR_HOME         默认 /mnt/d/Project/legado-with-MD3/.ohos-tools/node_modules
  *
- * 产物：out/js-ts/（gitignored）；退出码：0 = 请求的门禁全 PASS（上游缺失时 SKIP 也 exit 0）、1 = 有 FAIL、2 = 用法。
+ * 产物：<out-root>/out/js-ts/（默认 out-root = 仓库根，gitignored）；
+ * 退出码：0 = 请求的门禁全 PASS（上游缺失时 SKIP 也 exit 0）、1 = 有 FAIL、2 = 用法。
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { refsRoot, resolveSource, upstreamRoot, SOURCE_REL, sourceCandidates } from './lib/case-common.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
-const OUT = join(repoRoot, 'out', 'js-ts');
 const CASE = join(repoRoot, 'cases', 'js-ts');
 const DEFAULT_SDK = '/mnt/d/Project/legado-with-MD3/.ohos-sdk/linux';
 const DEFAULT_HVIGOR = '/mnt/d/Project/legado-with-MD3/.ohos-tools/node_modules';
@@ -36,21 +36,22 @@ const GATES = ['g1', 'g2', 'g3', 'g4'];
 const USAGE = [
   '用法：',
   '  node cases/js-ts/run.mjs [--stage all|g1|g2|g3|g4] [--json] [--update]',
-  '                           [--sdk <path>] [--hvigor <path>]',
+  '                           [--out-root <dir>] [--sdk <path>] [--hvigor <path>]',
   '',
   '  g1  golden 稳定（extract-closure + gen-golden 两次一致 + sha256）',
   '  g2  保真 100%（replay 闭包副本 + verify-fidelity --items results --field value）',
   '  g3  ArkTS parity（lint 假绿对照 + verbatim 1 ERROR + interface 修复后 0 ERROR/0 WARN）',
   '  g4  无语义漂移（adapt --ets 0 行变化 + diff-gate 0 needs-review）',
   '',
-  '  --update  把 golden/actual 同步到 cases/js-ts/（默认只写 out/js-ts/）',
+  '  --out-root <dir>  运行产物根（默认仓库根）：产物写 <dir>/out/js-ts/，不写包根',
+  '  --update  把 golden/actual 同步到 cases/js-ts/（默认只写 <out-root>/out/js-ts/）',
   '  --sdk / --hvigor  覆盖 SDK 与 hvigor（默认见文件头）',
   '',
   '退出码：0 = 请求的门禁全 PASS（上游缺失 SKIP 也 0）；1 = 有 FAIL；2 = 用法错误',
 ].join('\n');
 
 function parseArgv(argv) {
-  const args = { stage: 'all', json: false, update: false, sdk: null, hvigor: null };
+  const args = { stage: 'all', json: false, update: false, sdk: null, hvigor: null, outRoot: null };
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
     if (token === '-h' || token === '--help') {
@@ -73,6 +74,11 @@ function parseArgv(argv) {
       args.hvigor = argv[i + 1];
       if (args.hvigor === undefined) usageFail('--hvigor 缺少取值');
       i++;
+    } else if (token === '--out-root') {
+      const value = argv[i + 1];
+      if (value === undefined || value === '') usageFail('--out-root 缺少取值');
+      args.outRoot = value;
+      i++;
     } else {
       usageFail('未知参数：' + token);
     }
@@ -93,6 +99,9 @@ if (args.help === true) {
 }
 const sdk = args.sdk || process.env.OHOS_BASE_SDK_HOME || DEFAULT_SDK;
 const hvigor = args.hvigor || process.env.HVIGOR_HOME || DEFAULT_HVIGOR;
+// 产物根：缺省保持仓库根（开发直跑行为不变）；runner 模式由 cli/case.ts 传调用者 cwd
+const outRoot = args.outRoot === null ? repoRoot : resolve(args.outRoot);
+const OUT = join(outRoot, 'out', 'js-ts');
 
 function oneLine(text, limit) {
   const max = limit === undefined ? 200 : limit;
@@ -130,7 +139,12 @@ function sha256(buffer) {
 }
 
 function relOut(path) {
-  return relative(repoRoot, path).split(sep).join('/');
+  return relative(outRoot, path).split(sep).join('/');
+}
+
+/** 传给子进程的产物路径一律绝对路径：不依赖子进程 cwd 解析字面量 out/…。 */
+function artifact(name) {
+  return join(OUT, name);
 }
 
 function gate(name, title, status, detail, metrics) {
@@ -181,7 +195,7 @@ function stageG1(source) {
   const root = upstreamRoot(source);
   const closure = runTool('extract-closure', [
     '--root', root, '--entry', SOURCE_REL, '--lang', 'js-ts',
-    '--out', 'out/js-ts/closure', '--report', 'out/js-ts/closure.json', '--json', '--closure-mode', 'minimal',
+    '--out', artifact('closure'), '--report', artifact('closure.json'), '--json', '--closure-mode', 'minimal',
   ], 120000);
   if (closure.code !== 0) {
     return gate('g1', 'golden 稳定', 'FAIL', 'extract-closure 失败（exit ' + closure.code + '）：' + oneLine(closure.stderr || closure.stdout));
@@ -193,7 +207,7 @@ function stageG1(source) {
   rmSync(join(OUT, 'golden'), { recursive: true, force: true });
   const gen = runTool('gen-golden', [
     '--lang', 'js-ts', '--main', 'cases/js-ts/harness/chapter-progress.mjs',
-    '--out', 'out/js-ts/golden', '--json', '--report', 'out/js-ts/gen-golden.json',
+    '--out', artifact('golden'), '--json', '--report', artifact('gen-golden.json'),
   ], 120000);
   if (gen.code !== 0) {
     return gate('g1', 'golden 稳定', 'FAIL', 'gen-golden 失败（exit ' + gen.code + '）：' + oneLine(gen.stdout || gen.stderr));
@@ -246,7 +260,7 @@ function stageG2() {
   if (!existsSync(goldenPath)) {
     return gate('g2', '保真 100%', 'FAIL', '缺少 ' + relOut(goldenPath) + '（先跑 g1）');
   }
-  const replay = run(['cases/js-ts/replay.mjs'], 120000);
+  const replay = run(['cases/js-ts/replay.mjs', '--out-root', outRoot], 120000);
   if (replay.code !== 0) {
     return gate('g2', '保真 100%', 'FAIL', 'replay 失败（exit ' + replay.code + '）：' + oneLine(replay.stderr || replay.stdout));
   }
@@ -255,7 +269,7 @@ function stageG2() {
   const goldenBytes = readFileSync(goldenPath);
   const actualBytes = readFileSync(actualPath);
   const verify = runTool('verify-fidelity', [
-    '--golden', relOut(goldenPath), '--actual', 'out/js-ts/actual.json',
+    '--golden', goldenPath, '--actual', actualPath,
     '--key', 'scenario', '--items', 'results', '--field', 'value', '--json',
   ], 120000);
   let report = null;
@@ -299,8 +313,8 @@ function stageG4(source) {
   cpSync(source, join(srcDir, 'utils', 'chapterProgress.ts'));
   rmSync(join(OUT, 'adapt'), { recursive: true, force: true });
   const adapt = runTool('adapt-arkts', [
-    '--src', 'out/js-ts/src', '--out', 'out/js-ts/adapt', '--ets',
-    '--json', '--report', 'out/js-ts/adapt-report.json',
+    '--src', artifact('src'), '--out', artifact('adapt'), '--ets',
+    '--json', '--report', artifact('adapt-report.json'),
   ], 120000);
   if (adapt.code !== 0) {
     return gate('g4', '无语义漂移', 'FAIL', 'adapt-arkts 失败（exit ' + adapt.code + '）：' + oneLine(adapt.stderr || adapt.stdout));
@@ -311,8 +325,8 @@ function stageG4(source) {
   const textSame = existsSync(adaptedPath) && readFileSync(adaptedPath).equals(readFileSync(source));
   rmSync(join(OUT, 'diff-gate.json'), { force: true });
   const diff = runTool('diff-gate', [
-    '--before', 'out/js-ts/src', '--after', 'out/js-ts/adapt',
-    '--json', '--report', 'out/js-ts/diff-gate.json',
+    '--before', artifact('src'), '--after', artifact('adapt'),
+    '--json', '--report', artifact('diff-gate.json'),
   ], 120000);
   let diffReport = null;
   try {
@@ -361,8 +375,8 @@ function stageG3() {
   // 1) 假绿对照：parity 文件没有被 entry import，lint 看不到它（仍 0 ERROR / pass）
   rmSync(join(OUT, 'lint-false-green.json'), { force: true });
   const lint = runTool('lint-arkts', [
-    '--project', 'out/js-ts/parity', '--sdk', sdk, '--hvigor', hvigor,
-    '--json', '--report', 'out/js-ts/lint-false-green.json', '--log', 'out/js-ts/lint-false-green.log',
+    '--project', artifact('parity'), '--sdk', sdk, '--hvigor', hvigor,
+    '--json', '--report', artifact('lint-false-green.json'), '--log', artifact('lint-false-green.log'),
   ], 600000);
   let lintReport = null;
   try {
@@ -374,8 +388,8 @@ function stageG3() {
   // 2) verbatim probe：期望恰好 1 条约定 ERROR（arkts-no-obj-literals-as-types）
   rmSync(join(OUT, 'probe-verbatim.json'), { force: true });
   const probe1 = runTool('reachability-probe', [
-    '--project', 'out/js-ts/parity', '--sdk', sdk, '--hvigor', hvigor,
-    '--json', '--report', 'out/js-ts/probe-verbatim.json',
+    '--project', artifact('parity'), '--sdk', sdk, '--hvigor', hvigor,
+    '--json', '--report', artifact('probe-verbatim.json'),
   ], 900000);
   let verbatim = null;
   try {
@@ -390,8 +404,8 @@ function stageG3() {
   // 4) fixed probe：期望 0 ERROR / 0 WARN
   rmSync(join(OUT, 'probe-fixed.json'), { force: true });
   const probe2 = runTool('reachability-probe', [
-    '--project', 'out/js-ts/parity', '--sdk', sdk, '--hvigor', hvigor,
-    '--json', '--report', 'out/js-ts/probe-fixed.json',
+    '--project', artifact('parity'), '--sdk', sdk, '--hvigor', hvigor,
+    '--json', '--report', artifact('probe-fixed.json'),
   ], 900000);
   let fixed = null;
   try {

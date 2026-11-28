@@ -4,7 +4,7 @@
  *
  * 用法（仓库根目录）：
  *   node cases/js-ts-yoga/run.mjs [--stage g1|g2|g3|g4|all] [--json] [--update] [--restage]
- *                                 [--sdk <path>] [--hvigor <path>]
+ *                                 [--out-root <dir>] [--sdk <path>] [--hvigor <path>]
  *
  * 阶段：
  *   g1  stage.mjs（2 文件 + 1 处 import 重写 + sha256）→ gen-golden --lang js-ts（两次逐字节一致）
@@ -22,16 +22,16 @@
  *   --hvigor / HVIGOR_HOME         默认 /mnt/d/Project/legado-with-MD3/.ohos-tools/node_modules
  *   arkts-check 参照工程：$ARKTS_PORT_CASE_REFS/arkts-check（默认 legado .refs）
  *
- * 产物：out/js-ts-yoga/（gitignored）；退出码：0 = G1-G4 全 PASS（G3 默认 0/0）、1 = 有 FAIL、2 = 用法。
+ * 产物：<out-root>/out/js-ts-yoga/（默认 out-root = 仓库根，gitignored）；
+ * 退出码：0 = G1-G4 全 PASS（G3 默认 0/0）、1 = 有 FAIL、2 = 用法。
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
-const OUT = join(repoRoot, 'out', 'js-ts-yoga');
 const CASE = join(repoRoot, 'cases', 'js-ts-yoga');
 const DEFAULT_SDK = '/mnt/d/Project/legado-with-MD3/.ohos-sdk/linux';
 const DEFAULT_HVIGOR = '/mnt/d/Project/legado-with-MD3/.ohos-tools/node_modules';
@@ -65,13 +65,14 @@ const EXPECTED_GOLDEN = [
 const USAGE = [
   '用法：',
   '  node cases/js-ts-yoga/run.mjs [--stage all|g1|g2|g3|g4] [--json] [--update] [--restage]',
-  '                                  [--sdk <path>] [--hvigor <path>]',
+  '                                  [--out-root <dir>] [--sdk <path>] [--hvigor <path>]',
   '',
   '  g1  stage + gen-golden（两次一致 + sha256；4 scenarios / 44 items）',
   '  g2  replay + verify-fidelity（100%）',
   '  g4  adapt-arkts --ets + diff-gate（0 needs-review）',
   '  g3  arkts-fix + parity probe（默认门禁 0 ERROR / 0 WARN；--no-fix/--g3-record 只记录基线）',
   '',
+  '  --out-root <dir>  运行产物根（默认仓库根）：产物写 <dir>/out/js-ts-yoga/，不写包根',
   '  --update     把 golden/actual 同步到 cases/js-ts-yoga/',
   '  --restage    强制重跑 stage.mjs（默认 staged 缺失时才跑）',
   '  --no-fix     跳过 arkts-fix（G3 退化为基线记录，用于对比 136 ERROR）',
@@ -88,7 +89,7 @@ function usageFail(message) {
 }
 
 const argv = process.argv.slice(2);
-const args = { stage: 'all', json: false, update: false, restage: false, noFix: false, g3Record: false, sdk: null, hvigor: null, help: false };
+const args = { stage: 'all', json: false, update: false, restage: false, noFix: false, g3Record: false, sdk: null, hvigor: null, outRoot: null, help: false };
 for (let i = 0; i < argv.length; i++) {
   const token = argv[i];
   if (token === '--json') args.json = true;
@@ -108,6 +109,11 @@ for (let i = 0; i < argv.length; i++) {
     if (value === undefined) usageFail(token + ' 缺少取值');
     args[token.slice(2)] = value;
     i++;
+  } else if (token === '--out-root') {
+    const value = argv[i + 1];
+    if (value === undefined || value === '') usageFail('--out-root 缺少取值');
+    args.outRoot = value;
+    i++;
   } else usageFail('未知参数：' + token);
 }
 if (args.help) {
@@ -116,6 +122,9 @@ if (args.help) {
 }
 const sdk = args.sdk || process.env.OHOS_BASE_SDK_HOME || DEFAULT_SDK;
 const hvigor = args.hvigor || process.env.HVIGOR_HOME || DEFAULT_HVIGOR;
+// 产物根：缺省保持仓库根（开发直跑行为不变）；runner 模式由 cli/case.ts 传调用者 cwd
+const outRoot = args.outRoot === null ? repoRoot : resolve(args.outRoot);
+const OUT = join(outRoot, 'out', 'js-ts-yoga');
 
 function oneLine(text, limit) {
   const max = limit === undefined ? 200 : limit;
@@ -145,7 +154,12 @@ function sha256(buffer) {
 }
 
 function relOut(path) {
-  return relative(repoRoot, path).split(sep).join('/');
+  return relative(outRoot, path).split(sep).join('/');
+}
+
+/** 传给子进程的产物路径一律绝对路径：不依赖子进程 cwd 解析字面量 out/…。 */
+function artifact(name) {
+  return join(OUT, name);
 }
 
 function readJson(path) {
@@ -166,7 +180,7 @@ const GOLDEN = join(OUT, 'golden', 'golden.json');
 function ensureStaged() {
   const needStage = args.restage || !existsSync(STAGED_ENTRY);
   if (!needStage) return { staged: true, ran: false };
-  const result = run([join(repoRoot, 'cases', 'js-ts-yoga', 'stage.mjs'), '--json'], 120000);
+  const result = run([join(repoRoot, 'cases', 'js-ts-yoga', 'stage.mjs'), '--out-root', outRoot, '--json'], 120000);
   if (result.code === 3) return { staged: false, ran: true, pending: result, reason: oneLine(result.stderr) };
   if (result.code !== 0) return { staged: false, ran: true, failed: result };
   return { staged: true, ran: true, manifest: readJson(join(OUT, 'stage.json')) };
@@ -188,7 +202,7 @@ function stageG1() {
   const gen = run([
     join(repoRoot, 'cli', 'gen-golden.ts'), '--lang', 'js-ts',
     '--main', 'cases/js-ts-yoga/harness/yoga.mjs',
-    '--out', 'out/js-ts-yoga/golden', '--json', '--report', 'out/js-ts-yoga/gen-golden.json',
+    '--out', artifact('golden'), '--json', '--report', artifact('gen-golden.json'),
   ], 300000);
   const report = readJson(join(OUT, 'gen-golden.json'));
   if (gen.code !== 0 || report === null) {
@@ -218,14 +232,14 @@ function stageG1() {
     const closureRun = run([
       join(repoRoot, 'cli', 'extract-closure.ts'), '--root', closureRoot,
       '--entry', 'src/native-ts/yoga-layout/index.ts', '--lang', 'js-ts',
-      '--out', 'out/js-ts-yoga/closure', '--report', 'out/js-ts-yoga/closure.json', '--json',
+      '--out', artifact('closure'), '--report', artifact('closure.json'), '--json',
     ], 120000);
     const closureReport = readJson(join(OUT, 'closure.json'));
     if (closureRun.code === 0 && closureReport !== null) {
       rmSync(join(OUT, 'context.md'), { force: true });
       run([
-        join(repoRoot, 'cli', 'pack-context.ts'), '--closure', 'out/js-ts-yoga/closure', '--lang', 'js-ts',
-        '--out', 'out/js-ts-yoga/context.md', '--json', '--report', 'out/js-ts-yoga/context.json',
+        join(repoRoot, 'cli', 'pack-context.ts'), '--closure', artifact('closure'), '--lang', 'js-ts',
+        '--out', artifact('context.md'), '--json', '--report', artifact('context.json'),
       ], 120000);
       const contextReport = readJson(join(OUT, 'context.json'));
       closureEvidence = {
@@ -255,7 +269,7 @@ function stageG1() {
 
 function stageG2() {
   if (!existsSync(GOLDEN)) return gate('g2', '保真 100%', 'FAIL', '缺少 ' + relOut(GOLDEN) + '（先跑 g1）');
-  const replay = run([join(repoRoot, 'cases', 'js-ts-yoga', 'replay.mjs')], 120000);
+  const replay = run([join(repoRoot, 'cases', 'js-ts-yoga', 'replay.mjs'), '--out-root', outRoot], 120000);
   if (replay.code !== 0) return gate('g2', '保真 100%', 'FAIL', 'replay 失败（exit ' + replay.code + '）：' + oneLine(replay.stderr));
   const actualPath = join(OUT, 'actual.json');
   writeFileSync(actualPath, replay.stdout);
@@ -263,7 +277,7 @@ function stageG2() {
   const actualBytes = readFileSync(actualPath);
   const verify = run([
     join(repoRoot, 'cli', 'verify-fidelity.ts'),
-    '--golden', relOut(GOLDEN), '--actual', 'out/js-ts-yoga/actual.json',
+    '--golden', GOLDEN, '--actual', actualPath,
     '--key', 'scenario', '--items', 'results', '--field', 'value', '--json',
   ], 120000);
   const report = (() => {
@@ -293,8 +307,8 @@ function stageG4() {
   if (!existsSync(STAGED_ENTRY)) return gate('g4', 'adapt + diff-gate', 'FAIL', '缺少 staged 源码（先跑 g1）');
   rmSync(join(OUT, 'adapt'), { recursive: true, force: true });
   const adapt = run([
-    join(repoRoot, 'cli', 'adapt-arkts.ts'), '--src', 'out/js-ts-yoga/src', '--out', 'out/js-ts-yoga/adapt',
-    '--ets', '--json', '--report', 'out/js-ts-yoga/adapt.json',
+    join(repoRoot, 'cli', 'adapt-arkts.ts'), '--src', artifact('src'), '--out', artifact('adapt'),
+    '--ets', '--json', '--report', artifact('adapt.json'),
   ], 300000);
   const adaptReport = readJson(join(OUT, 'adapt.json'));
   if (adapt.code !== 0 || adaptReport === null) {
@@ -308,8 +322,8 @@ function stageG4() {
 
   rmSync(join(OUT, 'diff.json'), { force: true });
   const diff = run([
-    join(repoRoot, 'cli', 'diff-gate.ts'), '--before', 'out/js-ts-yoga/src', '--after', 'out/js-ts-yoga/adapt',
-    '--json', '--report', 'out/js-ts-yoga/diff.json',
+    join(repoRoot, 'cli', 'diff-gate.ts'), '--before', artifact('src'), '--after', artifact('adapt'),
+    '--json', '--report', artifact('diff.json'),
   ], 300000);
   const diffReport = readJson(join(OUT, 'diff.json'));
   const counts = diffReport === null ? null : diffReport.counts;
@@ -358,7 +372,7 @@ function stageG3() {
   let sourceDir = adaptDir;
   let fixReport = null;
   if (!recordMode) {
-    const fix = run([join(repoRoot, 'cases', 'js-ts-yoga', 'arkts-fix.mjs'), '--json'], 120000);
+    const fix = run([join(repoRoot, 'cases', 'js-ts-yoga', 'arkts-fix.mjs'), '--out-root', outRoot, '--json'], 120000);
     try {
       fixReport = JSON.parse(fix.stdout);
     } catch {
@@ -386,8 +400,8 @@ function stageG3() {
   const reportName = recordMode ? 'reach-baseline.json' : 'reach-fixed.json';
   rmSync(join(OUT, reportName), { force: true });
   const probe = run([
-    join(repoRoot, 'cli', 'reachability-probe.ts'), '--project', 'out/js-ts-yoga/parity',
-    '--sdk', sdk, '--hvigor', hvigor, '--json', '--report', 'out/js-ts-yoga/' + reportName,
+    join(repoRoot, 'cli', 'reachability-probe.ts'), '--project', artifact('parity'),
+    '--sdk', sdk, '--hvigor', hvigor, '--json', '--report', artifact(reportName),
   ], 1800000);
   const report = readJson(join(OUT, reportName));
   const adaptReport = readJson(join(OUT, 'adapt.json'));

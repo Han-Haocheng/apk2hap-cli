@@ -13,8 +13,9 @@
  *              setDirtiedFunc 的 unknown → 具体函数类型；Yoga 的嵌套对象类型 → 具名 interface。
  *
  * 用法（仓库根目录）：
- *   node cases/js-ts-yoga/arkts-fix.mjs [--in <adapt dir>] [--out <fixed dir>] [--json]
- *   --in  默认 out/js-ts-yoga/adapt；--out 默认 out/js-ts-yoga/adapt-fixed（每次从 --in 重新复制）
+ *   node cases/js-ts-yoga/arkts-fix.mjs [--in <adapt dir>] [--out <fixed dir>] [--out-root <dir>] [--json]
+ *   --in  默认 <out-root>/out/js-ts-yoga/adapt；--out 默认 <out-root>/out/js-ts-yoga/adapt-fixed（每次从 --in 重新复制）
+ *   --out-root 缺省 = 仓库根（开发直跑行为不变）；runner 模式由 run.mjs 透传。
  *
  * 每条规则都断言「命中次数恰好等于期望值」，命中数不符即 exit 1（不静默改坏）；输出确定性、可重复。
  * 退出码：0 成功；1 锚点/规则不符；2 用法错误；3 输入缺失（SKIP）。
@@ -25,12 +26,12 @@ import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
-const DEFAULT_IN = join(repoRoot, 'out', 'js-ts-yoga', 'adapt');
-const DEFAULT_OUT = join(repoRoot, 'out', 'js-ts-yoga', 'adapt-fixed');
 
 const USAGE = [
   '用法：',
-  '  node cases/js-ts-yoga/arkts-fix.mjs [--in <adapt dir>] [--out <fixed dir>] [--json]',
+  '  node cases/js-ts-yoga/arkts-fix.mjs [--in <adapt dir>] [--out <fixed dir>] [--out-root <dir>] [--json]',
+  '',
+  '  --out-root <dir>  运行产物根（默认仓库根），--in/--out 的缺省值都按它派生',
   '',
   '对 adapt-arkts --ets 的产物做确定性 ArkTS 修复（不改上游源/staged 源）：',
   '  enums.ets：const-object + typeof/索引类型/as const → export enum（数值不变）',
@@ -41,11 +42,20 @@ const USAGE = [
 ].join('\n');
 
 const argv = process.argv.slice(2);
-const args = { inDir: DEFAULT_IN, outDir: DEFAULT_OUT, json: false, help: false };
+const args = { inDir: null, outDir: null, outRoot: null, json: false, help: false };
 for (let i = 0; i < argv.length; i++) {
   const token = argv[i];
   if (token === '--json') args.json = true;
   else if (token === '-h' || token === '--help') args.help = true;
+  else if (token === '--out-root') {
+    const value = argv[i + 1];
+    if (value === undefined || value === '') {
+      process.stderr.write('arkts-fix.mjs: --out-root 缺少取值\n');
+      process.exit(2);
+    }
+    args.outRoot = resolve(value);
+    i++;
+  }
   else if (token === '--in' || token === '--out') {
     const value = argv[i + 1];
     if (value === undefined || value === '') {
@@ -60,6 +70,11 @@ for (let i = 0; i < argv.length; i++) {
     process.exit(2);
   }
 }
+// 产物根：缺省保持仓库根（开发直跑行为不变）；runner 模式由 run.mjs 透传调用者 cwd
+const outRoot = args.outRoot === null ? repoRoot : args.outRoot;
+const outBase = join(outRoot, 'out', 'js-ts-yoga');
+if (args.inDir === null) args.inDir = join(outBase, 'adapt');
+if (args.outDir === null) args.outDir = join(outBase, 'adapt-fixed');
 if (args.help) {
   process.stdout.write(USAGE + '\n');
   process.exit(0);
@@ -379,7 +394,7 @@ for (const name of ['enums.ets', 'index.ets']) {
   });
 }
 
-const payload = { ok: true, inDir: relative(repoRoot, args.inDir).split('\\').join('/'), outDir: relative(repoRoot, args.outDir).split('\\').join('/'), files };
+const payload = { ok: true, inDir: relative(outRoot, args.inDir).split('\\').join('/'), outDir: relative(outRoot, args.outDir).split('\\').join('/'), files };
 if (args.json) {
   process.stdout.write(JSON.stringify(payload, null, 2) + '\n');
 } else {
