@@ -9,16 +9,30 @@
  *   3) 两侧实现：kotlinc 编译 harness.kt（真 JVM Kotlin），node 跑 harness.ts；
  *   4) 比较：spawn templates/kotlin-harness/compare.mjs（沿用它的稳定性检查与逐字段判据：
  *      Int 数值、Long=BigInt、Float/Double=raw bits；本类只用到 String/Int/Boolean），
- *      拿到 diffs → 落盘 diff-table.json（机器）+ diff-table.md（人读表）。
+ *      拿到 diffs → 逐列判定 → 落盘 diff-table.json（机器）+ diff-table.md（人读表）。
+ *
+ * 判定（逐列，2026-11-28 契约）:
+ *   每列先比 JVM 与 TS 得 actual（same / diff），再与该列期望
+ *   expected = expectByField[列] ?? 顶层 expect 比，ok = expected === actual。
+ *   顶层 expect 只代表**主列**（whitespace 的主列是 trim/blank 语义：trimmed / trimmedLength /
+ *   isEmpty / isBlank），列级分叉由 expectByField 显式声明；未声明的列继承顶层 expect。
+ *   条目 ok = 该条所有列都 ok；条目 expected / actual = 各列的聚合（有任一列 diff 即 diff）。
+ *
+ * 失败模式:
+ *   --fail-on-unexpected（默认，门禁用）: 只有「实测 ≠ 该列期望」才 exit 1；
+ *     期望内的差异（expected=diff 且实测 diff）算通过 —— 语料承认的语义分叉不算失败，
+ *     但「该分叉的地方没分叉」同样是失败（unexpected same）。
+ *   --fail-on-diff（探索用）: 任何一列实测有差异就 exit 1。
  *
  * 为什么不做「自己再写一遍比较」: 编码契约（i64/f32/f64）只在 compare.mjs 里实现一次；
- *   本脚本只从它返回的 diffs 里读判据，并对每个字段用 JSON 原生相等做一次交叉校验（不一致即 exit 2，
- *   绝不把两套判据混着用）。
+ *   本脚本只从它返回的 diffs 里读 actual，并对每个字段用 JSON 原生相等做一次交叉校验
+ *   （不一致即 exit 2，绝不把两套判据混着用）。
  *
  * 退出码:
- *   0 = 两侧结果全部一致（不存在真实差异；语料 expect 的不符只记入报告，不冒充 exit 1）
- *   1 = 存在真实差异（至少一条语料的某一列两侧不同）
- *   2 = 用法错误 / 该类未接入 / 工具链缺失（kotlinc、kotlin）/ 编译失败 / 比较器执行失败
+ *   0 = 按所选失败模式判为通过
+ *   1 = 按所选失败模式判为失败
+ *   2 = 用法错误 / 该类未接入 / 工具链缺失（kotlinc、kotlin）/ 编译失败 / 比较器执行失败 /
+ *       语料 expect·expectByField 非法
  *       —— 全部 fail-closed：不伪造 JVM 结果，也不把基础设施失败伪装成「有差异」。
  *
  * 确定性: 语料 → cases 字节固定；报告不含时间戳与绝对路径（--ts/--kotlin 指向仓外调试文件时除外）；
@@ -26,14 +40,8 @@
  *
  * 用法:
  *   node scripts/semantic-diff.mjs [--class whitespace] [--out <dir>] [--json]
- *        [--classes <dir>] [--ts <file>] [--kotlin <file>] [--card <id>] [--help]
- *
- *   --class <id>    只接受 whitespace（默认即此）；其余类明确报「未接入」并 exit 2
- *   --out <dir>     落盘 diff-table.json / diff-table.md（另附 golden.kotlin.json / golden.ts.json 原始输出）
- *   --json          输出机器可读报告（与 --out 的 diff-table.json 同字节）；默认输出人读表格（与 diff-table.md 同字节）
- *   --classes <dir> 复用已编译 class 目录（同一 harness 的多次运行/测试用；源码比 class 新时会重编）
- *   --ts / --kotlin 覆盖一侧 harness（判据自检用：喂一份必然不同的实现，验证「必须判 diff」）
- *   --card <id>     可选，写进 markdown 表头做追溯
+ *        [--fail-on-unexpected | --fail-on-diff] [--classes <dir>] [--ts <file>] [--kotlin <file>]
+ *        [--card <id>] [--help]
  */
 
 import { spawnSync } from 'node:child_process';
@@ -41,13 +49,20 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CLASS_IDS, CORPUS_VERSION, buildCorpus } from './semantic-corpus.mjs';
+import {
+  CLASS_COLUMNS,
+  CLASS_IDS,
+  CORPUS_VERSION,
+  MAIN_COLUMNS,
+  buildCorpus,
+  resolveExpectation,
+} from './semantic-corpus.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const PACKAGE_ROOT = resolve(dirname(SELF), '..');
 
 export const TOOL = 'semantic-diff';
-export const VERSION = 1;
+export const VERSION = 2;
 
 /** 已接入的类：本切片只有 whitespace。 */
 export const WIRED_CLASSES = Object.freeze(['whitespace']);
@@ -63,8 +78,24 @@ export const CASES_SCHEMA_VERSION = 1;
 /** harness.kt → HarnessKt（与 compare.mjs 的推导规则一致）。 */
 export const MAIN_CLASS = 'HarnessKt';
 
-/** whitespace 类的五列：顺序即 JSON 键序、markdown 列序、报告字段序。 */
-export const WHITESPACE_FIELDS = Object.freeze(['trimmed', 'trimmedLength', 'isEmpty', 'isBlank', 'splitSegments']);
+/**
+ * whitespace 类的五列：直接取语料的列登记表（CLASS_COLUMNS.whitespace），本脚本不复制列名；
+ * 顺序即 JSON 键序、markdown 列序、报告字段序。语料没登记该类列就无法继续（fail-closed）。
+ */
+export const WHITESPACE_FIELDS = CLASS_COLUMNS.whitespace;
+if (!Array.isArray(WHITESPACE_FIELDS) || WHITESPACE_FIELDS.length === 0) {
+  throw new Error('语料未在 CLASS_COLUMNS 里登记 whitespace 类列，semantic-diff 无法判定');
+}
+
+/** 主列：顶层 expect 表达的那几列，expectByField 不允许覆盖（与语料 MAIN_COLUMNS 同源）。 */
+export const WHITESPACE_MAIN_FIELDS = MAIN_COLUMNS.whitespace ?? Object.freeze([]);
+
+/** 每一列只允许两种期望值。 */
+export const EXPECT_VALUES = Object.freeze(['same', 'diff']);
+
+/** 两种失败模式：默认只对「实测 ≠ 期望」失败；探索模式对任何差异失败。 */
+export const FAILURE_MODES = Object.freeze(['fail-on-unexpected', 'fail-on-diff']);
+export const DEFAULT_FAILURE_MODE = 'fail-on-unexpected';
 
 /** 每列的判据与两侧差异来源：进 markdown 的「判据」表，也进每条差异的 why。 */
 export const FIELD_RULES = Object.freeze({
@@ -86,7 +117,7 @@ export const FIELD_RULES = Object.freeze({
   },
   splitSegments: {
     rule: 'Int 数值相等（段数）',
-    note: 'JS \\s 含 Unicode Zs（NBSP / U+2007 / U+202F / U+3000…）；java.util.regex 默认 \\s 只有 [ \\t\\n\\x0B\\f\\r]，Zs 不参与切分（Kotlin Regex.split 与 JS split 一样保留末尾空段，见 ws-control-run 两侧同为 3 段）',
+    note: 'JS \s 含 Unicode Zs（NBSP / U+2007 / U+202F / U+3000…）；java.util.regex 默认 \s 只有 [ \t\n\x0B\f\r]，Zs 不参与切分（Kotlin Regex.split 与 JS split 一样保留末尾空段，见 ws-control-run 两侧同为 3 段）',
   },
 });
 
@@ -103,28 +134,34 @@ export const KOTLINC_HINT = [
 const USAGE = [
   '用法：',
   '  node scripts/semantic-diff.mjs [--class whitespace] [--out <dir>] [--json]',
-  '       [--classes <dir>] [--ts <file>] [--kotlin <file>] [--card <id>] [--help]',
+  '       [--fail-on-unexpected | --fail-on-diff] [--classes <dir>] [--ts <file>] [--kotlin <file>]',
+  '       [--card <id>] [--help]',
   '',
   '把语料（scripts/semantic-corpus.mjs）喂给 JVM 侧（kotlinc + harness.kt）与 TS 侧（node + harness.ts），',
-  '用 templates/kotlin-harness/compare.mjs 逐字段比较，产出 diff-table.json（机器）与 diff-table.md（人读）。',
+  '用 templates/kotlin-harness/compare.mjs 逐字段比较，逐列判定后产出 diff-table.json（机器）与 diff-table.md（人读）。',
   '',
   '  --class <id>    只接受 whitespace（默认）；其余类报「未接入」并 exit 2',
   '  --out <dir>     落盘 diff-table.json / diff-table.md（另附两侧 golden 原始输出）',
   '  --json          机器可读报告（与 diff-table.json 同字节）；默认输出人读表格（与 diff-table.md 同字节）',
+  '  --fail-on-unexpected  默认：只有「实测 ≠ 该列期望」才 exit 1；期望内的差异算通过',
+  '                        例：expectByField.splitSegments=diff 时，split 真分叉 → ok；未分叉 → 失败',
+  '  --fail-on-diff        探索用：任何一列实测有差异就 exit 1（不管期望怎么说）',
+  '                        （与 --fail-on-unexpected 互斥，同时给报用法错误）',
   '  --classes <dir> 复用已编译 class 目录',
   '  --ts <file>     覆盖 TS 侧 harness（判据自检：喂必然不同的实现，验证必须判 diff）',
   '  --kotlin <file> 覆盖 JVM 侧 harness（同上）',
   '  --card <id>     可选，写进 markdown 表头做追溯',
   '  --help, -h      显示本帮助',
   '',
-  '退出码：0 = 全部一致；1 = 存在真实差异；2 = 用法错误 / 类未接入 / 工具链缺失 / 编译失败 / 比较器失败。',
+  '逐列期望：expected = 语料条目的 expectByField[列] ?? 顶层 expect（顶层只代表主列）；ok = expected === actual。',
+  '退出码：0 = 按所选失败模式判为通过；1 = 判为失败；2 = 用法错误 / 类未接入 / 工具链缺失 / 编译失败 / 比较器失败 / 语料 expect 非法。',
 ].join('\n');
 
 export class UsageError extends Error {}
 export class InfraError extends Error {}
 
 const VALUE_OPTS = new Set(['class', 'out', 'classes', 'ts', 'kotlin', 'card']);
-const BOOL_OPTS = new Set(['json', 'help']);
+const BOOL_OPTS = new Set(['json', 'help', 'fail-on-unexpected', 'fail-on-diff']);
 
 function assign(args, key, value) {
   if (key === 'class') args.classSpec = value;
@@ -142,7 +179,10 @@ export function parseArgs(argv) {
     card: '',
     json: false,
     help: false,
+    failureMode: DEFAULT_FAILURE_MODE,
   };
+  let unexpectedSeen = false;
+  let diffSeen = false;
   for (let index = 0; index < argv.length; index++) {
     const token = argv[index];
     if (token === '-h') {
@@ -163,6 +203,8 @@ export function parseArgs(argv) {
     if (BOOL_OPTS.has(key)) {
       if (value !== null) throw new UsageError('布尔参数 --' + key + ' 不接受值');
       if (key === 'json') args.json = true;
+      else if (key === 'fail-on-unexpected') unexpectedSeen = true;
+      else if (key === 'fail-on-diff') diffSeen = true;
       else args.help = true;
       continue;
     }
@@ -175,6 +217,10 @@ export function parseArgs(argv) {
     }
     assign(args, key, value);
   }
+  if (unexpectedSeen && diffSeen) {
+    throw new UsageError('--fail-on-unexpected 与 --fail-on-diff 互斥，只能选一个（默认 --fail-on-unexpected）');
+  }
+  if (diffSeen) args.failureMode = 'fail-on-diff';
   return args;
 }
 
@@ -339,6 +385,43 @@ export function verifyCasesText(text, cases) {
   return parsed;
 }
 
+/** 语料的期望字段：顶层 expect 必须是 same/diff；expectByField 的键必须属于本类列、值必须 same/diff。 */
+export function validateExpects(classDoc) {
+  for (const item of classDoc.inputs) {
+    if (!EXPECT_VALUES.includes(item.expect)) {
+      throw new UsageError('条目 ' + item.id + ' 的 expect 只能是 same / diff（收到：' + String(item.expect) + '）');
+    }
+    const byField = item.expectByField;
+    if (byField === undefined || byField === null) continue;
+    if (typeof byField !== 'object' || Array.isArray(byField)) {
+      throw new UsageError('条目 ' + item.id + ' 的 expectByField 必须是对象');
+    }
+    for (const [key, value] of Object.entries(byField)) {
+      if (!WHITESPACE_FIELDS.includes(key)) {
+        throw new UsageError('条目 ' + item.id + ' 的 expectByField 含本类未定义的列：' + key + '（可用：' + WHITESPACE_FIELDS.join(', ') + '）');
+      }
+      if (!EXPECT_VALUES.includes(value)) {
+        throw new UsageError('条目 ' + item.id + ' 的 expectByField.' + key + ' 只能是 same / diff（收到：' + String(value) + '）');
+      }
+      if (WHITESPACE_MAIN_FIELDS.includes(key)) {
+        throw new UsageError('条目 ' + item.id + ' 的 expectByField 覆盖了主列 ' + key + '：主列由顶层 expect 表达（与语料 MAIN_COLUMNS 同规则）');
+      }
+    }
+  }
+}
+
+/** 某列的期望：直接复用语料的 resolveExpectation（expectByField[列] ?? 顶层 expect），不另写一套。 */
+export function expectedFor(corpusItem, field) {
+  return resolveExpectation(corpusItem, field);
+}
+
+/** 失败模式 → 退出码：默认只看「实测 ≠ 期望」，探索模式看任何实测差异。 */
+export function computeExitCode(summary, mode) {
+  if (mode === 'fail-on-diff') return summary.diffColumns > 0 ? 1 : 0;
+  if (mode === DEFAULT_FAILURE_MODE) return summary.unexpectedColumns > 0 ? 1 : 0;
+  throw new UsageError('未知失败模式：' + String(mode) + '（可用：' + FAILURE_MODES.join(' / ') + '）');
+}
+
 /** 工具链探测：只要拿不到版本号就当缺失（fail-closed）。 */
 export function probeToolchain() {
   const versionOf = (command) => {
@@ -430,9 +513,10 @@ function relOf(path) {
   return rel.split('\\').join('/');
 }
 
-/** 汇总两侧逐字段结果 + 与语料 expect 的对照。 */
+/** 逐列判定 + 与语料期望比对，汇总 entry 级结论。 */
 export function buildReport(input) {
   const { classId, classDoc, cases, compareReport, jvmRaw, tsRaw, toolchain, args = {} } = input;
+  const failureMode = args.failureMode ?? DEFAULT_FAILURE_MODE;
   const jvmEntries = (jvmRaw !== null && typeof jvmRaw === 'object' && jvmRaw.entries) || {};
   const tsEntries = (tsRaw !== null && typeof tsRaw === 'object' && tsRaw.entries) || {};
   const diffMap = mapDiffsByEntry(compareReport.diffs);
@@ -448,50 +532,74 @@ export function buildReport(input) {
       throw new InfraError('harness 输出缺少条目：' + caseEntry.id);
     }
     const reported = diffMap.get(caseEntry.id) ?? [];
-    const fields = WHITESPACE_FIELDS.map((field) => {
+    const columns = WHITESPACE_FIELDS.map((field) => {
       const rule = FIELD_RULES[field];
       const jvmValue = jvm[field];
       const tsValue = ts[field];
       if (jvmValue === undefined || tsValue === undefined) {
         throw new InfraError('harness 输出缺少列：' + caseEntry.id + '.' + field);
       }
-      const ownEqual = jvmValue === tsValue;
+      const equal = jvmValue === tsValue;
       const reportedDiff = reported.some((diff) => diff.field === field);
-      if (ownEqual === reportedDiff) {
+      if (equal === reportedDiff) {
         throw new InfraError(
           '判据交叉校验失败：' + caseEntry.id + '.' + field + '（compare.mjs 报 ' + (reportedDiff ? 'diff' : 'same') +
-            '，本地复核判 ' + (ownEqual ? 'same' : 'diff') + '）',
+            '，本地复核判 ' + (equal ? 'same' : 'diff') + '）',
         );
       }
+      const actual = equal ? 'same' : 'diff';
+      const expected = expectedFor(corpusItem, field);
       return {
         field,
         rule: rule.rule,
         note: rule.note,
+        expected,
+        actual,
+        equal,
+        ok: expected === actual,
         jvm: displayValue(jvmValue),
         ts: displayValue(tsValue),
-        equal: ownEqual,
       };
     });
-    const diffFields = fields.filter((item) => !item.equal).map((item) => item.field);
+    const diffFields = columns.filter((column) => column.actual === 'diff').map((column) => column.field);
+    const expectedFields = columns.filter((column) => column.expected === 'diff').map((column) => column.field);
+    const unexpectedFields = columns.filter((column) => !column.ok).map((column) => column.field);
     const actual = diffFields.length === 0 ? 'same' : 'diff';
+    const expected = expectedFields.length === 0 ? 'same' : 'diff';
     return {
       id: caseEntry.id,
       inputEscaped: caseEntry.inputEscaped,
       inputCodepoints: codepointsOf(decodeEscaped(caseEntry.inputEscaped)),
       expect: corpusItem.expect,
+      expectByField: corpusItem.expectByField === undefined || corpusItem.expectByField === null ? {} : corpusItem.expectByField,
+      expected,
       actual,
-      expectMatch: actual === corpusItem.expect,
+      ok: unexpectedFields.length === 0,
+      expectMatch: expected === actual,
       jvm,
       ts,
-      fields,
+      columns,
       diffFields,
+      expectedFields,
+      unexpectedFields,
       why: corpusItem.why,
     };
   });
 
-  const differs = entries.filter((entry) => entry.actual === 'diff').length;
-  const consistent = entries.length - differs;
-  const expectMismatch = entries.filter((entry) => !entry.expectMatch).length;
+  const allColumns = entries.flatMap((entry) => entry.columns);
+  const summary = {
+    inputs: entries.length,
+    okEntries: entries.filter((entry) => entry.ok).length,
+    failedEntries: entries.filter((entry) => !entry.ok).length,
+    columns: allColumns.length,
+    okColumns: allColumns.filter((column) => column.ok).length,
+    unexpectedColumns: allColumns.filter((column) => !column.ok).length,
+    diffColumns: allColumns.filter((column) => column.actual === 'diff').length,
+    expectedDiffColumns: allColumns.filter((column) => column.expected === 'diff').length,
+    comparedNodes: typeof compareReport.comparedNodes === 'number' ? compareReport.comparedNodes : 0,
+  };
+  summary.failureMode = failureMode;
+  summary.exitCode = computeExitCode(summary, failureMode);
 
   return {
     tool: TOOL,
@@ -500,6 +608,7 @@ export function buildReport(input) {
     class: classId,
     corpus: { source: CORPUS_REL, version: CORPUS_VERSION, inputs: entries.length },
     cases: { generated: CASES_REL, entries: entries.length },
+    failureMode,
     sides: {
       jvm: {
         harness: relOf(args.kotlin ?? join(PACKAGE_ROOT, JVM_HARNESS_REL)),
@@ -520,20 +629,11 @@ export function buildReport(input) {
     },
     compare: {
       tool: COMPARE_REL,
-      comparedNodes: typeof compareReport.comparedNodes === 'number' ? compareReport.comparedNodes : 0,
+      comparedNodes: summary.comparedNodes,
       diffs: compareReport.diffs.length,
       ok: compareReport.ok === true,
     },
-    summary: {
-      inputs: entries.length,
-      consistent,
-      differs,
-      expectMatch: entries.length - expectMismatch,
-      expectMismatch,
-      comparedNodes: typeof compareReport.comparedNodes === 'number' ? compareReport.comparedNodes : 0,
-      exitCode: differs === 0 ? 0 : 1,
-      verdict: differs === 0 ? 'ALL_SAME' : 'REAL_DIFFS',
-    },
+    summary,
     entries,
   };
 }
@@ -559,60 +659,108 @@ function renderFields(object) {
   return WHITESPACE_FIELDS.map((field) => field + '=' + displayValue(object[field])).join('; ');
 }
 
-/** 「这条为什么算/不算差异」：由实测差异列 + 每列陷阱拼出来，不拿语料 why 当结论。 */
+function compactList(fields) {
+  return fields.length === 0 ? '<空>' : fields.join(', ');
+}
+
+/** 「这条为什么算/不算不符」：逐列实测 vs 该列期望，不拿语料 why 当结论。 */
 export function explainEntry(entry) {
-  const total = entry.fields.length;
-  const expectNote = '语料 expect=' + entry.expect + ' → ' + (entry.expectMatch ? '相符' : '不符');
-  if (entry.actual === 'same') {
-    return '不算差异：全 ' + String(total) + ' 列逐值相等（' + WHITESPACE_FIELDS.join(' / ') + '）；' + expectNote;
+  const head = '条目期望=' + entry.expected + ' / 实测=' + entry.actual + ' → ' + (entry.ok ? 'ok' : '不符');
+  if (entry.unexpectedFields.length === 0) {
+    const diffs = entry.diffFields.length === 0 ? '无实测差异' : '实测差异列 ' + entry.diffFields.join('、') + ' 全部在期望内';
+    return '不算不符：' + diffs + '（' + String(entry.columns.length) + ' 列逐列 ok）；' + head;
   }
-  const details = entry.diffFields.map((field) => {
-    const cell = entry.fields.find((item) => item.field === field);
-    return field + '（JVM ' + cell.jvm + ' / TS ' + cell.ts + '）原因：' + cell.note;
+  const details = entry.unexpectedFields.map((field) => {
+    const column = entry.columns.find((item) => item.field === field);
+    return field + '（期望 ' + column.expected + ' / 实测 ' + column.actual + '；JVM ' + column.jvm + ' / TS ' + column.ts + '）';
   });
-  const sameCount = total - entry.diffFields.length;
-  return '算差异：' + details.join('；') + '。其余 ' + String(sameCount) + ' 列相等；' + expectNote;
+  return '算不符：' + details.join('；') + '；其余 ' + String(entry.columns.length - entry.unexpectedFields.length) + ' 列 ok。' + head;
 }
 
 /** 人读表 = diff-table.md 的同一份字节（默认 stdout 与落盘文件一致，便于 diff）。 */
 export function renderMarkdown(report) {
   const lines = [];
   const push = (line = '') => lines.push(line);
-  push('# semantic-diff —— ' + report.class + ' 类双跑差分表');
+  push('# semantic-diff —— ' + report.class + ' 类双跑差分表（逐列期望）');
   push('');
   if (report.card !== '') push('- 卡片：' + report.card);
-  push('- 语料真源：' + report.corpus.source + '（v' + String(report.corpus.version) + '，' + String(report.corpus.inputs) + ' 条；id / expect / why 全套来自该文件，本脚本不复制语料常量）');
+  push('- 判据：每列先比 JVM/TS 得 actual，再与该列 expected（= expectByField[列] ?? 顶层 expect）比，ok = expected === actual');
+  push('- 失败模式：' + report.failureMode + (report.failureMode === DEFAULT_FAILURE_MODE ? '（默认：只对「实测 ≠ 期望」失败）' : '（探索：任何实测差异即失败）'));
+  push('- 语料真源：' + report.corpus.source + '（v' + String(report.corpus.version) + '，' + String(report.corpus.inputs) + ' 条；expect / expectByField / why 全套来自该文件，本脚本不复制语料常量）');
   push('- 生成输入：' + report.cases.generated + '（由语料确定性生成；两侧 harness 同读这一份，才有可比性）');
   push('- JVM 侧：' + report.sides.jvm.harness + '（kotlinc ' + String(report.sides.jvm.kotlinc) + ' / kotlin ' + String(report.sides.jvm.kotlin) + ' → 主类 ' + report.sides.jvm.mainClass + '；2 次运行逐字节相同，' + String(report.sides.jvm.bytes) + ' B，sha256 ' + shortSha(report.sides.jvm.sha256) + '…）');
   push('- TS 侧：' + report.sides.ts.harness + '（' + report.sides.ts.node + '；2 次运行逐字节相同，' + String(report.sides.ts.bytes) + ' B，sha256 ' + shortSha(report.sides.ts.sha256) + '…）');
   push('- 比较器：' + report.compare.tool + '（逐字段；本类只用 String/Int/Boolean，Long=BigInt 与 Float/Double=raw bits 的编码未被触发）');
-  push('- 判据：某条 actual=diff ⇔ 比较器在该条上报出 ≥1 条字段差异（path = entries.<条目 id>.<列>）');
   push('');
   push('## 汇总');
   push('');
   push('| 项 | 数 |');
   push('| --- | --- |');
   push('| 语料条目 | ' + String(report.summary.inputs) + ' |');
-  push('| 两侧一致（same） | ' + String(report.summary.consistent) + ' |');
-  push('| 两侧不同（diff） | ' + String(report.summary.differs) + ' |');
-  push('| 与语料 expect 相符 | ' + String(report.summary.expectMatch) + ' |');
-  push('| 与语料 expect 不符 | ' + String(report.summary.expectMismatch) + ' |');
+  push('| 条目 ok / 不符 | ' + String(report.summary.okEntries) + ' / ' + String(report.summary.failedEntries) + ' |');
+  push('| 列数（条目 × 5） | ' + String(report.summary.columns) + ' |');
+  push('| 列级 ok / 不符（实测 ≠ 期望） | ' + String(report.summary.okColumns) + ' / ' + String(report.summary.unexpectedColumns) + ' |');
+  push('| 实测有差异的列 | ' + String(report.summary.diffColumns) + ' |');
+  push('| 期望为 diff 的列 | ' + String(report.summary.expectedDiffColumns) + ' |');
   push('| 比较节点数（compare.mjs comparedNodes） | ' + String(report.summary.comparedNodes) + ' |');
-  push('| 退出码 | ' + String(report.summary.exitCode) + '（' + (report.summary.exitCode === 0 ? '全部一致' : '存在真实差异') + '） |');
+  push('| 失败模式 | ' + report.summary.failureMode + ' |');
+  push('| 退出码 | ' + String(report.summary.exitCode) + '（' + (report.summary.exitCode === 0 ? 'PASS' : 'FAIL') + '） |');
+  push('');
+  push('## 不符明细（实测 ≠ 期望：哪条、哪列、期望什么、实测什么）');
+  push('');
+  push('| 条目 id | 列 | 期望 | 实测 | JVM 值 | TS 值 | 说明 |');
+  push('| --- | --- | --- | --- | --- | --- | --- |');
+  const unexpectedRows = [];
+  for (const entry of report.entries) {
+    for (const column of entry.columns) {
+      if (column.ok) continue;
+      unexpectedRows.push('| ' + [
+        entry.id,
+        column.field,
+        column.expected,
+        column.actual,
+        mdCell(column.jvm),
+        mdCell(column.ts),
+        mdCell(column.note),
+      ].join(' | ') + ' |');
+    }
+  }
+  if (unexpectedRows.length === 0) push('| — | — | — | — | — | — | 全部列实测 = 期望 |');
+  for (const row of unexpectedRows) push(row);
   push('');
   push('## 逐条对照');
   push('');
-  push('| 条目 id | 输入（转义形式） | JVM 结果 | TS 结果 | 是否一致 | why（这条为什么算/不算差异） |');
-  push('| --- | --- | --- | --- | --- | --- |');
+  push('| 条目 id | 输入（转义形式） | JVM 结果 | TS 结果 | 期望为 diff 的列 | 实测有差异的列 | 结论 | why（这条为什么算/不算不符） |');
+  push('| --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const entry of report.entries) {
     push('| ' + [
       entry.id,
       TICK + mdCell(entry.inputEscaped) + TICK,
       mdCell(renderFields(entry.jvm)),
       mdCell(renderFields(entry.ts)),
-      entry.actual === 'same' ? '一致' : '**差异**',
+      mdCell(compactList(entry.expectedFields)),
+      mdCell(compactList(entry.diffFields)),
+      entry.ok ? 'ok' : '**不符**',
       mdCell(explainEntry(entry)),
     ].join(' | ') + ' |');
+  }
+  push('');
+  push('## 逐列判定（每列 expected / actual / ok）');
+  push('');
+  push('| 条目 id | 列 | 期望 | 实测 | JVM | TS | ok |');
+  push('| --- | --- | --- | --- | --- | --- | --- |');
+  for (const entry of report.entries) {
+    for (const column of entry.columns) {
+      push('| ' + [
+        entry.id,
+        column.field,
+        column.expected,
+        column.actual,
+        mdCell(column.jvm),
+        mdCell(column.ts),
+        column.ok ? 'ok' : '**不符**',
+      ].join(' | ') + ' |');
+    }
   }
   push('');
   push('## 每列判据（比较器比什么）');
@@ -624,41 +772,58 @@ export function renderMarkdown(report) {
     push('| ' + field + ' | ' + mdCell(rule.rule) + ' | ' + mdCell(rule.note) + ' |');
   }
   push('');
-  push('## 语料 expect vs 实测');
+  push('## 语料 expect / expectByField vs 实测');
   push('');
-  push('| 条目 id | expect | actual | 结论 |');
-  push('| --- | --- | --- | --- |');
+  push('| 条目 id | 顶层 expect（主列） | expectByField | 条目期望 | 条目实测 | 条目 ok |');
+  push('| --- | --- | --- | --- | --- | --- |');
   for (const entry of report.entries) {
-    const verdict = entry.expectMatch ? '相符' : entry.expect === 'diff' ? '不符：语料说 diff，实测两侧一致' : '不符：语料说 same，实测两侧不同';
-    push('| ' + entry.id + ' | ' + entry.expect + ' | ' + entry.actual + ' | ' + verdict + ' |');
+    const byField = Object.keys(entry.expectByField).length === 0 ? '—' : JSON.stringify(entry.expectByField);
+    push('| ' + [
+      entry.id,
+      entry.expect,
+      mdCell(byField),
+      entry.expected,
+      entry.actual,
+      entry.ok ? 'ok' : '不符',
+    ].join(' | ') + ' |');
   }
   push('');
   push('## 语料原判（' + report.corpus.source + ' 的 why，原样引用，未改动）');
   push('');
   for (const entry of report.entries) {
-    push('### ' + entry.id + '（expect=' + entry.expect + '，实测=' + entry.actual + '）');
+    push('### ' + entry.id + '（expect=' + entry.expect + '，实测=' + entry.actual + '，' + (entry.ok ? 'ok' : '不符') + '）');
     push('');
     push('> ' + entry.why.split('\n').join(' '));
     push('');
   }
   push('## 结论');
   push('');
-  push('- 两侧一致 ' + String(report.summary.consistent) + ' 条 / 不同 ' + String(report.summary.differs) + ' 条（共 ' + String(report.summary.inputs) + ' 条）。');
-  push('- 与语料 expect 相符 ' + String(report.summary.expectMatch) + ' 条 / 不符 ' + String(report.summary.expectMismatch) + ' 条。');
-  const mismatched = report.entries.filter((entry) => !entry.expectMatch);
+  push('- 条目 ok ' + String(report.summary.okEntries) + ' / 不符 ' + String(report.summary.failedEntries) + '（共 ' + String(report.summary.inputs) + ' 条）；列级 ok ' + String(report.summary.okColumns) + ' / 不符 ' + String(report.summary.unexpectedColumns) + '（共 ' + String(report.summary.columns) + ' 列）。');
+  push('- 实测有差异的列 ' + String(report.summary.diffColumns) + '，其中期望为 diff 的列 ' + String(report.summary.expectedDiffColumns) + '。');
+  const mismatched = report.entries.filter((entry) => !entry.ok);
   if (mismatched.length === 0) {
-    push('- 本类语料 expect 与实测全部一致。');
+    push('- 无不符条目：所有列的实测都与该列期望一致（' + report.failureMode + ' 判为通过）。');
   } else {
-    push('- 不符清单：' + mismatched.map((entry) => entry.id + '（expect=' + entry.expect + ' / actual=' + entry.actual + '）').join('、') + '。');
-    push('- 处置：语料是另一张卡的真源，本卡只如实报差异，不改语料；口径以本表「每列判据」为准。');
-    const mismatchFields = [...new Set(mismatched.flatMap((entry) => entry.diffFields))].sort();
-    if (mismatchFields.length === 1 && mismatchFields[0] === 'splitSegments') {
-      push('- 共同点（本表实测归纳）：不符的 ' + String(mismatched.length) + ' 条都只差 splitSegments 一列 —— 语料的 expect 只按 trim/长度判，而本类口径还含 split 段数（JS 的空白正则含 Zs，java.util.regex 不含），两者不自洽。');
+    const brief = mismatched.map((entry) => entry.id + '（' + entry.unexpectedFields.map((field) => {
+      const column = entry.columns.find((item) => item.field === field);
+      return field + ': 期望 ' + column.expected + ' / 实测 ' + column.actual;
+    }).join('、') + '）');
+    push('- 不符清单：' + brief.join('；') + '。');
+    const unexpectedFieldCount = new Map();
+    for (const entry of mismatched) {
+      for (const field of entry.unexpectedFields) {
+        unexpectedFieldCount.set(field, (unexpectedFieldCount.get(field) ?? 0) + 1);
+      }
     }
+    const fields = [...unexpectedFieldCount.keys()];
+    if (fields.length === 1) {
+      push('- 共同点（本表实测归纳）：' + String(unexpectedFieldCount.get(fields[0])) + ' 条不符都只落在 ' + fields[0] + ' 一列 —— 该列的真实语义分叉需要语料用 expectByField 声明，否则按顶层 expect 继承就会被判不符。');
+    }
+    push('- 处置：语料是另一张卡的真源，本卡只如实报差异，不改语料；口径以本表「每列判据」为准。');
   }
+  push('- 失败模式 ' + report.summary.failureMode + '（' + (report.summary.failureMode === DEFAULT_FAILURE_MODE ? '门禁用：期望内差异算通过' : '探索用：任何差异即失败') + '），退出码 ' + String(report.summary.exitCode) + '。');
   push('- 证据文件（--out 目录）：diff-table.json（机器）/ diff-table.md（本表）/ golden.kotlin.json 与 golden.ts.json（两侧 harness 原始输出）。');
-  push('- 复现：node scripts/semantic-diff.mjs --out <dir> [--json]；同机两次运行，本表与 json 逐字节相同。');
-  push('- 退出码 ' + String(report.summary.exitCode) + '：0 = 全部一致、1 = 存在真实差异、2 = 用法/未接入/工具链/编译失败。');
+  push('- 复现：node scripts/semantic-diff.mjs --out <dir> [--json] [--fail-on-diff]；同机两次运行，本表与 json 逐字节相同。');
   push('');
   return lines.join('\n');
 }
@@ -699,6 +864,7 @@ export function main(argv) {
 
   let cases;
   try {
+    validateExpects(classDoc);
     cases = buildCases(classDoc);
   } catch (error) {
     if (error instanceof UsageError) {
@@ -759,7 +925,7 @@ export function main(argv) {
     }
     report = buildReport({ classId, classDoc, cases, compareReport, jvmRaw, tsRaw, toolchain, args });
   } catch (error) {
-    if (error instanceof InfraError) {
+    if (error instanceof UsageError || error instanceof InfraError) {
       process.stderr.write(TOOL + ': ' + error.message + '\n');
       return 2;
     }
