@@ -97,6 +97,16 @@ try {
     record('case-logs-in-cwd', existsSync(join(proj, 'out', 'logs', 'case-book-knowledge-repository-adapt.log')), '日志应落调用者 cwd');
   }
 
+  // 6b) runner 模式：与 stage 是两条代码路径，只验一条会让另一条成为盲区
+  if (withCase) {
+    const r = run(bin, ['case', '--case', 'js-ts', '--stage', 'g1', '--json'], proj);
+    let rep = null;
+    try { rep = JSON.parse(r.out); } catch { rep = null; }
+    const ok = r.code === 0 && rep?.pass === true;
+    record('case-runner-g1', ok, ok ? 'PASS' : ('rc=' + r.code + ' pass=' + rep?.pass));
+    record('runner-outputs-in-cwd', existsSync(join(proj, 'out', 'js-ts')), 'runner 产物应落调用者 cwd');
+  }
+
   // 7) 安装目录不得被写脏
   const pkgDir = join(prefix, 'lib', 'node_modules', 'apk2hap-cli');
   record('no-out-in-package', !existsSync(join(pkgDir, 'out')), pkgDir + '/out 不应存在');
