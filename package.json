@@ -27,6 +27,8 @@
     "port": "node cli/port.ts",
     "stage": "node scripts/stage-case.mjs",
     "acceptance": "node scripts/acceptance.mjs",
+    "selfcheck": "node scripts/self-check.mjs",
+    "float-contract": "node scripts/float-contract.mjs",
     "mcp": "node cli/mcp-server.ts",
     "js-ts-case": "node cases/js-ts/run.mjs",
     "device-test": "node cli/device-test.ts",
