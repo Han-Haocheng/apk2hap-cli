@@ -40,6 +40,20 @@ function outPath(path: string): string {
 }
 
 /**
+ * 工具只读数据路径（cases/ rules/ templates/ adapters/ skills/ …）：改写成代码包根绝对路径。
+ *
+ * 为什么按「存在性」判定而不是前缀白名单：子进程 cwd 已是调用者 cwd，argv 里任何相对路径都可能
+ * 被脚本按 cwd 解析。白名单只覆盖今天想得到的目录（新增 data/ corpus/ 就漏），而
+ * 「不以 - 开头 + 非绝对 + 非 out/ 产物 + 在包根下真实存在」四条正好刻画「本包自带的只读数据」；
+ * 不在包根里存在的相对路径一定是产物名或参数值，原样交给脚本按 cwd 处理。
+ */
+function toolDataPath(value: string): string {
+  if (value === '' || value.startsWith('-') || isAbsolute(value) || isOutRelative(value)) return value;
+  const inPackage = resolve(repoRoot, value);
+  return existsSync(inPackage) ? inPackage : value;
+}
+
+/**
  * 工具内路径：一律以代码包根（runtime 产物/仓库数据）为基准解析，绝不看 cwd。
  * 用于 case.json 里声明的上游路径、产物目录等「工具数据」，保证同一条 case 换个 cwd 结果不变。
  * 用户输入（--case / --refs / --sdk / --hvigor / --report、以及对应 env）仍按 cwd 解析，见各 handler。
@@ -552,8 +566,8 @@ function runStages(manifest: Manifest, args: Args, refs: string | null, sdk: str
         }
         continue;
       }
-      // out/… 是运行产物：先写成 cwd 绝对路径，子进程（cwd=包根）才不会写进安装包
-      argv.push(isOutRelative(item) ? outPath(item) : item);
+      // out/… 是运行产物 → cwd 绝对路径；其余相对路径若是包根下的只读数据 → 包根绝对路径
+      argv.push(isOutRelative(item) ? outPath(item) : toolDataPath(item));
     }
     const optional = stage.optional === true;
     PLACEHOLDER.lastIndex = 0;
@@ -577,7 +591,8 @@ function runStages(manifest: Manifest, args: Args, refs: string | null, sdk: str
     }
     const command = argv[0];
     const childArgs = argv.slice(1);
-    const run = runProcess(command, childArgs, repoRoot, args.timeoutMs, { ARKTS_PORT_CASE_REFS: refs ?? '' });
+    // 子进程 cwd = 调用者 cwd：产物与相对读写都落在用户当前目录，安装包根只读也能跑
+    const run = runProcess(command, childArgs, WORK_DIR, args.timeoutMs, { ARKTS_PORT_CASE_REFS: refs ?? '' });
     const logLines = ['# 命令: ' + run.command, '# 退出码: ' + String(run.exitCode), '# 耗时: ' + run.durationMs + 'ms', '---', run.stdout, run.stderr];
     writeFileSync(logPath, logLines.join('\n') + '\n', 'utf8');
     if (stage.stdoutFile !== undefined) {
@@ -674,8 +689,11 @@ function runRunner(manifest: Manifest, args: Args, refs: string | null, sdk: str
   mkdirSync(logsDir, { recursive: true });
   const evidencePath = runner.evidence === undefined ? null : resolve(repoRoot, runner.evidence);
   for (const invocation of invocations) {
+    // runner 模式与 stages 不同：case 自带 run.mjs 自己按包根 cwd 派生脚本（cases/js-ts/run.mjs 的
+    // spawn 写死 cwd: repoRoot，并按 cases/… 相对路径读数据），所以子进程 cwd 保持包根，
+    // 只把 argv 里的 case 数据路径绝对化，保证与调用者 cwd 无关。
     const command = runner.cmd[0];
-    const argv = [...runner.cmd.slice(1)];
+    const argv = runner.cmd.slice(1).map((item) => toolDataPath(item));
     argv.push(runner.jsonFlag ?? '--json');
     argv.push(runner.stageFlag ?? '--stage', invocation);
     if (args.update) {

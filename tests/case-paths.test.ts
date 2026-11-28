@@ -34,6 +34,7 @@ interface Stage {
   status: string;
   exitCode: number | null;
   logPath: string;
+  metrics?: Record<string, unknown>;
 }
 
 interface Report {
@@ -377,4 +378,46 @@ test('安装形态缺 dist 产物：fail-closed，报文列出两个候选并提
   assert.ok(existsSync(join(elsewhere, stage.logPath)), 'fail-closed 也要留日志（按 cwd）：' + stage.logPath);
   assert.equal(existsSync(join(root, 'out')), false, 'fail-closed 也不应往包根写');
 });
+
+// ---------------------------------------------------------------------------
+// 子进程 cwd = 调用者 cwd（argv 里的工具数据要绝对化）
+// ---------------------------------------------------------------------------
+
+test('stage 子进程 cwd = 调用者 cwd（不再是代码包根）', (t) => {
+  const root = makeSandbox(t);
+  const elsewhere = madeTmp(t, 'apk2hap-child-cwd-');
+  put(join(root, 'fixtures', 'cwd-probe.mjs'), "console.log(JSON.stringify({ cwd: process.cwd() }));\n");
+  put(join(root, 'cases', 'cwd-probe', 'case.json'), JSON.stringify({
+    schemaVersion: 1, id: 'cwd-probe', title: '子进程 cwd', lang: 'jvm', mode: 'stages',
+    stages: [{ name: 'probe', title: '打印 cwd', argv: ['node', 'fixtures/cwd-probe.mjs'], optional: false }],
+  }, null, 2) + '\n');
+  const res = runCase(root, elsewhere, ['--case', 'cwd-probe', '--json']);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  const stage = res.report.stages[0];
+  assert.equal(stage.status, 'PASS');
+  assert.equal((stage.metrics as Record<string, unknown> | undefined)?.cwd, elsewhere, '子进程 cwd 应是调用者 cwd');
+  assert.notEqual((stage.metrics as Record<string, unknown> | undefined)?.cwd, root, '子进程 cwd 不该是代码包根');
+});
+
+test('argv 里的工具只读数据（cases/…）改写成包根绝对路径，外部 cwd 也能读到', (t) => {
+  const root = makeSandbox(t);
+  const elsewhere = madeTmp(t, 'apk2hap-data-read-');
+  put(join(root, 'fixtures', 'read-data.mjs'), [
+    "import { readFileSync } from 'node:fs';",
+    "const target = process.argv[2];",
+    "console.log(JSON.stringify({ content: readFileSync(target, 'utf8'), target }));",
+    '',
+  ].join('\n'));
+  put(join(root, 'cases', 'data-read', 'data.txt'), 'package-root-data\n');
+  put(join(root, 'cases', 'data-read', 'case.json'), JSON.stringify({
+    schemaVersion: 1, id: 'data-read', title: '只读数据', lang: 'jvm', mode: 'stages',
+    stages: [{ name: 'read', title: '读包根数据', argv: ['node', 'fixtures/read-data.mjs', 'cases/data-read/data.txt'], optional: false }],
+  }, null, 2) + '\n');
+  const res = runCase(root, elsewhere, ['--case', 'data-read', '--json']);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  const metrics = res.report.stages[0].metrics as Record<string, unknown> | undefined;
+  assert.equal(metrics?.content, 'package-root-data\n', '脚本应按改写后的路径读到包根数据');
+  assert.equal(metrics?.target, join(root, 'cases', 'data-read', 'data.txt'), 'argv 应被改写为包根绝对路径');
+});
+
 
