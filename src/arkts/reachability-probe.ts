@@ -16,10 +16,11 @@
  *
  * 退出码：0 = 0 个 ArkTS 错误；1 = 有错误或构建失败；2 = 用法/前置缺失。
  */
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
+import { COPY_SKIP_NAMES, copyProjectTree } from './probe-copy.ts';
 
 const USAGE = [
   '用法：',
@@ -57,7 +58,7 @@ const VALUE_OPTS = new Set(['project', 'src', 'entry', 'sdk', 'hvigor', 'report'
 const BOOL_OPTS = new Set(['json', 'keep', 'help', 'include-oh-modules']);
 
 /** 副本复制时默认排除的目录名（--include-oh-modules 时放行 oh_modules）。 */
-const COPY_SKIP_NAMES = ['build', '.hvigor', 'node_modules', 'oh_modules', '.git', '.idea'];
+// 跳过目录名单一真源：./probe-copy.ts（探针拷贝与单测共用）
 
 /** CMake 在找 compose::skikobridge 这类 target 时失败，通常是因为该 target 由 oh_modules 注入。 */
 const OH_MODULES_HINT =
@@ -249,14 +250,8 @@ let exitCode = 1;
 try {
   // 1) 复制到临时目录（排除构建产物与依赖）
   work = join(tmpdir(), 'arkts-probe-' + process.pid);
-  rmSync(work, { recursive: true, force: true });
-  cpSync(project, work, {
-    recursive: true,
-    filter: (src) => {
-      const name = src.split(sep).pop() ?? '';
-      return !copySkipNames.includes(name);
-    },
-  });
+  // verbatimSymlinks：符号链接按原样保留，否则副本里 importer 实体化会让 OhmUrl 解析出假阳性
+  copyProjectTree(project, work, { skipNames: copySkipNames });
 
   // 1b) 注入覆盖面：源工程里的 .ets 有多少真的进了副本（被复制过滤掉的会进 missing）
   const sourceEts = walkEts(srcDir).filter((file) => !file.split(sep).includes('__reachability__'));
