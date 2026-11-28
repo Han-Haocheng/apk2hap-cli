@@ -1,0 +1,117 @@
+#!/usr/bin/env node
+/**
+ * pack-install-check.mjs —— 安装形态自检：把包打出来、装进临时前缀、按用户视角逐条断言。
+ *
+ * 为什么需要它：源码树能跑不代表装上能跑。2026-11-28 两次翻车都在这里
+ * （.ts 在 node_modules 下无法类型擦除；stage argv 指向 cli/*.ts 而安装包只发 dist/*.js），
+ * 而两次都是 --help 通过、真正子命令失败。所以本脚本不只验 --help，还跑一条真实 case 两阶段。
+ *
+ * 用法：
+ *   node scripts/pack-install-check.mjs [--json] [--keep] [--no-case]
+ * 退出码：0 全部通过 / 1 有断言失败 / 2 用法或前置错误（npm 不可用等）
+ */
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const USAGE = [
+  '用法：node scripts/pack-install-check.mjs [--json] [--keep] [--no-case]',
+  '',
+  '做什么：npm pack → 装到临时 prefix → 在临时"用户工程"目录下断言：',
+  '  1) --list 条目数与源码树一致  2) --help / extract-closure --help / detect-stack --help 均 rc=0 且非空',
+  '  3) --list 里没有"用途尚未登记"兜底描述  4) 跑一条真实 case 的 adapt,diff 两阶段（--no-case 跳过）',
+  '  5) 跑完后安装包目录内没有出现 out/（不得污染安装目录）',
+  '退出码：0 通过 / 1 断言失败 / 2 用法或前置错误',
+].join('\n');
+
+const argv = process.argv.slice(2);
+const json = argv.includes('--json');
+const keep = argv.includes('--keep');
+const withCase = !argv.includes('--no-case');
+if (argv.includes('--help') || argv.includes('-h')) { console.log(USAGE); process.exit(0); }
+const unknown = argv.filter((a) => !['--json', '--keep', '--no-case', '--help', '-h'].includes(a));
+if (unknown.length > 0) { console.error('未知参数：' + unknown.join(' ')); console.error(USAGE); process.exit(2); }
+
+const results = [];
+function record(id, ok, detail) { results.push({ id, ok, detail }); }
+function run(cmd, args, cwd) {
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: 600000 });
+  return { code: r.status, out: (r.stdout ?? ''), err: (r.stderr ?? ''), error: r.error };
+}
+function detailOf(r, extra) {
+  const base = 'rc=' + r.code + (extra ? ' ' + extra : '');
+  if (r.error !== undefined && r.error !== null) return base + ' spawn错误=' + r.error.message;
+  return base + (r.err ? ' stderr=' + r.err.trim().slice(0, 200) : '');
+}
+
+const work = mkdtempSync(join(tmpdir(), 'apk2hap-pack-'));
+const prefix = join(work, 'prefix');
+const proj = join(work, 'proj');
+mkdirSync(proj, { recursive: true });
+try {
+  // 1) 打包
+  const pack = run('npm', ['pack', '--pack-destination', work], PKG_ROOT);
+  const tgz = (readdirSync(work).find((f) => f.endsWith('.tgz')) ?? '');
+  record('npm-pack', pack.code === 0 && tgz !== '', pack.code === 0 ? tgz : (pack.err || pack.out).slice(-400));
+  if (tgz === '') throw new Error('打包失败，后续无法断言');
+
+  // 2) 装到临时前缀
+  const inst = run('npm', ['i', '-g', '--prefix', prefix, join(work, tgz)], work);
+  const bin = join(prefix, 'bin', 'apk2hap');
+  record('npm-install', inst.code === 0 && existsSync(bin), inst.code === 0 ? bin : (inst.err || inst.out).slice(-400));
+  if (!existsSync(bin)) throw new Error('安装失败，没有 bin');
+
+  // 3) 源码树 --list 作为基准
+  const srcList = run(process.execPath, [join(PKG_ROOT, 'bin', 'apk2hap.mjs'), '--list'], PKG_ROOT);
+  let srcCount = -1;
+  try { srcCount = JSON.parse(srcList.out).length; } catch { srcCount = -1; }
+  record('source-list-parse', srcCount > 0, '源码树条目数=' + srcCount);
+
+  // 4) 安装形态 --list
+  const listRun = run(bin, ['--list'], proj);
+  let items = null;
+  try { items = JSON.parse(listRun.out); } catch { items = null; }
+  record('installed-list', listRun.code === 0 && Array.isArray(items) && items.length === srcCount,
+    'rc=' + listRun.code + ' 条目=' + (items?.length ?? 'parse-fail') + ' 期望=' + srcCount);
+  const fallback = (items ?? []).filter((it) => String(it.description ?? '').includes('用途尚未登记')).length;
+  record('descriptions-not-degraded', items !== null && fallback === 0, '兜底描述=' + fallback);
+
+  // 5) 三个 --help
+  for (const [id, args] of [['help-root', ['--help']], ['help-extract-closure', ['extract-closure', '--help']], ['help-detect-stack', ['detect-stack', '--help']]]) {
+    const r = run(bin, args, proj);
+    record(id, r.code === 0 && r.out.trim().length > 0, 'rc=' + r.code + ' bytes=' + r.out.length);
+  }
+
+  // 6) 真实 case 两阶段（只有它能证明 stage 子进程、dist 脚本映射、产物落点都对）
+  if (withCase) {
+    const r = run(bin, ['case', '--case', 'book-knowledge-repository', '--stage', 'adapt,diff', '--json'], proj);
+    let rep = null;
+    try { rep = JSON.parse(r.out); } catch { rep = null; }
+    const stages = rep?.stages ?? [];
+    const ok = r.code === 0 && rep?.pass === true && stages.length === 2 && stages.every((s) => s.status === 'PASS');
+    record('case-adapt-diff', ok, ok ? '2/2 PASS' : ('rc=' + r.code + ' pass=' + rep?.pass + ' ' + stages.map((s) => s.name + ':' + s.status).join(',')));
+    record('case-outputs-in-cwd', existsSync(join(proj, 'out', 'case', 'book-knowledge-repository', 'ets')), '产物应落调用者 cwd');
+    record('case-logs-in-cwd', existsSync(join(proj, 'out', 'logs', 'case-book-knowledge-repository-adapt.log')), '日志应落调用者 cwd');
+  }
+
+  // 7) 安装目录不得被写脏
+  const pkgDir = join(prefix, 'lib', 'node_modules', 'apk2hap-cli');
+  record('no-out-in-package', !existsSync(join(pkgDir, 'out')), pkgDir + '/out 不应存在');
+} catch (error) {
+  record('fatal', false, error instanceof Error ? error.message : String(error));
+} finally {
+  if (!keep) rmSync(work, { recursive: true, force: true });
+}
+
+const failed = results.filter((r) => !r.ok);
+if (json) {
+  process.stdout.write(JSON.stringify({ ok: failed.length === 0, failCount: failed.length, total: results.length, items: results, ...(keep ? { kept: work } : {}) }, null, 2) + '\n');
+} else {
+  for (const r of results) console.log((r.ok ? 'PASS ' : 'FAIL ') + r.id.padEnd(26) + ' ' + r.detail);
+  console.log('');
+  console.log('安装形态自检：' + (results.length - failed.length) + '/' + results.length + (keep ? '（保留：' + work + '）' : ''));
+}
+process.exitCode = failed.length === 0 ? 0 : 1;
