@@ -247,3 +247,32 @@ test('--list --cases-dir：列出外部语料，JSON 条目带绝对 dir', (t) =
     assert.equal(entry.dir, join(external, entry.id), 'JSON 条目必须带绝对 dir');
   }
 });
+test('c) <cwd>/<value>（无 cases/ 前缀）同样按 cwd 命中', (t) => {
+  const root = makeSandbox(t);
+  const cwd = madeTmp(t, 'apk2hap-flat-corpus-');
+  putCase(cwd, 'dup-case', ['flat-hit']);
+
+  const res = runCase(root, cwd, ['--case', 'dup-case', '--json']);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  assert.deepEqual(namesOf(res.report), ['flat-hit'], '<cwd>/<value> 必须优先于工具自带同名 case');
+  assert.equal(res.report?.casesSource, 'cwd');
+  assert.equal(res.report?.caseDir, join(cwd, 'dup-case'));
+});
+
+test('--cases-dir 指向不存在的目录：exit 2，报错点名该目录且排候选第一', (t) => {
+  const root = makeSandbox(t);
+  const elsewhere = madeTmp(t, 'apk2hap-elsewhere-');
+  const missing = join(madeTmp(t, 'apk2hap-missing-parent-'), 'not-here');
+
+  const res = runCase(root, elsewhere, ['--case', 'ghost', '--cases-dir', missing, '--json']);
+  assert.equal(res.code, 2, res.stdout + res.stderr);
+  const expected = join(missing, 'ghost');
+  assert.ok(res.stderr.includes(expected), '报错必须点名 --cases-dir 下的候选：' + res.stderr);
+  const errLines = res.stderr.split(String.fromCharCode(10));
+  const lineOf = (needle: string) => errLines.findIndex((line) => line.includes(needle));
+  const firstIdx = lineOf(expected);
+  assert.ok(firstIdx >= 0, 'cases-dir 候选应出现在候选清单里：' + res.stderr);
+  assert.ok(firstIdx < lineOf(join(elsewhere, 'cases', 'ghost')), 'cases-dir 候选必须排在 cwd 候选之前');
+  assert.ok(firstIdx < lineOf(join(root, 'cases', 'ghost')), 'cases-dir 候选必须排在 codeRoot 候选之前');
+});
+
