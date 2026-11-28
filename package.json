@@ -6,11 +6,40 @@
   "description": "Source-level APK→HAP migration pipeline with language adapters and verifiable gates",
   "license": "MIT",
   "author": "Han-Haocheng",
-  "bin": { "apk2hap": "./bin/apk2hap.mjs" },
-  "repository": { "type": "git", "url": "git+https://github.com/Han-Haocheng/apk2hap.git" },
+  "harmonySupportRole": "cli",
+  "bin": {
+    "apk2hap": "./dist/bin/apk2hap.mjs"
+  },
+  "files": [
+    "dist/",
+    "bin/",
+    "cases/",
+    "rules/",
+    "templates/",
+    "adapters/",
+    "skills/",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Han-Haocheng/apk2hap.git"
+  },
   "homepage": "https://github.com/Han-Haocheng/apk2hap#readme",
-  "keywords": ["apk", "hap", "harmonyos", "arkts", "android", "migration", "codemod", "typescript", "mcp", "verification"],
-  "engines": { "node": ">=22" },
+  "keywords": [
+    "apk",
+    "hap",
+    "harmonyos",
+    "arkts",
+    "android",
+    "migration",
+    "codemod",
+    "typescript",
+    "mcp",
+    "verification"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "coupling": "node cli/analyze-coupling.ts",
     "doctor": "node cli/doctor.ts",
@@ -34,6 +63,13 @@
     "js-ts-case": "node cases/js-ts/run.mjs",
     "device-test": "node cli/device-test.ts",
     "docs-metrics": "node cli/docs-metrics.ts",
+    "build:dist": "node scripts/build-dist.mjs",
+    "prepack": "node scripts/build-dist.mjs",
     "test": "node --test tests/"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
   }
 }
