@@ -8,7 +8,7 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,6 +32,12 @@ function makeTempDir(): string {
   const dir = mkdtempSync(join(tmpdir(), 'stage-case-test-'));
   TEMP_DIRS.push(dir);
   return dir;
+}
+
+function writeSymlink(root: string, rel: string, target: string): void {
+  const absolute = join(root, rel);
+  mkdirSync(dirname(absolute), { recursive: true });
+  symlinkSync(target, absolute);
 }
 
 function writeFiles(root: string, files: Record<string, string>): void {
@@ -154,7 +160,7 @@ test('--json：结构化输出形状固定且 ok=true', () => {
   const result = runStage(['--refs', 'refs', '--case', 'cases/legado', '--json'], workspace);
   assert.equal(result.status, 0, result.stderr);
   const payload = JSON.parse(result.stdout);
-  assert.deepEqual(Object.keys(payload).sort(), ['dest', 'files', 'loc', 'mismatches', 'ok', 'source']);
+  assert.deepEqual(Object.keys(payload).sort(), ['dest', 'excluded', 'files', 'loc', 'mismatches', 'ok', 'source', 'symlinks']);
   assert.equal(payload.ok, true);
   assert.equal(payload.files, 4);
   assert.deepEqual(payload.mismatches, []);
@@ -287,6 +293,58 @@ test('.gitignore 忽略 cases/*/ts 与 cases/legado/ts（GPL 派生代码不入�
   const lines = gitignore.split('\n').map((line) => line.trim());
   assert.ok(lines.indexOf('/apk2hap-cli/cases/*/ts/') >= 0, '新 case 的默认 dest 也要被忽略：' + gitignore);
   assert.ok(lines.indexOf('/apk2hap-cli/cases/legado/ts/') >= 0, gitignore);
+});
+
+test('软链：.ts 软链按目标内容复制（symlinks[] 可断言，不再静默丢弃）', () => {
+  const workspace = makeWorkspace();
+  writeSymlink(workspace, 'refs/arkts-adapt-baseline/layout/Linked.ts', 'Alpha.ts');
+  const alpha = BASELINE_FILES['refs/arkts-adapt-baseline/layout/Alpha.ts'];
+
+  const result = runStage(['--refs', 'refs', '--case', 'cases/legado', '--json'], workspace);
+  assert.equal(result.status, 0, result.stderr);
+  const payload = JSON.parse(result.stdout);
+  assert.equal(payload.ok, true);
+  assert.equal(payload.files, 5, '软链必须计入复制文件数（旧实现静默跳过时是 4）');
+  assert.deepEqual(payload.symlinks, [{ file: 'layout/Linked.ts', target: 'Alpha.ts' }], 'symlinks[] 必须列出被跟随的软链');
+  assert.deepEqual(payload.excluded, []);
+
+  const staged = join(workspace, 'cases', 'legado', 'ts', 'layout', 'Linked.ts');
+  assert.equal(lstatSync(staged).isSymbolicLink(), false, 'dest 必须落成普通文件，不复制软链本身');
+  assert.equal(readFileSync(staged, 'utf8'), alpha, 'dest 内容必须等于软链目标内容');
+  const hashes = readJson(join(workspace, 'cases', 'legado', 'ts', '.provenance.json')).sha256 as Record<string, string>;
+  assert.equal(hashes['layout/Linked.ts'], sha256(alpha));
+
+  const human = runStage(['--refs', 'refs', '--case', 'cases/legado'], workspace);
+  assert.equal(human.status, 0, human.stderr);
+  assert.ok(human.stdout.includes('软链 1 处按目标内容复制'), human.stdout);
+  assert.ok(human.stdout.includes('layout/Linked.ts -> Alpha.ts'), human.stdout);
+  assert.ok(human.stdout.trim().split('\n').length <= 10, '人类摘要仍必须 <= 10 行');
+
+  assert.equal(runStage(['--refs', 'refs', '--check'], workspace).status, 0, '软链副本必须能通过 --check');
+});
+
+test('软链：断链与目录软链进 excluded[]（不静默），staging 仍成功', () => {
+  const workspace = makeWorkspace();
+  writeSymlink(workspace, 'refs/arkts-adapt-baseline/layout/Broken.ts', 'nope.ts');
+  writeSymlink(workspace, 'refs/arkts-adapt-baseline/layout/ModelLink', '../model');
+
+  const result = runStage(['--refs', 'refs', '--json'], workspace);
+  assert.equal(result.status, 0, result.stderr);
+  const payload = JSON.parse(result.stdout);
+  assert.equal(payload.ok, true);
+  assert.equal(payload.files, 4, '被排除的软链不能计入复制数');
+  assert.deepEqual(payload.symlinks, []);
+  assert.equal(payload.excluded.length, 2);
+  assert.deepEqual(
+    payload.excluded.map((item: { file: string; reason: string }) => item.file + ':' + item.reason),
+    ['layout/Broken.ts:symlink-broken', 'layout/ModelLink:symlink-dir'],
+  );
+
+  const human = runStage(['--refs', 'refs'], workspace);
+  assert.equal(human.status, 0, human.stderr);
+  assert.ok(human.stdout.includes('软链排除 2 处'), human.stdout);
+  assert.ok(human.stdout.includes('Broken.ts(symlink-broken)'), human.stdout);
+  assert.ok(human.stdout.trim().split('\n').length <= 10, '人类摘要仍必须 <= 10 行');
 });
 
 after(() => {

@@ -412,7 +412,7 @@ function checkSymlinkCopy(tmpRoot) {
       actual,
       ok: hit !== undefined && naiveFooled,
       mutation: mutationOf(naive, naive.code === 0),
-      note: item.note + '；同类真实缺口：scripts/stage-case.mjs:153-166 的 walkTs 用 entry.isFile() 会静默跳过软链（不报、不拒），本项未把它当被测对象（它是 fail-open 一端）',
+      note: item.note + '；同类缺口已于 2026-11-28 修复：scripts/stage-case.mjs 的 walkTs 改 lstatSync 分类，指向文件的软链按目标内容复制并记 symlinks[]，目录软链/断链/非普通文件进 excluded[]（reason 精确），不再静默跳过；本项被测对象仍是 detect-stack 的扫描侧口径',
     });
   }
 }

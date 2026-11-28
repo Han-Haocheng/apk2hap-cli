@@ -21,6 +21,8 @@
  *
  * 行为：
  *   - 复制 <refs>/arkts-adapt-baseline/{layout,model,style} 下的全部 .ts，保留相对路径；
+ *   - .ts 软链显式处理（不再 fail-open）：指向普通文件的按**目标内容**复制、dest 落成普通文件并记入 symlinks[]；
+ *     指向目录 / 断链 / 非普通文件记入 excluded[]，--json 与人类摘要都会显示；
  *   - staging 会**重建** dest 下的 layout/model/style 三个目录（清掉上一次的残留文件），
  *     dest 里的其它文件不动；--dest 不允许位于 --refs 内（避免清掉源证据），也不允许等于 --case；
  *   - 写 <dest>/.provenance.json：{ source, case, files, loc, sha256 }，
@@ -32,13 +34,15 @@
  *         1 = --check 不一致（含 dest 不存在、缺文件、哈希不符、多余文件）；
  *         2 = 用法错误（参数不合法、refs 目录不存在或缺 arkts-adapt-baseline、空基线等）。
  *
- * 报告 JSON（--json）：{ ok, files, loc, dest, source, mismatches[] }
+ * 报告 JSON（--json）：{ ok, files, loc, dest, source, mismatches[], symlinks[], excluded[] }
  *   mismatches[]: { file, kind: "missing" | "hash" | "extra" | "dest-missing", expected?, actual? }
+ *   symlinks[]:   { file, target } —— 按目标内容复制的软链（是复制，不是静默跳过）
+ *   excluded[]:   { file, reason } —— 无法跟随的软链（symlink-dir / symlink-broken / symlink-not-file / lstat-failed）
  *
  * 注意：本脚本不生成也不修改 replay.ts / golden.json / actual.json；只往 dest 写文件。
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 
 const DEFAULT_REFS = '/mnt/d/Project/legado-with-MD3/.refs';
@@ -66,10 +70,11 @@ const USAGE = [
   '  --case <dir>    案例目录（默认 cases/legado）',
   '  --dest <dir>    复制目标（默认 <case>/ts；.gitignore 已忽略）',
   '  --check         只校验，不复制（一致 exit 0，不一致 exit 1）',
-  '  --json          只输出 JSON：{ ok, files, loc, dest, source, mismatches[] }',
+  '  --json          只输出 JSON：{ ok, files, loc, dest, source, mismatches[], symlinks[], excluded[] }',
   '  --help, -h      打印本帮助',
   '',
   '复制范围：<refs>/' + BASELINE_DIR + '/{' + MANAGED_DIRS.join(',') + '} 下的全部 .ts，保留相对路径。',
+  '.ts 软链不静默：指向普通文件的按目标内容复制（记 symlinks[]），目录/断链/非普通文件进 excluded[]。',
   'staging 会重建 dest 下的 layout/model/style（清掉旧残留），dest 里其它文件不动。',
   '会写 <dest>/' + PROVENANCE_FILE + '：source / case / files / loc / sha256（无时间戳，确定性）。',
   '自定义 --dest 时请自行确认该目录在 .gitignore 内（默认 <case>/ts 已忽略）。',
@@ -149,20 +154,83 @@ function toPosix(path) {
   return path.split(sep).join('/');
 }
 
-/** 递归收集目录下全部 .ts，返回 POSIX 相对路径（相对 root），已排序。 */
+function describeSymlinks(symlinks) {
+  const shown = symlinks.slice(0, 3).map((item) => item.file + ' -> ' + item.target);
+  if (symlinks.length > shown.length) shown.push('…（其余见 --json）');
+  return shown.join('，');
+}
+
+function describeExcluded(excluded) {
+  const shown = excluded.slice(0, 3).map((item) => item.file + '(' + item.reason + ')');
+  if (excluded.length > shown.length) shown.push('…（其余见 --json）');
+  return shown.join('，');
+}
+
+/**
+ * 递归收集目录下全部 .ts。分类一律走 lstat（不跟随），软链显式归入三类之一，**绝不静默跳过**：
+ *   - 指向普通文件的 .ts 软链 → files[] 且记 symlinks[{ file, target }]（staging 按目标内容复制）；
+ *   - 指向目录的软链 → excluded[{ file, reason: 'symlink-dir' }]（不递归，避免链接环）；
+ *   - 断链 / 非普通文件 → excluded[{ file, reason: 'symlink-broken' | 'symlink-not-file' }]。
+ * 返回 { files: string[], symlinks: Array<{file,target}>, excluded: Array<{file,reason,target?}> }，各项已按路径排序。
+ */
 function walkTs(root, prefix = '') {
-  const found = [];
+  const files = [];
+  const symlinks = [];
+  const excluded = [];
   const entries = readdirSync(prefix === '' ? root : join(root, prefix), { withFileTypes: true });
   entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   for (const entry of entries) {
     const rel = prefix === '' ? entry.name : prefix + '/' + entry.name;
-    if (entry.isDirectory()) {
-      for (const nested of walkTs(root, rel)) found.push(nested);
-    } else if (entry.isFile() && entry.name.endsWith('.ts')) {
-      found.push(rel);
+    const abs = join(root, rel.split('/').join(sep));
+    let entryStat;
+    try {
+      entryStat = lstatSync(abs);
+    } catch {
+      excluded.push({ file: rel, reason: 'lstat-failed' });
+      continue;
     }
+    if (entryStat.isSymbolicLink()) {
+      let linkTarget = null;
+      try {
+        linkTarget = toPosix(readlinkSync(abs));
+      } catch {
+        excluded.push({ file: rel, reason: 'symlink-broken' });
+        continue;
+      }
+      let followed;
+      try {
+        followed = statSync(abs);
+      } catch {
+        excluded.push({ file: rel, reason: 'symlink-broken', target: linkTarget });
+        continue;
+      }
+      if (followed.isDirectory()) {
+        excluded.push({ file: rel, reason: 'symlink-dir', target: linkTarget });
+        continue;
+      }
+      if (!followed.isFile()) {
+        excluded.push({ file: rel, reason: 'symlink-not-file', target: linkTarget });
+        continue;
+      }
+      if (!entry.name.endsWith('.ts')) continue; // 与普通文件同口径：只收 .ts
+      files.push(rel);
+      symlinks.push({ file: rel, target: linkTarget });
+      continue;
+    }
+    if (entryStat.isDirectory()) {
+      const nested = walkTs(root, rel);
+      for (const item of nested.files) files.push(item);
+      for (const item of nested.symlinks) symlinks.push(item);
+      for (const item of nested.excluded) excluded.push(item);
+      continue;
+    }
+    if (entryStat.isFile() && entry.name.endsWith('.ts')) files.push(rel);
   }
-  return found.sort();
+  files.sort();
+  const byFile = (a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0);
+  symlinks.sort(byFile);
+  excluded.sort(byFile);
+  return { files, symlinks, excluded };
 }
 
 /* ------------------------------------------------------------------ 读取 refs 里的基线 */
@@ -174,19 +242,28 @@ function readBaseline(refsDir) {
     throw new UsageError('--refs 下缺少 ' + BASELINE_DIR + '：' + baselineRoot);
   }
   const files = new Map();
+  const symlinks = [];
+  const excluded = [];
   let loc = 0;
   for (const dir of MANAGED_DIRS) {
     const dirPath = join(baselineRoot, dir);
     if (!isDirectory(dirPath)) throw new UsageError('基线目录缺少子目录：' + dirPath);
-    for (const rel of walkTs(baselineRoot, dir)) {
-      const buffer = readFileSync(join(baselineRoot, rel));
+    const walk = walkTs(baselineRoot, dir);
+    for (const item of walk.symlinks) symlinks.push(item);
+    for (const item of walk.excluded) excluded.push(item);
+    for (const rel of walk.files) {
+      // rel 可能是软链：readFileSync 跟随到目标内容，staging 落成普通文件（不复制软链本身）
+      const buffer = readFileSync(join(baselineRoot, rel.split('/').join(sep)));
       const lines = countLines(buffer);
       files.set(rel, { buffer, sha256: sha256(buffer), loc: lines });
       loc += lines;
     }
   }
   if (files.size === 0) throw new UsageError('基线里没有任何 .ts 文件：' + baselineRoot);
-  return { baselineRoot, files, loc };
+  const byFile = (a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0);
+  symlinks.sort(byFile);
+  excluded.sort(byFile);
+  return { baselineRoot, files, loc, symlinks, excluded };
 }
 
 /* ------------------------------------------------------------------ staging */
@@ -241,6 +318,8 @@ function stage(options) {
     dest: toPosix(dest),
     source: toPosix(baseline.baselineRoot),
     mismatches: [],
+    symlinks: baseline.symlinks,
+    excluded: baseline.excluded,
     provenancePath: toPosix(join(dest, PROVENANCE_FILE)),
   };
 }
@@ -267,6 +346,8 @@ function check(options) {
       dest: toPosix(dest),
       source: toPosix(baseline.baselineRoot),
       mismatches,
+      symlinks: baseline.symlinks,
+      excluded: baseline.excluded,
     };
   }
 
@@ -287,7 +368,7 @@ function check(options) {
   for (const dir of MANAGED_DIRS) {
     const dirPath = join(dest, dir);
     if (!isDirectory(dirPath)) continue;
-    for (const rel of walkTs(dest, dir)) {
+    for (const rel of walkTs(dest, dir).files) {
       if (!baseline.files.has(rel)) {
         mismatches.push({ file: rel, kind: 'extra', actual: sha256(readFileSync(join(dest, rel.split('/').join(sep)))) });
       }
@@ -302,6 +383,8 @@ function check(options) {
     dest: toPosix(dest),
     source: toPosix(baseline.baselineRoot),
     mismatches,
+    symlinks: baseline.symlinks,
+    excluded: baseline.excluded,
   };
 }
 
@@ -312,6 +395,8 @@ function printHumanStage(result, options) {
   lines.push('stage-case：' + options.caseDir);
   lines.push('refs: ' + result.source + '  →  ' + result.dest);
   lines.push('复制 ' + result.files + ' 文件 / ' + result.loc + ' 行（保留相对路径）');
+  if (result.symlinks.length > 0) lines.push('软链 ' + result.symlinks.length + ' 处按目标内容复制：' + describeSymlinks(result.symlinks));
+  if (result.excluded.length > 0) lines.push('软链排除 ' + result.excluded.length + ' 处（不静默）：' + describeExcluded(result.excluded));
   lines.push('provenance: ' + result.provenancePath + '（source/files/loc/sha256，无时间戳）');
   lines.push('复现: node ' + toPosix(join(options.caseDir, 'replay.ts')) + ' > actual.json');
   lines.push('门禁: node cli/verify-fidelity.ts --golden ' + toPosix(join(options.caseDir, 'golden.json')) +
@@ -324,6 +409,9 @@ function printHumanCheck(result) {
   lines.push('stage-case --check：' + result.dest);
   if (result.ok) {
     lines.push(result.files + ' 文件 sha256 与 refs 一致（' + result.loc + ' 行）');
+    if (result.symlinks.length > 0 || result.excluded.length > 0) {
+      lines.push('软链 ' + result.symlinks.length + ' 处按目标内容复制 / ' + result.excluded.length + ' 处排除（见 --json）');
+    }
     lines.push('门禁: PASS');
   } else {
     lines.push('不一致 ' + result.mismatches.length + ' 处：');
@@ -350,6 +438,8 @@ function printJson(result) {
     dest: result.dest,
     source: result.source,
     mismatches: result.mismatches,
+    symlinks: result.symlinks,
+    excluded: result.excluded,
   };
   process.stdout.write(JSON.stringify(payload, null, 2) + '\n');
 }
