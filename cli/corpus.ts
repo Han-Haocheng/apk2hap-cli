@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 // 兼容 wrapper：实现位于 src/golden/corpus.ts（CLI 契约保持不变）。
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../src/cli-main.ts';
 import { main, UsageError } from '../src/golden/corpus.ts';
 export * from '../src/golden/corpus.ts';
 
-const invokedDirectly = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const invokedDirectly = isMain(import.meta.url);
 if (invokedDirectly) {
   main(process.argv.slice(2)).then((code) => {
     process.exitCode = code;
