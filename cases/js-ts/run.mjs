@@ -26,6 +26,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { refsRoot, resolveSource, upstreamRoot, SOURCE_REL, sourceCandidates } from './lib/case-common.mjs';
+import { cliScript } from '../_shared/tool-script.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const CASE = join(repoRoot, 'cases', 'js-ts');
@@ -110,8 +111,10 @@ function oneLine(text, limit) {
 }
 
 function run(argsList, timeoutMs) {
+  // 子进程 cwd = out-root：工具自己的默认路径（out/logs/<tool>.log 等）天然落用户目录，
+  // 绝不按 cwd 写进（安装形态可能只读、且不应被写脏的）包根；数据参数一律传绝对路径。
   const res = spawnSync(process.execPath, argsList, {
-    cwd: repoRoot,
+    cwd: outRoot,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     env: process.env,
@@ -127,7 +130,8 @@ function run(argsList, timeoutMs) {
 }
 
 function runTool(name, argv, timeoutMs) {
-  return run([join(repoRoot, 'cli', name + '.ts')].concat(argv), timeoutMs);
+  // 源码树命中 cli/<name>.ts，安装形态命中 dist/cli/<name>.js（安装包不带 cli/）
+  return run([cliScript(name, repoRoot)].concat(argv), timeoutMs);
 }
 
 function readJson(path) {
@@ -206,7 +210,7 @@ function stageG1(source) {
 
   rmSync(join(OUT, 'golden'), { recursive: true, force: true });
   const gen = runTool('gen-golden', [
-    '--lang', 'js-ts', '--main', 'cases/js-ts/harness/chapter-progress.mjs',
+    '--lang', 'js-ts', '--main', join(repoRoot, 'cases', 'js-ts', 'harness', 'chapter-progress.mjs'),
     '--out', artifact('golden'), '--json', '--report', artifact('gen-golden.json'),
   ], 120000);
   if (gen.code !== 0) {
@@ -260,7 +264,7 @@ function stageG2() {
   if (!existsSync(goldenPath)) {
     return gate('g2', '保真 100%', 'FAIL', '缺少 ' + relOut(goldenPath) + '（先跑 g1）');
   }
-  const replay = run(['cases/js-ts/replay.mjs', '--out-root', outRoot], 120000);
+  const replay = run([join(repoRoot, 'cases', 'js-ts', 'replay.mjs'), '--out-root', outRoot], 120000);
   if (replay.code !== 0) {
     return gate('g2', '保真 100%', 'FAIL', 'replay 失败（exit ' + replay.code + '）：' + oneLine(replay.stderr || replay.stdout));
   }
@@ -399,7 +403,7 @@ function stageG3() {
   }
 
   // 3) 约定的人工类型修复（确定性脚本）：抽 interface ParagraphRange
-  const fix = run(['cases/js-ts/parity-fix.mjs', '--in', parityFile, '--out', parityFile], 60000);
+  const fix = run([join(repoRoot, 'cases', 'js-ts', 'parity-fix.mjs'), '--in', parityFile, '--out', parityFile], 60000);
 
   // 4) fixed probe：期望 0 ERROR / 0 WARN
   rmSync(join(OUT, 'probe-fixed.json'), { force: true });

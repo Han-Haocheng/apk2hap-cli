@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cliCandidates, cliScript } from '../cases/_shared/tool-script.mjs';
 
 /**
  * runner 模式的 --out-root 契约（T-20261128170838）：
@@ -80,6 +81,8 @@ test('js-ts runner --out-root：产物落 <tmp>/out/js-ts，包根 out/ 不新�
   assert.ok(existsSync(join(tmp, 'out', 'js-ts', 'closure.json')), 'closure.json 应落 <out-root>/out/js-ts');
   assert.ok(existsSync(join(tmp, 'out', 'js-ts', 'closure', 'src', 'utils', 'chapterProgress.ts')), 'closure 副本应落 out-root');
   assert.ok(existsSync(join(tmp, 'out', 'js-ts', 'evidence.json')), 'evidence 应落 <out-root>/out/js-ts');
+  // 子进程 cwd = out-root：gen-golden 的默认日志 out/logs/gen-golden.log 也必须落这里，而不是包根
+  assert.ok(existsSync(join(tmp, 'out', 'logs', 'gen-golden.log')), '子进程默认日志应落 <out-root>/out/logs');
   // 展示路径以 out-root 为基准：与默认直跑同一串，不出现 <tmp> 绝对路径
   assert.equal(evidence.gates[0].metrics.goldenPath, 'out/js-ts/golden/golden.json');
   // 包根 out/js-ts 不新增任何文件；也不写另一个 case 的目录
@@ -150,4 +153,66 @@ test('yoga stage/replay --out-root：staged、stage.json 与重放入口都走 o
   assert.equal(Array.isArray(actual), true);
   assert.equal(actual.length, 4, 'yoga 场景应为 4 组');
   assert.deepEqual(createdFiles(PACKAGE_YOGA_OUT, before), []);
+});
+
+test('cliScript：源码树命中 cli/*.ts，安装形态（只有 dist/）命中 dist/cli/*.js', (t) => {
+  // 源码树：本仓 cli/ 在，命中 .ts
+  assert.equal(cliScript('gen-golden'), join(repoRoot, 'cli', 'gen-golden.ts'));
+  // 安装形态：没有 cli/、只有 dist/cli/ —— 临时树模拟
+  const tmp = makeTmp(t);
+  mkdirSync(join(tmp, 'dist', 'cli'), { recursive: true });
+  writeFileSync(join(tmp, 'dist', 'cli', 'gen-golden.js'), '// install-form stub\n');
+  const resolved = cliScript('gen-golden', tmp);
+  assert.equal(resolved, join(tmp, 'dist', 'cli', 'gen-golden.js'));
+  assert.equal(existsSync(resolved), true);
+  assert.deepEqual(cliCandidates('gen-golden', tmp), [
+    join(tmp, 'cli', 'gen-golden.ts'),
+    join(tmp, 'dist', 'cli', 'gen-golden.js'),
+  ]);
+});
+
+test('cliScript：两个候选都不存在 → fail-closed 报错含两候选与安装形态提示', (t) => {
+  const tmp = makeTmp(t);
+  assert.throws(
+    () => cliScript('no-such-tool', tmp),
+    (error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      assert.match(message, /cli[\\/]no-such-tool\.ts/);
+      assert.match(message, /dist[\\/]cli[\\/]no-such-tool\.js/);
+      assert.match(message, /安装形态只发 dist\//);
+      return true;
+    },
+  );
+});
+
+test('安装形态模拟：只带 dist/ + cases/ 的临时树里 js-ts runner g1 仍 PASS', (t) => {
+  if (!hasJsTsSource()) {
+    t.skip('缺少 js-ts 上游 source');
+    return;
+  }
+  if (!existsSync(join(repoRoot, 'dist', 'cli', 'gen-golden.js'))) {
+    t.skip('缺少 dist/cli/gen-golden.js（安装形态模拟需先 npm run build:dist）');
+    return;
+  }
+  const tree = makeTmp(t);
+  const pkg = join(tree, 'pkg');
+  // 按 package.json 的 files 复制（与 npm pack 同口径：dist/ cases/ rules/ templates/ adapters/ skills/ bin/）
+  const manifest = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
+  for (const entry of manifest.files) {
+    const from = join(repoRoot, entry);
+    if (existsSync(from)) cpSync(from, join(pkg, entry), { recursive: true });
+  }
+  // npm 安装形态一定带 package.json（harmonySupportRole 是安装形态认「包根」的标记）
+  cpSync(join(repoRoot, 'package.json'), join(pkg, 'package.json'));
+  const cwd = join(tree, 'cwd');
+  mkdirSync(cwd, { recursive: true });
+  // 安装形态没有 cli/：runner 内部的 gen-golden / extract-closure 只能走 dist/cli/*.js
+  assert.equal(existsSync(join(pkg, 'cli')), false);
+  const res = spawnNode([join(pkg, 'cases', 'js-ts', 'run.mjs'), '--stage', 'g1', '--json', '--out-root', cwd], cwd);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  assert.equal(JSON.parse(res.stdout).pass, true);
+  assert.ok(existsSync(join(cwd, 'out', 'js-ts', 'golden', 'golden.json')), '产物应落 <out-root>/out/js-ts');
+  assert.equal(existsSync(join(cwd, 'out', 'js-ts', 'closure', 'src', 'utils', 'chapterProgress.ts')), true);
+  // 门禁口径：安装包根连 out/ 都不应出现（不是「没新增文件」）
+  assert.equal(existsSync(join(pkg, 'out')), false, '安装包根不应出现 out/：' + join(pkg, 'out'));
 });

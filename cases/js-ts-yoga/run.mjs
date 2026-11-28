@@ -30,6 +30,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { cliScript } from '../_shared/tool-script.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const CASE = join(repoRoot, 'cases', 'js-ts-yoga');
@@ -133,8 +134,10 @@ function oneLine(text, limit) {
 }
 
 function run(argsList, timeoutMs) {
+  // 子进程 cwd = out-root：工具自己的默认路径（out/logs/<tool>.log 等）天然落用户目录，
+  // 绝不按 cwd 写进（安装形态可能只读、且不应被写脏的）包根；数据参数一律传绝对路径。
   const res = spawnSync(process.execPath, argsList, {
-    cwd: repoRoot,
+    cwd: outRoot,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     env: process.env,
@@ -200,8 +203,8 @@ function stageG1() {
 
   rmSync(join(OUT, 'golden'), { recursive: true, force: true });
   const gen = run([
-    join(repoRoot, 'cli', 'gen-golden.ts'), '--lang', 'js-ts',
-    '--main', 'cases/js-ts-yoga/harness/yoga.mjs',
+    cliScript('gen-golden', repoRoot), '--lang', 'js-ts',
+    '--main', join(repoRoot, 'cases', 'js-ts-yoga', 'harness', 'yoga.mjs'),
     '--out', artifact('golden'), '--json', '--report', artifact('gen-golden.json'),
   ], 300000);
   const report = readJson(join(OUT, 'gen-golden.json'));
@@ -230,7 +233,7 @@ function stageG1() {
     const closureRoot = manifest.upstreamDir.slice(0, -YOGA_DIR_SUFFIX.length);
     rmSync(join(OUT, 'closure'), { recursive: true, force: true });
     const closureRun = run([
-      join(repoRoot, 'cli', 'extract-closure.ts'), '--root', closureRoot,
+      cliScript('extract-closure', repoRoot), '--root', closureRoot,
       '--entry', 'src/native-ts/yoga-layout/index.ts', '--lang', 'js-ts',
       '--out', artifact('closure'), '--report', artifact('closure.json'), '--json',
     ], 120000);
@@ -238,7 +241,7 @@ function stageG1() {
     if (closureRun.code === 0 && closureReport !== null) {
       rmSync(join(OUT, 'context.md'), { force: true });
       run([
-        join(repoRoot, 'cli', 'pack-context.ts'), '--closure', artifact('closure'), '--lang', 'js-ts',
+        cliScript('pack-context', repoRoot), '--closure', artifact('closure'), '--lang', 'js-ts',
         '--out', artifact('context.md'), '--json', '--report', artifact('context.json'),
       ], 120000);
       const contextReport = readJson(join(OUT, 'context.json'));
@@ -276,7 +279,7 @@ function stageG2() {
   const goldenBytes = readFileSync(GOLDEN);
   const actualBytes = readFileSync(actualPath);
   const verify = run([
-    join(repoRoot, 'cli', 'verify-fidelity.ts'),
+    cliScript('verify-fidelity', repoRoot),
     '--golden', GOLDEN, '--actual', actualPath,
     '--key', 'scenario', '--items', 'results', '--field', 'value', '--json',
   ], 120000);
@@ -307,7 +310,7 @@ function stageG4() {
   if (!existsSync(STAGED_ENTRY)) return gate('g4', 'adapt + diff-gate', 'FAIL', '缺少 staged 源码（先跑 g1）');
   rmSync(join(OUT, 'adapt'), { recursive: true, force: true });
   const adapt = run([
-    join(repoRoot, 'cli', 'adapt-arkts.ts'), '--src', artifact('src'), '--out', artifact('adapt'),
+    cliScript('adapt-arkts', repoRoot), '--src', artifact('src'), '--out', artifact('adapt'),
     '--ets', '--json', '--report', artifact('adapt.json'),
   ], 300000);
   const adaptReport = readJson(join(OUT, 'adapt.json'));
@@ -322,7 +325,7 @@ function stageG4() {
 
   rmSync(join(OUT, 'diff.json'), { force: true });
   const diff = run([
-    join(repoRoot, 'cli', 'diff-gate.ts'), '--before', artifact('src'), '--after', artifact('adapt'),
+    cliScript('diff-gate', repoRoot), '--before', artifact('src'), '--after', artifact('adapt'),
     '--json', '--report', artifact('diff.json'),
   ], 300000);
   const diffReport = readJson(join(OUT, 'diff.json'));
@@ -400,7 +403,7 @@ function stageG3() {
   const reportName = recordMode ? 'reach-baseline.json' : 'reach-fixed.json';
   rmSync(join(OUT, reportName), { force: true });
   const probe = run([
-    join(repoRoot, 'cli', 'reachability-probe.ts'), '--project', artifact('parity'),
+    cliScript('reachability-probe', repoRoot), '--project', artifact('parity'),
     '--sdk', sdk, '--hvigor', hvigor, '--json', '--report', artifact(reportName),
   ], 1800000);
   const report = readJson(join(OUT, reportName));
