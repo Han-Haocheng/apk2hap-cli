@@ -226,6 +226,60 @@ const MAX_TEXT_CHARS =
     ? SPEC_FILE.mcp.textLimitChars
     : 12000;
 
+// ---------------------------------------------------------------------------
+// 工具名归一化：连字符与下划线等价
+// ---------------------------------------------------------------------------
+//
+// 清单里的名字是唯一真源，统一用连字符（与 CLI 子命令、--list、README 同形）。
+// 但 MCP 客户端、DSH 插件（dshName = 前缀 + name.replace(/-/g, '_')）与既有脚本习惯下划线，
+// 同一个工具曾被迫记两套名字。这里把 `-` 与 `_` 视为同一写法：--allow 与 tools/call 都接受两种，
+// tools/list 仍只输出清单里的规范名。清单里若出现归一化后撞名（同时有 a-b 与 a_b）视为清单歧义，fail-closed。
+
+function normalizeToolName(name: string): string {
+  return name.replace(/_/g, '-');
+}
+
+const TOOL_BY_NAME = new Map<string, ToolSpec>();
+for (const tool of TOOLS) {
+  const key = normalizeToolName(tool.name);
+  const clash = TOOL_BY_NAME.get(key);
+  if (clash !== undefined && clash.name !== tool.name) {
+    failUsage('工具清单字段无效：' + clash.name + ' 与 ' + tool.name + ' 归一化后同名（- 与 _ 等价，清单里只能留一个）');
+  }
+  TOOL_BY_NAME.set(key, tool);
+  TOOL_BY_NAME.set(tool.name, tool);
+}
+
+/** 按任意等价写法找工具；找不到返回 undefined（调用方负责报错并列出可接受名单）。 */
+function findTool(name: string): ToolSpec | undefined {
+  return TOOL_BY_NAME.get(name) ?? TOOL_BY_NAME.get(normalizeToolName(name));
+}
+
+/** 可接受名单：按 76 列折行，错误信息里一次给全，不用去翻 --help。 */
+function acceptedToolNamesText(): string {
+  const lines: string[] = [];
+  let current = '';
+  for (const tool of TOOLS) {
+    const next = current === '' ? tool.name : current + ', ' + tool.name;
+    if (next.length > 76 && current !== '') {
+      lines.push(current + ',');
+      current = tool.name;
+      continue;
+    }
+    current = next;
+  }
+  if (current !== '') lines.push(current);
+  return lines.map((line) => '  ' + line).join('\n');
+}
+
+function acceptedToolNamesHint(): string {
+  return '可接受的工具名（- 与 _ 等价，共 ' + TOOLS.length + ' 个）：\n' +
+    acceptedToolNamesText() + '\n例如 --allow arkts-query 与 --allow arkts_query 等价';
+}
+
+function unknownToolUsage(name: string): string {
+  return '未知工具：' + name + '\n' + acceptedToolNamesHint();
+}
 
 const USAGE = [
   '用法：',
@@ -237,11 +291,12 @@ const USAGE = [
   '',
   '参数：',
   '  --cwd <dir>       子进程工作目录（默认当前目录；必须是已存在目录）',
-  '  --allow <a,b>     只暴露这些工具（逗号分隔；必须是已知工具名）',
+  '  --allow <a,b>     只暴露这些工具（逗号分隔；必须是已知工具名；- 与 _ 两种写法等价）',
   '  --timeout <ms>    单次工具调用超时（默认 ' + DEFAULT_TIMEOUT_MS + '）',
   '  --help, -h        打印本帮助',
   '',
   '暴露的工具（' + TOOLS.length + ' 个）：' + TOOLS.map((tool) => tool.name).join(', '),
+  '工具名写法：清单与 tools/list 用连字符（如 arkts-query）；--allow 与 tools/call 同时接受下划线写法（arkts_query），两种写法等价。',
 ].join('\n');
 
 // ---------------------------------------------------------------------------
@@ -311,11 +366,14 @@ function buildOptions(raw: Record<string, string | boolean>): CliOptions {
   if (typeof raw.allow === 'string') {
     const names = raw.allow.split(',').map((name) => name.trim()).filter((name) => name !== '');
     if (names.length === 0) failUsage('--allow 不能为空');
-    const known = new Set(TOOLS.map((tool) => tool.name));
+    const resolved: string[] = [];
     for (const name of names) {
-      if (!known.has(name)) failUsage('--allow 里有未知工具：' + name + '（可用：' + [...known].join(',') + '）');
+      const tool = findTool(name);
+      // 归一化后再查：arkts-query 与 arkts_query 都落到清单里的规范名；仍查不到才报错并给全名单。
+      if (tool === undefined) failUsage('--allow 里有未知工具：' + name + '\n' + acceptedToolNamesHint());
+      if (resolved.indexOf(tool.name) < 0) resolved.push(tool.name);
     }
-    allow = names;
+    allow = resolved;
   }
   return { cwd: cwd, allow: allow, timeoutMs: timeoutMs };
 }
@@ -473,8 +531,8 @@ function handleToolsCall(options: CliOptions, params: unknown): Record<string, u
   if (!isObject(params) || typeof params.name !== 'string' || params.name === '') {
     return errorResponse(undefined, -32602, 'tools/call 缺少 name');
   }
-  const tool = TOOLS.find((entry) => entry.name === params.name);
-  if (tool === undefined) return errorResponse(undefined, -32602, '未知工具：' + params.name);
+  const tool = findTool(params.name);
+  if (tool === undefined) return errorResponse(undefined, -32602, unknownToolUsage(params.name));
   if (options.allow !== null && options.allow.indexOf(tool.name) < 0) {
     return errorResponse(undefined, -32602, '工具未在 --allow 白名单内：' + tool.name);
   }

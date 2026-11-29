@@ -149,7 +149,7 @@ function isErrorOf(response: RpcResponse): boolean {
 const EXPECTED_TOOLS = [
   'doctor', 'analyze-coupling', 'extract-closure', 'pack-context', 'gen-golden',
   'verify-fidelity', 'adapt-arkts', 'diff-gate', 'explain-errors', 'lint-arkts',
-  'reachability-probe', 'build-hap', 'device-test', 'port', 'docs-metrics', 'stage-case', 'acceptance', 'arkts_query',
+  'reachability-probe', 'build-hap', 'device-test', 'port', 'docs-metrics', 'stage-case', 'acceptance', 'arkts-query',
 ];
 
 // ---------------------------------------------------------------------------
@@ -218,7 +218,7 @@ test('tools/list：18 个工具，name/description/inputSchema 齐全且与 --he
   assert.equal(deviceTest.inputSchema.properties.check.type, 'boolean');
   assert.equal(deviceTest.inputSchema.properties.install.type, 'boolean');
 
-  const arktsQuery = toolByName(tools, 'arkts_query');
+  const arktsQuery = toolByName(tools, 'arkts-query');
   assert.deepEqual(
     Object.keys(arktsQuery.inputSchema.properties).sort(),
     ['android', 'help', 'index', 'json', 'kind', 'limit', 'module', 'project', 'query', 'rule', 'sdk'],
@@ -268,7 +268,7 @@ test('tools/call：verify-fidelity 真实比对 cases/legado，pass=true', async
   assert.equal(parsed.fidelityPct, 100);
 });
 
-test('tools/call：arkts_query 查询 SDK 声明 / 规则 / Android 映射（fixture SDK）', async (t) => {
+test('tools/call：arkts_query（下划线旧写法，别名仍可用）查询 SDK 声明 / 规则 / Android 映射（fixture SDK）', async (t) => {
   const client = withServer(t);
   const dir = mkdtempSync(join(tmpdir(), 'apk2hap-mcp-aq-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -445,6 +445,39 @@ test('未知工具：JSON-RPC error -32602', async (t) => {
   assert.equal(response.result, undefined);
   assert.equal((response.error as { code: number }).code, -32602);
   assert.match((response.error as { message: string }).message, /未知工具/);
+  // 错误信息必须列出可接受名单，而不是只说「未知工具」
+  const message = (response.error as { message: string }).message;
+  for (const name of EXPECTED_TOOLS) assert.ok(message.includes(name), '名单缺 ' + name);
+  assert.match(message, /- 与 _ 等价/);
+});
+
+test('--allow：连字符与下划线两种写法等价，tools/list 输出规范名 arkts-query', async (t) => {
+  for (const spelling of ['arkts-query', 'arkts_query']) {
+    const client = withServer(t, ['--allow', spelling]);
+    const list = await client.request('tools/list');
+    const tools = (list.result as { tools: ToolInfo[] }).tools;
+    assert.deepEqual(tools.map((tool) => tool.name), ['arkts-query'], '--allow ' + spelling + ' 应接受且用规范名');
+  }
+  const mixed = withServer(t, ['--allow', 'arkts_query,doctor']);
+  const list = await mixed.request('tools/list');
+  const names = (list.result as { tools: ToolInfo[] }).tools.map((tool) => tool.name);
+  assert.deepEqual(names.sort(), ['arkts-query', 'doctor'], '--allow 混写两种写法');
+});
+
+test('--allow 未知工具：exit 2 且 stderr 列出可接受名单（两种写法提示）', () => {
+  const res = spawnSync(process.execPath, [serverScript, '--allow', 'arkts-qurey'], { encoding: 'utf8' });
+  assert.equal(res.status, 2);
+  assert.match(res.stderr, /--allow 里有未知工具：arkts-qurey/);
+  assert.match(res.stderr, /arkts-query/);
+  assert.match(res.stderr, /doctor/);
+  assert.match(res.stderr, /- 与 _ 等价/);
+});
+
+test('tools/call：下划线旧写法 arkts_query 仍命中同一工具（别名）', async (t) => {
+  const client = withServer(t);
+  const response = await client.request('tools/call', { name: 'arkts_query', arguments: { help: true } });
+  assert.equal(isErrorOf(response), false);
+  assert.match(textOf(response), /--query/);
 });
 
 test('--allow 白名单：tools/list 只列白名单，调用其它工具报 -32602', async (t) => {
