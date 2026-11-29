@@ -117,7 +117,7 @@ test('8 references 存在且 layers 覆盖 L1-L6 与 X', () => {
 test('9 commands.md 覆盖 --list 全部子命令', () => {
   const text = readFileSync(commandsPath, 'utf8');
   const names = subcommands();
-  assert.equal(names.length, 32, '--list 子命令数应为 32，实际 ' + names.length);
+  assert.equal(names.length, 33, '--list 子命令数应为 33，实际 ' + names.length);
   const missing = names.filter((name) => !text.includes('`apk2hap ' + name + '`'));
   assert.deepEqual(missing, [], 'commands.md 缺 `apk2hap <cmd>` 行：' + missing.join(', '));
 });
