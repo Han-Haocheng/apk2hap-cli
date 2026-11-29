@@ -875,8 +875,10 @@ function renderMarkdown(
   lines.push('');
   lines.push('## 复跑');
   lines.push('');
-  lines.push('    node cli/triage-boundary.ts --root <源码根目录> --md');
-  lines.push('    node cli/triage-boundary.ts --root <源码根目录> --json --out triage.json');
+  lines.push('    apk2hap triage-boundary --root <源码根目录> --md');
+  lines.push('    apk2hap triage-boundary --root <源码根目录> --json --out triage.json');
+  lines.push('');
+  lines.push('源码树：node cli/triage-boundary.ts …（参数同上）');
   return lines.join('\n') + '\n';
 }
 

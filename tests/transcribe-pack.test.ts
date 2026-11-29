@@ -117,6 +117,24 @@ function jsonOf(result: RunResult): any {
   return JSON.parse(result.stdout);
 }
 
+/** issue #8 回归：产物内嵌命令必须是发布态 `apk2hap <cmd>`；源码树写法只允许 1 行且措辞固定。 */
+const LISTED_COMMANDS = new Set<string>(
+  (JSON.parse(spawnSync(process.execPath, [join(HERE, '..', 'bin', 'apk2hap.mjs'), '--list'], { encoding: 'utf8' }).stdout) as { name: string }[])
+    .map((command) => command.name),
+);
+const SOURCE_TREE_LINE = /^源码树：node cli\/(?:<cmd>|[a-z0-9-]+)\.ts …（参数同上）$/;
+
+function assertEmbeddedCommands(text: string, label: string, requireCommands = false): void {
+  const sourceLines = text.split('\n').filter((row) => row.includes('node cli/'));
+  assert.ok(sourceLines.length <= 1, label + ' 的源码树写法应 ≤1 行，实际 ' + sourceLines.length + ' 行：\n' + sourceLines.join('\n'));
+  for (const row of sourceLines) assert.match(row, SOURCE_TREE_LINE, label + ' 的源码树行措辞不合规：' + row);
+  const commands = [...text.matchAll(/(?:^|[\s"'])apk2hap ([a-z0-9][a-z0-9-]*)/g)].map((match) => match[1]);
+  if (requireCommands) assert.ok(commands.length > 0, label + ' 未出现任何发布态 apk2hap <cmd> 命令');
+  for (const command of commands) {
+    assert.ok(LISTED_COMMANDS.has(command), label + ' 内嵌命令不在 --list 名单内：apk2hap ' + command);
+  }
+}
+
 /** 建一个 --closure 目录（相对路径 → 行数组）；golden/harmony 复用 fixture。 */
 function makeClosureDir(data: Fixture, name: string, files: Record<string, string[]>): string {
   const dir = join(data.dir, name);
@@ -175,9 +193,14 @@ test('transcribe-pack：任务包含文件/符号/签名/风险/API/规则/golde
   assert.equal(task.acceptance.length, 3);
   const fidelity = task.acceptance.find((item: any) => item.id === 'fidelity');
   assert.equal(fidelity.status, 'ready');
-  assert.ok(fidelity.command.includes('verify-fidelity.ts') && fidelity.command.includes(data.golden));
-  assert.ok(task.acceptance.find((item: any) => item.id === 'lint').command.includes(data.harmony));
-  assert.ok(task.acceptance.find((item: any) => item.id === 'reach').command.includes(data.harmony));
+  assert.match(fidelity.command, /^apk2hap verify-fidelity --golden /, '验收命令必须是发布态：' + fidelity.command);
+  assert.ok(fidelity.command.includes(data.golden), 'golden 路径必须带进命令：' + fidelity.command);
+  const lintCommand = task.acceptance.find((item: any) => item.id === 'lint').command;
+  const reachCommand = task.acceptance.find((item: any) => item.id === 'reach').command;
+  assert.match(lintCommand, /^apk2hap lint-arkts --project /, 'lint 命令必须是发布态：' + lintCommand);
+  assert.match(reachCommand, /^apk2hap reachability-probe --project /, 'reach 命令必须是发布态：' + reachCommand);
+  assert.ok(lintCommand.includes(data.harmony) && reachCommand.includes(data.harmony));
+  assertEmbeddedCommands(JSON.stringify(task), 'transcription-task.json', true);
 
   assert.ok(task.manualPoints.length >= task.editPlan.counts.agentSlots);
   assert.ok(task.manualPoints.some((point: any) => point.kind === 'agent-slot'));
@@ -289,9 +312,11 @@ test('prompt.md：单批次、只填 agentSlots、含验收命令与 manualPoint
   assert.ok(prompt.includes('不要浏览整文件') || prompt.includes('不要读整文件'));
   assert.ok(prompt.includes('auto'));
   assert.ok(prompt.includes('blocked'));
-  assert.ok(prompt.includes('verify-fidelity.ts'));
-  assert.ok(prompt.includes('lint-arkts.ts'));
-  assert.ok(prompt.includes('reachability-probe.ts'));
+  assert.ok(prompt.includes('apk2hap verify-fidelity'));
+  assert.ok(prompt.includes('apk2hap lint-arkts'));
+  assert.ok(prompt.includes('apk2hap reachability-probe'));
+  assertEmbeddedCommands(prompt, 'prompt.md', true);
+  assertEmbeddedCommands(readFileSync(join(outDir, 'transcription-task.json'), 'utf8'), 'prompt.md 同批 task JSON', true);
   assert.ok(prompt.includes('manualPoints'));
   assert.ok(prompt.includes('token 预算'));
   assert.ok(prompt.includes('agentSlots'));

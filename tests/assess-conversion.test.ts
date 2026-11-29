@@ -53,6 +53,24 @@ function parseJson(text: string): Record<string, any> {
   return JSON.parse(text) as Record<string, any>;
 }
 
+/** issue #8 回归：产物内嵌命令必须是发布态 `apk2hap <cmd>`；源码树写法只允许 1 行且措辞固定。 */
+const LISTED_COMMANDS = new Set<string>(
+  (JSON.parse(spawnSync(process.execPath, [join(repoRoot, 'bin', 'apk2hap.mjs'), '--list'], { encoding: 'utf8' }).stdout) as { name: string }[])
+    .map((command) => command.name),
+);
+const SOURCE_TREE_LINE = /^源码树：node cli\/(?:<cmd>|[a-z0-9-]+)\.ts …（参数同上）$/;
+
+function assertEmbeddedCommands(text: string, label: string, requireCommands = false): void {
+  const sourceLines = text.split('\n').filter((row) => row.includes('node cli/'));
+  assert.ok(sourceLines.length <= 1, label + ' 的源码树写法应 ≤1 行，实际 ' + sourceLines.length + ' 行：\n' + sourceLines.join('\n'));
+  for (const row of sourceLines) assert.match(row, SOURCE_TREE_LINE, label + ' 的源码树行措辞不合规：' + row);
+  const commands = [...text.matchAll(/(?:^|[\s"'])apk2hap ([a-z0-9][a-z0-9-]*)/g)].map((match) => match[1]);
+  if (requireCommands) assert.ok(commands.length > 0, label + ' 未出现任何发布态 apk2hap <cmd> 命令');
+  for (const command of commands) {
+    assert.ok(LISTED_COMMANDS.has(command), label + ' 内嵌命令不在 --list 名单内：apk2hap ' + command);
+  }
+}
+
 /** 混合 fixture：覆盖 4 类 + 主导角色 + 分母排除 + XML；返回 { dir, root, out } */
 function makeFixture(t: TestHooks): { dir: string; root: string; out: string } {
   const dir = makeTmp(t);
@@ -300,6 +318,8 @@ test('输出：--out 写 json+md；--json/--md stdout 模式；默认人类摘�
   assert.match(mdText, /- 免责声明:/);
   assert.match(mdText, /1,670/);
   assert.match(mdText, /6,436/);
+  assertEmbeddedCommands(mdText, 'tool-report.md', true);
+  assertEmbeddedCommands(readFileSync(join(fixture.out, 'tool-report.json'), 'utf8'), 'tool-report.json');
 
   const both = runAssess(['--root', fixture.root, '--lang', 'jvm', '--out', fixture.out, '--json', '--md'], fixture.dir);
   assert.equal(both.code, 0);

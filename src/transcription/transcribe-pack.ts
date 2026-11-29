@@ -1687,14 +1687,14 @@ function buildAcceptance(options: TranscribeOptions, golden: { path: string; sce
     ? { id: 'fidelity', command: null, expectedExit: 0, status: 'pending-input', note: '缺 golden：先运行 gen-golden 生成 golden，再用 verify-fidelity 比对 actual' }
     : {
       id: 'fidelity',
-      command: 'node cli/verify-fidelity.ts --golden ' + golden.path + ' --actual ' + join(options.out, 'actual.json') + ' --json',
+      command: 'apk2hap verify-fidelity --golden ' + golden.path + ' --actual ' + join(options.out, 'actual.json') + ' --json',
       expectedExit: 0, status: 'ready',
       note: 'golden 场景全等（' + golden.scenarios.length + ' 个场景）；actual 由转写实现重放生成',
     };
   return [
     fidelity,
-    { id: 'lint', command: 'node cli/lint-arkts.ts --project ' + project + ' --json', expectedExit: 0, status: options.harmonyProject === null ? 'pending-input' : 'ready', note: 'ArkTS 编译零错误（clean build）' },
-    { id: 'reach', command: 'node cli/reachability-probe.ts --project ' + project + ' --json', expectedExit: 0, status: options.harmonyProject === null ? 'pending-input' : 'ready', note: '全部 .ets 可达且编译通过' },
+    { id: 'lint', command: 'apk2hap lint-arkts --project ' + project + ' --json', expectedExit: 0, status: options.harmonyProject === null ? 'pending-input' : 'ready', note: 'ArkTS 编译零错误（clean build）' },
+    { id: 'reach', command: 'apk2hap reachability-probe --project ' + project + ' --json', expectedExit: 0, status: options.harmonyProject === null ? 'pending-input' : 'ready', note: '全部 .ets 可达且编译通过' },
   ];
 }
 
@@ -2158,8 +2158,8 @@ export function renderPromptMd(pack: TranscribePack): string {
   lines.push('');
   lines.push('## ArkTS 规则（必须遵守）');
   lines.push('');
-  lines.push('规则来源：rules/arkts-rules.json（由 cli/arkts-query.ts 生成，本工具只读、不联网）。');
-  if (pack.arktsRules.length === 0) lines.push('（rules 缺失：先 node cli/arkts-query.ts --refresh 生成）');
+  lines.push('规则来源：rules/arkts-rules.json（由 apk2hap arkts-query 生成，本工具只读、不联网）。');
+  if (pack.arktsRules.length === 0) lines.push('（rules 缺失：先 apk2hap arkts-query --refresh 生成）');
   for (const rule of pack.arktsRules) {
     lines.push('- ' + rule.id + ' [' + rule.severity + '] ' + rule.title + (rule.fix !== '' ? '；修法：' + rule.fix : ''));
   }
@@ -2179,6 +2179,8 @@ export function renderPromptMd(pack: TranscribePack): string {
     lines.push(item.command === null ? '- 待补：' + item.note : '    ' + item.command);
     lines.push('');
   }
+  lines.push('源码树：node cli/<cmd>.ts …（参数同上）');
+  lines.push('');
   lines.push('## manualPoints（agent 待办）');
   lines.push('');
   if (pack.manualPoints.length === 0) lines.push('（无）');
