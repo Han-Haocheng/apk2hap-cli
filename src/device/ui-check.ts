@@ -15,7 +15,11 @@
  *   - dumpLayout 折叠成一条 hdc shell 约 2.1s，分两次调用约 3.5s；stdout 首行是提示语，要截到第一个 {；
  *   - force-stop 后 dump 不失败：rc=0 但只有 420B 空树，所以判据绝不能看 rc，只能看内容；
  *   - 同页两次 dump 逐字节相同，只有状态栏时钟子树 2-3 个节点的 text/originalText 在变，
- *     所以归一化 diff 必须剔除时钟子树，否则每次动作都被判成「有效果」。
+ *     所以归一化 diff 必须剔除时钟子树，否则每次动作都被判成「有效果」；
+ *   - Emulator -start <name> 只启动已存在的实例，不创建：实例不存在时它立刻打印
+ *     "... is not found. Please create the device(folder) ..." 并非 0 退出，所以 --cold 的轮询
+ *     必须同时看子进程是否已退出（否则空转满 180s）；Emulator -create 只写默认实例根 <SDK 根>/<name>，
+ *     用 -instancePath 建到别处的实例 -start 找不到。
  *
  * 判据（fail-closed，逐条给 route + 断言名 + 快照路径）：
  *   1 实例健康前置（整批一次）：dump 节点数 >= 20 且截图非全黑；否则整批 ENV_UNUSABLE、exit 3，不逐 route 判红；
@@ -24,10 +28,12 @@
  *   4 动作：有 enter 时动作前后各 dump，归一化 diff 非空且变化落在 mustContainTypes/pagePath；
  *   5 稳定性：该时段 hilog 无 forbidLog 命中。
  *
- * 退出码：0 = 全 PASS；1 = 任一 FAIL；2 = 用法/前置缺失；3 = 环境不可用（健康前置失败或 --cold 建实例失败）。
+ * 退出码：0 = 全 PASS；1 = 任一 FAIL；2 = 用法/前置缺失（含 --cold 的实例不存在）；
+ *         3 = 环境不可用（健康前置失败、Emulator 启动失败、被信号终止或实例未就绪超时）。
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../exit-codes.ts';
 import { isMain } from '../cli-main.ts';
@@ -49,10 +55,20 @@ const COLD_POLL_INTERVAL_MS = 2000;
 const COLD_BOOT_TIMEOUT_MS = 180000;
 const HDC_PORT_MIN = 10000;
 const HDC_PORT_MAX = 16555;
+/** 首次探测的等待上限：Emulator -start 立刻崩时不等满一个轮询周期，尽快判失败。 */
+const COLD_FIRST_PROBE_MS = 250;
+/** 实例不存在时 Emulator -start 的实测输出（两种写法都出现过）。 */
+const MISSING_INSTANCE_RE = /is not found|Please create the device/i;
+/** Emulator -create 的默认镜像根、设备类型与系统版本（issue #10 实测命令里的真实默认值）。 */
+const EMULATOR_DEFAULT_SDK_ROOT = '/opt/deveco-sdk';
+const EMULATOR_CREATE_DEVICE_TYPE = 'phone';
+const EMULATOR_CREATE_OS_VERSION = 'HarmonyOS 7.0.0(26.0.0)';
 /** 实例名只允许字母/数字/下划线/空格/加号（实测约束）。 */
 const INSTANCE_NAME_RE = /^[A-Za-z0-9_ +]+$/;
 /** 截图文件名/远程文件名共用计数器。 */
 let remoteCounter = 0;
+/** Emulator 输出日志文件名计数器（每次 --cold 一份，落在系统临时目录里）。 */
+let emulatorLogCounter = 0;
 
 const USAGE = [
   '用法：',
@@ -79,8 +95,11 @@ const USAGE = [
   '  --ability <name>         启动/断言的 abilityName（默认 EntryAbility）',
   '  --routes <path>          routes.json：逐页进入方式与 expectKey（缺省只做首屏断言）',
   '  --expect <path>          expect.json：按 expectKey 给阈值',
-  '  --cold                   先以 Emulator -start <name> -noWindow -hdcPort <port> 建实例',
+  '  --cold                   启动已存在的实例：Emulator -start <name> -noWindow -hdcPort <port>（不创建）',
+  '                           实例不存在会立即失败并给出 Emulator -create 命令，不空转到超时',
   '  --emulator-instance <n>  --cold 的实例名（字母/数字/下划线/空格/加号）',
+  '                           实例根固定为默认的 <SDK 根>/<name>：Emulator -create 只写这里，',
+  '                           -instancePath 建到别处的实例 -start 找不到',
   '  --snapshots <dir>        快照目录（默认 out/ui-check/<bundle>）',
   '  --json                   stdout 只输出结构化 JSON',
   '  --report <path>          同一份 JSON 写入文件',
@@ -90,7 +109,8 @@ const USAGE = [
   '  --hilog-filter <regex>   追加 forbid 正则（与 expect.forbidLog 一起判）',
   '  --help, -h               显示本帮助',
   '',
-  '退出码：0 全 PASS；1 任一 FAIL；2 用法/前置缺失；3 环境不可用（健康前置失败或 --cold 建实例失败）',
+  '退出码：0 全 PASS；1 任一 FAIL；2 用法/前置缺失（含 --cold 的实例不存在）',
+  '        3 环境不可用（健康前置失败、Emulator 启动失败或实例未就绪超时）',
 ].join('\n');
 
 const VALUE_OPTS = new Set([
@@ -239,6 +259,8 @@ interface ColdResult {
   instance: string;
   port: number;
   ok: boolean;
+  /** 失败时的退出码：2 = 前置缺失（实例不存在），3 = 环境不可用（启动失败/被信号终止/未就绪超时）。 */
+  exitCode: number;
   message: string;
 }
 
@@ -725,38 +747,162 @@ function installHap(ctx: HdcCtx, hapAbs: string): { ok: boolean; message: string
   };
 }
 
-/** 冷启动：Emulator -start <name> -noWindow -hdcPort <port>，轮询到首次可 dump。 */
-function coldStart(ctx: HdcCtx, instance: string, port: number): ColdResult {
+/** 冷启动失败：2 = 前置缺失（实例不存在），3 = 环境不可用（启动失败/信号终止/未就绪超时）。 */
+function coldFailure(instance: string, port: number, exitCode: number, message: string): ColdResult {
+  return { instance, port, ok: false, exitCode, message };
+}
+
+/** 环境变量覆盖（测试用）：非负整数才生效，空串/非法值回落默认值。 */
+function envInt(name: string, fallback: number): number {
+  const text = process.env[name];
+  if (text === undefined || text.trim() === '') return fallback;
+  const parsed = Number(text);
+  if (!Number.isFinite(parsed) || parsed < 0) return fallback;
+  return Math.floor(parsed);
+}
+
+/** 必须真的把事件循环让出去：Atomics.wait 会卡住 spawn 的 exit 事件，fail-fast 就永远不会触发。 */
+async function sleepAsync(ms: number): Promise<void> {
+  if (ms <= 0) return;
+  await new Promise<void>((done) => { setTimeout(done, ms); });
+}
+
+/** 读 Emulator 的输出日志并压成一行；读不出返回空串（不影响判定）。 */
+function emulatorOutput(logPath: string, max = 240): string {
+  let text = '';
+  try {
+    text = readFileSync(logPath, 'utf8');
+  } catch {
+    return '';
+  }
+  const flat = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== '').join(' ');
+  return oneLine(flat, max);
+}
+
+/** 可直接执行的建实例命令：镜像根认 $OHOS_BASE_SDK_HOME，回落实测默认 /opt/deveco-sdk。 */
+function emulatorCreateCommand(instance: string): string {
+  const imageRoot = process.env.OHOS_BASE_SDK_HOME ?? EMULATOR_DEFAULT_SDK_ROOT;
+  return 'Emulator -create "' + instance + '" -deviceType ' + EMULATOR_CREATE_DEVICE_TYPE +
+    ' -osVersion "' + EMULATOR_CREATE_OS_VERSION + '" -imageRoot ' + imageRoot;
+}
+
+function missingInstanceMessage(instance: string, output: string): string {
+  const reason = output === '' ? 'Emulator -start 立刻退出' : 'Emulator -start 立刻退出：' + output;
+  return '实例「' + instance + '」不存在（' + reason + '）。先建实例再重试：' + emulatorCreateCommand(instance) +
+    '（-create 只写默认实例根 <SDK 根>/<name>，-instancePath 建到别处的实例 -start 找不到；' +
+    '实例名只允许字母/数字/下划线/空格/加号，Emulator -list 可查看现有实例）';
+}
+
+/**
+ * Emulator -start 子进程已退出时的判定（fail-fast）：
+ *   - 输出里出现「is not found / Please create the device」→ 前置缺失 exit 2，message 给 -create 命令；
+ *   - 退出码非 0 或被信号终止 → 环境不可用 exit 3；
+ *   - 退出码 0（守护化形态）→ 返回 null，仍按原语义轮询到超时，不改变既有行为。
+ */
+function emulatorExitFailure(
+  instance: string,
+  port: number,
+  code: number | null,
+  signal: string | null,
+  logPath: string,
+): ColdResult | null {
+  const output = emulatorOutput(logPath);
+  if (MISSING_INSTANCE_RE.test(output)) {
+    return coldFailure(instance, port, EXIT_USAGE, missingInstanceMessage(instance, output));
+  }
+  if (code === 0 && signal === null) return null;
+  const why = signal !== null ? '被信号 ' + signal + ' 终止' : '退出码 ' + String(code);
+  return coldFailure(
+    instance, port, EXIT_ENV_UNUSABLE,
+    'Emulator -start 已退出（' + why + '），实例不会就绪' + (output === '' ? '' : '：' + output) +
+      '（输出日志：' + logPath + '）',
+  );
+}
+
+/** spawn 与文件重定向分开，避免 child 在 try/finally 里被「可能未赋值」判定挡住。 */
+function spawnEmulator(
+  emulator: string, instance: string, port: number, cwd: string, logPath: string,
+): { child: ReturnType<typeof spawn> | null; error: string | null } {
+  try {
+    const fd = openSync(logPath, 'w');
+    try {
+      return {
+        child: spawn(emulator, ['-start', instance, '-noWindow', '-hdcPort', String(port)], {
+          cwd,
+          stdio: ['ignore', fd, fd],
+          detached: true,
+        }),
+        error: null,
+      };
+    } finally {
+      closeSync(fd);
+    }
+  } catch (error) {
+    return { child: null, error: errorText(error) };
+  }
+}
+
+/**
+ * 冷启动：Emulator -start <name> -noWindow -hdcPort <port>，轮询到首次可 dump。
+ *
+ * 两个实测约束决定这个实现（勿按直觉改）：
+ *   1 -start 只启动已存在的实例、不创建；实例不存在时它立刻非 0 退出并打印 "is not found"，
+ *     所以轮询期间必须同时看子进程是否已退出，否则要空转满 COLD_BOOT_TIMEOUT_MS 才报超时；
+ *   2 子进程要长期驻留，stdio 用文件 fd 而不是 pipe：pipe 会挂住事件循环，本进程退出后写端还会 EPIPE。
+ */
+async function coldStart(ctx: HdcCtx, instance: string, port: number): Promise<ColdResult> {
   const emulator = resolveEmulatorPath();
   if (emulator === null) {
-    return { instance, port, ok: false, message: '找不到 Emulator：设 $DEVECO_EMULATOR，或把 Emulator 放进 PATH' };
+    return coldFailure(instance, port, EXIT_ENV_UNUSABLE, '找不到 Emulator：设 $DEVECO_EMULATOR，或把 Emulator 放进 PATH');
   }
+  emulatorLogCounter += 1;
+  const logPath = join(tmpdir(), 'apk2hap-emulator-' + String(process.pid) + '-' + String(emulatorLogCounter) + '.log');
+  const spawned = spawnEmulator(emulator, instance, port, ctx.cwd, logPath);
+  if (spawned.child === null) {
+    return coldFailure(instance, port, EXIT_ENV_UNUSABLE, 'Emulator 启动失败：' + String(spawned.error));
+  }
+  const child = spawned.child;
   let spawnError: string | null = null;
-  try {
-    const child = spawn(emulator, ['-start', instance, '-noWindow', '-hdcPort', String(port)], {
-      cwd: ctx.cwd,
-      stdio: 'ignore',
-      detached: true,
-    });
-    child.on('error', (error) => { spawnError = errorText(error); });
-    child.unref();
-  } catch (error) {
-    return { instance, port, ok: false, message: 'Emulator 启动失败：' + errorText(error) };
-  }
-  const deadline = Date.now() + COLD_BOOT_TIMEOUT_MS;
+  let exited = false;
+  let exitCode: number | null = null;
+  let exitSignal: string | null = null;
+  child.on('error', (error) => { spawnError = errorText(error); });
+  child.on('exit', (code, signal) => { exited = true; exitCode = code; exitSignal = signal; });
+  // 与原先一致：脱离父进程，ui-check 结束后模拟器继续跑；监听仍在本进程存活期间生效（故需要 async 轮询）。
+  child.unref();
+  const timeoutMs = envInt('APK2HAP_UI_CHECK_COLD_TIMEOUT_MS', COLD_BOOT_TIMEOUT_MS);
+  const pollMs = envInt('APK2HAP_UI_CHECK_COLD_POLL_MS', COLD_POLL_INTERVAL_MS);
+  const deadline = Date.now() + timeoutMs;
+  let first = true;
   while (Date.now() < deadline) {
-    if (spawnError !== null) return { instance, port, ok: false, message: 'Emulator 启动失败：' + spawnError };
-    sleepMs(COLD_POLL_INTERVAL_MS);
+    const waitMs = Math.min(first ? COLD_FIRST_PROBE_MS : pollMs, Math.max(0, deadline - Date.now()));
+    first = false;
+    await sleepAsync(waitMs);
+    if (spawnError !== null) {
+      return coldFailure(instance, port, EXIT_ENV_UNUSABLE, 'Emulator 启动失败：' + spawnError);
+    }
+    if (exited) {
+      const failed = emulatorExitFailure(instance, port, exitCode, exitSignal, logPath);
+      if (failed !== null) return failed;
+    }
     runHdc(ctx, ['tconn', ctx.target]);
     const dump = dumpLayout(ctx, null);
     if (dump.ok && dump.root !== null && nodeCount(dump.root) >= 1) {
-      return { instance, port, ok: true, message: '实例 ' + instance + ' 首次可 dump（hdcPort ' + String(port) + '）' };
+      try {
+        unlinkSync(logPath);
+      } catch {
+        // 日志删不掉不影响结论
+      }
+      return {
+        instance, port, ok: true, exitCode: EXIT_OK,
+        message: '实例 ' + instance + ' 首次可 dump（hdcPort ' + String(port) + '）',
+      };
     }
   }
-  return {
-    instance, port, ok: false,
-    message: '等待实例可 dump 超时（' + String(COLD_BOOT_TIMEOUT_MS) + 'ms）；实测冷启动到首次可 dump 约 72s',
-  };
+  return coldFailure(
+    instance, port, EXIT_ENV_UNUSABLE,
+    '等待实例可 dump 超时（' + String(timeoutMs) + 'ms）；实测冷启动到首次可 dump 约 72s',
+  );
 }
 
 function resolveEmulatorPath(): string | null {
@@ -1221,7 +1367,7 @@ function emitReport(
 // 入口
 // ---------------------------------------------------------------------------
 
-function main(): void {
+async function main(): Promise<void> {
   const raw = parseCliArgs(process.argv.slice(2));
   if (raw.help === true) {
     console.log(USAGE);
@@ -1316,9 +1462,10 @@ function main(): void {
   };
 
   if (coldRequested) {
-    cold = coldStart(ctx, instanceArg as string, coldPort);
+    cold = await coldStart(ctx, instanceArg as string, coldPort);
     if (!cold.ok) {
-      exitCode = EXIT_ENV_UNUSABLE;
+      // 冷启动失败自己带退出码：实例不存在是前置缺失（2），其余是环境不可用（3）。
+      exitCode = cold.exitCode;
       finish();
       return;
     }
@@ -1365,6 +1512,12 @@ function main(): void {
 
 const invokedDirectly = isMain(import.meta.url);
 
-if (invokedDirectly) main();
+if (invokedDirectly) {
+  // main 现在要 await 冷启动轮询（fail-fast 依赖事件循环派发 exit 事件），异常统一按执行错误 1 收起。
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
+    process.exitCode = EXIT_FAIL;
+  });
+}
 
 export { main };

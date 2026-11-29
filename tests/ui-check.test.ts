@@ -7,6 +7,8 @@
  *   - png-lite：自造全黑/全白/半屏白 PNG（node:zlib），5 种行过滤还原、亮度采样与全黑判据、非法形态报错；
  *   - 五条判据各自的 PASS/FAIL 与退出码 0/1/3：用 tests/fixtures/ui-check/fake-hdc.mjs 按场景回放
  *     （420B 空树 / 92 节点正常树 / 全黑截图 / 偏暗截图 / 时钟变化 / 动作后变化 / hilog 命中）；
+ *   - --cold 冷启动：注入假 Emulator（不碰真实模拟器），覆盖「实例不存在 → 5s 内 fail-fast、exit 2、
+ *     message 给 Emulator -create」与「实例在跑但 dump 始终为空 → 仍按超时 exit 3」；
  *   - 分发器契约：--list 出现 ui-check、--help 用法写 apk2hap ui-check 且源码树说明恰好 1 行；
  *   - 真机 smoke：只在 APK2HAP_DEVICE 给定时跑（不硬编码 127.0.0.1:5555）。
  *
@@ -298,13 +300,17 @@ interface RunOut {
   json: Record<string, any> | null;
 }
 
-function runCli(box: Sandbox, args: string[]): RunOut {
+function runCli(box: Sandbox, args: string[], extraEnv: Record<string, string | undefined> = {}): RunOut {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
   env.FAKE_HDC_SCENARIO = box.scenario;
   env.FAKE_HDC_STATE = box.state;
   env.APK2HAP_UI_CHECK_TAP_WAIT_MS = '0';
   env.APK2HAP_UI_CHECK_START_WAIT_MS = '0';
+  for (const [key, value] of Object.entries(extraEnv)) {
+    if (value === undefined) delete env[key];
+    else env[key] = value;
+  }
   const res = spawnSync(process.execPath, [CLI, ...args], { cwd: box.dir, encoding: 'utf8', env, timeout: 120000 });
   let json: Record<string, any> | null = null;
   try {
@@ -315,9 +321,9 @@ function runCli(box: Sandbox, args: string[]): RunOut {
   return { code: res.status, stdout: res.stdout, stderr: res.stderr, json };
 }
 
-function baseArgs(box: Sandbox, extra: string[]): string[] {
+function baseArgs(box: Sandbox, extra: string[], target = '127.0.0.1:5555'): string[] {
   return [
-    '--target', '127.0.0.1:5555',
+    '--target', target,
     '--bundle', 'com.example.uitest',
     '--hdc', box.fake,
     '--snapshots', join(box.dir, 'snaps'),
@@ -527,6 +533,125 @@ test('用法/前置：缺 --target、未知参数、--cold 缺实例、实例名
     assert.equal(run.code, 2, '应 exit 2：' + args.join(' ') + '（实际 ' + String(run.code) + '）');
     assert.match(run.stderr, /ui-check: /, 'stderr 应有 ui-check 前缀：' + args.join(' '));
   }
+});
+
+// ---------------------------------------------------------------------------
+// --cold 冷启动：注入假 Emulator（不创建真实实例）
+// ---------------------------------------------------------------------------
+
+/** --cold 的 target 端口必须落在 hdcPort 区间（10000-16555）内，否则先被用法检查挡掉。 */
+const COLD_TARGET = '127.0.0.1:10500';
+
+/** 假 Emulator 的公共前缀：把收到的 argv 落盘，测试据此断言 -start 的参数形态没被改掉。 */
+const FAKE_EMULATOR_ARGV = [
+  "import { writeFileSync } from 'node:fs'",
+  "writeFileSync(process.env.FAKE_EMULATOR_ARGV, JSON.stringify(process.argv.slice(2)))",
+  '',
+].join('\n');
+
+/** 驻留型假 Emulator：父进程（ui-check）一退出就跟着退，避免测试留下孤儿进程。 */
+const FAKE_EMULATOR_STAY = [
+  'const originPpid = process.ppid',
+  'setInterval(() => { if (process.ppid !== originPpid) process.exit(0) }, 100)',
+  'setTimeout(() => { process.exit(0) }, 30000)',
+  '',
+].join('\n');
+
+function makeFakeEmulator(box: Sandbox, body: string): string {
+  const path = join(box.dir, 'fake-emulator');
+  writeFileSync(path, '#!/usr/bin/env node\n' + body, 'utf8');
+  chmodSync(path, 0o755);
+  return path;
+}
+
+function coldEnv(box: Sandbox, emulator: string, extra: Record<string, string> = {}): Record<string, string | undefined> {
+  return {
+    DEVECO_EMULATOR: emulator,
+    // 删掉 SDK 根：断言 message 里的 -imageRoot 用的是实测默认值
+    OHOS_BASE_SDK_HOME: undefined,
+    FAKE_EMULATOR_ARGV: join(box.dir, 'emulator-argv.json'),
+    ...extra,
+  };
+}
+
+test('--cold（实例不存在）：Emulator -start 立刻非 0 → 5s 内 fail-fast、exit 2，message 给可执行的 Emulator -create', () => {
+  const box = makeSandbox();
+  setScenario(box, { layouts: [], screens: [] });
+  const emulator = makeFakeEmulator(box, FAKE_EMULATOR_ARGV + [
+    "process.stderr.write('Panda 90 Pro is not found. Please create the device(folder) with the same name first.\\n')",
+    'process.exit(1)',
+    '',
+  ].join('\n'));
+  const startedAt = Date.now();
+  const run = runCli(box, baseArgs(box, ['--cold', '--emulator-instance', 'Panda 90 Pro'], COLD_TARGET), coldEnv(box, emulator));
+  const elapsedMs = Date.now() - startedAt;
+  assert.equal(run.code, 2, '实例不存在是前置缺失，应 exit 2；实际 ' + String(run.code) + ' stderr=' + run.stderr);
+  assert.ok(elapsedMs < 5000, '必须 fail-fast（<5000ms），实际 ' + String(elapsedMs) + 'ms');
+  const report = run.json as Record<string, any>;
+  const cold = report.cold as Record<string, any>;
+  assert.equal(cold.ok, false);
+  assert.equal(cold.exitCode, 2, 'report.cold.exitCode 要写明 2');
+  const message = String(cold.message);
+  assert.match(message, /is not found/, 'message 要带上 Emulator 的原始报错');
+  assert.match(message, /Emulator -create "Panda 90 Pro"/, 'message 要给可直接执行的建实例命令');
+  assert.match(message, /-deviceType phone/);
+  assert.match(message, /-osVersion "HarmonyOS 7\.0\.0\(26\.0\.0\)"/);
+  assert.match(message, /-imageRoot \/opt\/deveco-sdk/, '-imageRoot 要给实测默认值');
+  assert.match(message, /-instancePath /, '要说明 -instancePath 建的实例 -start 找不到');
+  assert.equal(report.health, null, '冷启动失败不进入健康前置');
+  assert.deepEqual(report.routes, [], '冷启动失败不逐 route 判红');
+  assert.deepEqual(
+    JSON.parse(readFileSync(join(box.dir, 'emulator-argv.json'), 'utf8')),
+    ['-start', 'Panda 90 Pro', '-noWindow', '-hdcPort', '10500'],
+    '仍只调 Emulator -start（--cold 不创建实例）',
+  );
+  console.log('# --cold 实例不存在 fail-fast 耗时 ' + String(elapsedMs) + 'ms');
+});
+
+test('--cold（启动即崩但不是缺实例）：同样 fail-fast，按环境不可用 exit 3，不误给 -create', () => {
+  const box = makeSandbox();
+  setScenario(box, { layouts: [], screens: [] });
+  const emulator = makeFakeEmulator(box, FAKE_EMULATOR_ARGV + [
+    "process.stderr.write('qemu: could not allocate memory for the guest\\n')",
+    'process.exit(3)',
+    '',
+  ].join('\n'));
+  const startedAt = Date.now();
+  const run = runCli(box, baseArgs(box, ['--cold', '--emulator-instance', 'Panda 90 Pro'], COLD_TARGET), coldEnv(box, emulator));
+  const elapsedMs = Date.now() - startedAt;
+  assert.equal(run.code, 3, '启动崩属环境不可用，应 exit 3；实际 ' + String(run.code) + ' stderr=' + run.stderr);
+  assert.ok(elapsedMs < 5000, '必须 fail-fast（<5000ms），实际 ' + String(elapsedMs) + 'ms');
+  const cold = (run.json as Record<string, any>).cold as Record<string, any>;
+  assert.equal(cold.ok, false);
+  assert.equal(cold.exitCode, 3);
+  const message = String(cold.message);
+  assert.match(message, /退出码 3/);
+  assert.match(message, /could not allocate memory/, '要带上 Emulator 的输出');
+  assert.doesNotMatch(message, /Emulator -create/, '不是缺实例时不得建议建实例');
+  console.log('# --cold 启动崩 fail-fast 耗时 ' + String(elapsedMs) + 'ms');
+});
+
+test('--cold（实例在跑但 dump 始终为空）：保留原超时语义，exit 3 且报文带等待上限', () => {
+  const box = makeSandbox();
+  setScenario(box, { layouts: [], screens: [] });
+  const emulator = makeFakeEmulator(box, FAKE_EMULATOR_ARGV + FAKE_EMULATOR_STAY);
+  const startedAt = Date.now();
+  const run = runCli(box, baseArgs(box, ['--cold', '--emulator-instance', 'Panda 90 Pro'], COLD_TARGET), coldEnv(box, emulator, {
+    APK2HAP_UI_CHECK_COLD_TIMEOUT_MS: '1500',
+    APK2HAP_UI_CHECK_COLD_POLL_MS: '150',
+  }));
+  const elapsedMs = Date.now() - startedAt;
+  assert.equal(run.code, 3, '实例没就绪是环境不可用，应 exit 3；实际 ' + String(run.code) + ' stderr=' + run.stderr);
+  const cold = (run.json as Record<string, any>).cold as Record<string, any>;
+  assert.equal(cold.ok, false);
+  assert.equal(cold.exitCode, 3);
+  const message = String(cold.message);
+  assert.match(message, /超时/);
+  assert.match(message, /1500ms/, '超时报文要带实际等待上限');
+  assert.doesNotMatch(message, /Emulator -create/);
+  assert.ok(elapsedMs >= 1400, '没到上限不应提前结束，实际 ' + String(elapsedMs) + 'ms');
+  assert.ok(elapsedMs < 20000, '应在注入的 1500ms 上限附近结束，实际 ' + String(elapsedMs) + 'ms');
+  console.log('# --cold 空 dump 超时用例耗时 ' + String(elapsedMs) + 'ms');
 });
 
 // ---------------------------------------------------------------------------

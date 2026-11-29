@@ -6,5 +6,9 @@ export * from '../src/device/ui-check.ts';
 
 const invokedDirectly = isMain(import.meta.url);
 if (invokedDirectly) {
-  main();
+  // main 是 async（--cold 的 fail-fast 轮询必须 await 事件循环），异常按执行错误 1 收起。
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
+    process.exitCode = 1;
+  });
 }
