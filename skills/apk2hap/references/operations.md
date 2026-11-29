@@ -46,6 +46,21 @@
 | ArkTS（L6b） | lint 0 + 全量可达 0，**含 WARN 级 `arkts-*`** | `explain-errors` 后回 L2d / L3，禁止改语义 |
 | 构建（L5c） | `BUILD SUCCESSFUL` + 可安装 | 回 L5c，查 `rules/pitfalls.md` |
 
+## case 语料来源、摘要与失败定位
+
+**`--case` 解析顺序**（第一个含 `case.json` 的胜出）：绝对路径（缺 `case.json` 就点名该路径报错，不回落同名 id）→ `--cases-dir <dir>` / `$APK2HAP_CASES_DIR` 下的 `<dir>/<value>` → `<cwd>/cases/<value>` → `<cwd>/<value>` → 兜底工具自带 `<codeRoot>/cases/<value>`（命中必须往 stderr 提示，绝不静默换源）；全未命中 exit 2，stderr 列出全部尝试路径并提示 `--list` / `--cases-dir`。
+- 报告顶层有 `casesSource`（`explicit|cases-dir|cwd|codeRoot`）与 `caseDir`。
+- **门禁必须断言 `casesSource !== 'codeRoot'`**：`codeRoot` 说明跑的是工具自带同名案例，红绿都不可信。判据：`apk2hap case --case <id> --stage all --json | jq -r .casesSource` 的输出不是 `codeRoot`。
+- **stage argv 里的 `cases/…`**：按语料根解析（语料根 = `--cases-dir`/env，否则由案例目录推导 `<root>/cases/<id>` → `<root>/cases`），先 `<casesDir>/<rest>`、再兜底 `<codeRoot>/<item>`；两者都不存在则该 stage FAIL，`summary` 列出四种基准（cwd / `--case` 目录 / casesDir / codeRoot），不静默换成工具自带那份。
+
+**`case --digest`（门禁缓存键）**：`apk2hap case --case <id> --digest --json` → `{"caseId","caseDir","casesSource","caseSha","caseFileCount","toolSha","toolVersion","digest"}`；只算摘要，不执行任何 stage、不写 `out/`、不解析 refs/sdk/hvigor。
+- `caseSha`：`caseDir` 下条目按相对路径排序，流式 `sha256(relpath\0sha256(content))`，排除 `out/`、`.git/`、`node_modules/`；软链按 `relpath\0link\0target` 参与、不跟随目标（只改目标内容不改 `caseSha`，删掉软链才变）。
+- `toolSha`：`dist/build-info.json` 的 gitSha；源码树无该文件时为 `source`。
+- `digest = sha256("case:<caseSha>\ntool:<toolSha>\nversion:<toolVersion>")`，无时间戳、无绝对路径，可由三个字段复算。
+- 判据：同一 case 连跑两次 `--digest` 输出逐字一致；跑完 `out/` 不得新增。
+
+**失败定位顺序**：stage FAIL 的 `summary` 已带「stderr 末 3 行」与「日志绝对路径」（格式 `…；stderr：<末 3 行>；日志：<绝对路径>`，总长 ≤200 字符，超长先截 stderr 再截路径尾部）。排查顺序是：读 `summary` → 直接打开它给的日志（`out/logs/case-<id>-<stage>.log`）→ 再看该 stage 的 `reportPath`；不要从 `exit 1：<栈首帧>` 猜原因。
+
 ## 必须人介入的点（给产物名与位置）
 | 介入点 | 产物名与位置 | 判定 |
 |---|---|---|
@@ -77,6 +92,9 @@
 | 任务包仍有 `blocked` | 等价符号缺失 | 回 L3 补映射，或人工实现并登记 |
 | `--stages device` 但无 `--device` | device 是 opt-in 阶段 | 加 `--device <ip:port>` 或去掉该 stage |
 | `--signed-hap` 无 `--bundle` | 安装/启动输入不全 | 补 `--bundle`，且需同时给 `--device` |
+| 门禁判绿/判红但跑的是工具自带案例 | `--case` 落到 `codeRoot` 兜底 | 看报告 `casesSource`；用 `--cases-dir <dir>` 或 `--case <绝对路径>`，并把 `casesSource !== 'codeRoot'` 写进门禁 |
+| stage 报「stage 路径无法解析」 | argv 里的 `cases/…` 在语料根与 `codeRoot` 下都不存在 | 看 `summary` 的四候选；补 `--cases-dir`，或把案例放进 `<cwd>/cases/<id>` |
+| reach 报签名 / profile 类失败 | 探针副本用不了产品树的签名材料（临时目录里 `.p7b` 不可用） | 加 `--strip-signing` 剥副本 `signingConfigs`；未开时这类失败进 `signingErrors`（不进 `arktsErrors`，但 `pass` 仍 false），`errors[]` 全量保留 |
 
 ## 新案例落盘清单
 0. 判栈与环境：`apk2hap port --src <project> --stages analyze` 必须 exit 0（摘要含「栈判定通过」）；`doctor --json` 无 FAIL（doctor 物理属 L5c，仅作环境预检）；2 / 5 / 6 按「第 0 步」处置，其余步骤只在判定为 0 后执行；入口清单以 `ls cli` 实测为准。

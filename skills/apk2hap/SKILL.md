@@ -29,6 +29,7 @@ description: apk2hap 用于源码树到鸿蒙 ArkTS 的 HAP 迁移编排：输�
 ## 退出码与信号
 - 0 可继续（仍读 `blockers` / `verdict.json`）；1 执行/产物失败；2 判不了补 `--src`/`--stack-input`；5 external 走 handoff（读全部 limits）；6 终止。
 - 优先级 **2>1>5>0>6**；5 先于 6；6 前提无 external；SKIP 不算过。完整语义与例外见 [references/decision-rules.md](references/decision-rules.md)。
+- `case` / 编排器另有 0/1/2/3 四档：0 全 PASS/WARN（仅 optional SKIP）；1 有 FAIL；2 用法或环境错误（含未知 case / 未知 stage、`APK2HAP_CODE_ROOT` 配错，stderr 带原因与「已尝试」清单）；3 无 FAIL 但非 optional stage 因外部前置 SKIP（`EXIT_NOT_READY`），既不是通过也不是工具故障。
 
 ## 硬规则
 1. 无 golden 不采信；golden 失效（sha 变）先重产再转写。
@@ -49,4 +50,8 @@ description: apk2hap 用于源码树到鸿蒙 ArkTS 的 HAP 迁移编排：输�
 - 判定细则（门线三条既定口径、退出码、0≠无阻塞、映射、golden）：[references/decision-rules.md](references/decision-rules.md)。
 - 逐层判据：[references/layers.md](references/layers.md)；常用命令与产物：[references/commands.md](references/commands.md)；失败处置、人介入点、案例落盘清单：[references/operations.md](references/operations.md)。
 - 子代理切片流水线（内联派工单 + 十步表）：[references/slice-pipeline.md](references/slice-pipeline.md)。
+- 运行形态速查：安装 / 升级 `npm pack --pack-destination /tmp` → `npm i -g --prefix "$HOME/.local" /tmp/apk2hap-cli-*.tgz`；`apk2hap --version` 首行 `apk2hap-cli <ver> (<包根>)`、次行 `build <12 位 sha>`（源码树无 `dist/build-info.json` 时为 `build source（未构建）`，工作树有改动带「（工作树有改动）」）；安装形态自检 `node scripts/pack-install-check.mjs` 必须 rc=0。命令表见 [references/commands.md](references/commands.md)。
+- 运行基准：只读数据随代码包（`cases/`、`rules/`、`templates/`、`adapters/`、`skills/`），运行产物与日志一律落**调用者 cwd**（stages 与 runner 两种模式一致），安装目录不得被写。
+- case 语料与缓存键：`--case` 顺序 = 绝对路径 → `--cases-dir`/`$APK2HAP_CASES_DIR` → `<cwd>/cases/<v>` → `<cwd>/<v>` → 工具自带 `codeRoot/cases`；报告 `casesSource` 必须 ≠ `codeRoot`；`apk2hap case --case <id> --digest --json` 出 `caseSha`/`toolSha`/`digest`（只算摘要、不跑 stage、不写 `out/`）。详见 [references/operations.md](references/operations.md)。
+- 失败定位与探针：stage FAIL 的 `summary` 已带 stderr 末 3 行 + 日志绝对路径（`out/logs/case-<id>-<stage>.log`）；`reachability-probe --strip-signing`（默认关）剥副本 `signingConfigs`，签名/profile 类失败单列 `signingErrors` 不计入 `arktsErrors`，但残留一条时 `pass` 仍为 false，`errors[]` 全量保留。
 - 术语：`residual`（判定白名单模块）≠ `residuals`（adapt 残留文件）。

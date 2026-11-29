@@ -24,6 +24,7 @@ A short skill for source-tree to HAP execution: judge the stack first, then foll
 ## Exit codes and signals
 - 0 continues (still read `blockers` / `verdict.json`); 1 execution/artifact failure; 2 unjudgeable, supply `--src`/`--stack-input`; 5 external route, hand off and read all limits; 6 terminates.
 - Priority **2>1>5>0>6**; 5 before 6; 6 requires no external route; SKIP is not a pass. Full semantics: [references/decision-rules.md](references/decision-rules.md).
+- `case` and the orchestrator also use 0/1/2/3: 0 all PASS/WARN (only optional SKIPs); 1 any FAIL; 2 usage or environment error (unknown case/stage, a bad `APK2HAP_CODE_ROOT`; stderr carries the reason plus an "already tried" list); 3 no FAIL but a non-optional stage SKIPped for a missing external precondition (`EXIT_NOT_READY`) - neither a pass nor a tool fault.
 
 ## Hard rules
 1. No golden, no trust; regenerate a stale golden (sha changed) before transcription.
@@ -44,4 +45,8 @@ A short skill for source-tree to HAP execution: judge the stack first, then foll
 - Decision rules (three settled measurement clauses, slice ROI, exit codes, 0 != no blockers, mappings, golden): [references/decision-rules.md](references/decision-rules.md).
 - Layer entry/exit/rollback: [references/layers.md](references/layers.md); common commands and artifacts: [references/commands.md](references/commands.md); failure handling, human intervention, case checklist: [references/operations.md](references/operations.md).
 - Sub-agent slice pipeline (inline dispatch + ten-step table): [references/slice-pipeline.md](references/slice-pipeline.md).
+- Run forms at a glance: install/upgrade with `npm pack --pack-destination /tmp` -> `npm i -g --prefix "$HOME/.local" /tmp/apk2hap-cli-*.tgz`; `apk2hap --version` prints `apk2hap-cli <ver> (<package root>)` then `build <12-char sha>` (a source tree without `dist/build-info.json` prints `build source`; a dirty worktree adds a marker); the installed-form self-check `node scripts/pack-install-check.mjs` must exit 0. Command table: [references/commands.md](references/commands.md).
+- Run baseline: read-only data ships with the code package (`cases/`, `rules/`, `templates/`, `adapters/`, `skills/`); run artifacts and logs always land in the **caller cwd** (the same for stages and runner mode), and the install directory must never be written.
+- Case corpus and cache key: `--case` resolves absolute path -> `--cases-dir`/`$APK2HAP_CASES_DIR` -> `<cwd>/cases/<v>` -> `<cwd>/<v>` -> bundled `codeRoot/cases`; the report's `casesSource` must not be `codeRoot`; `apk2hap case --case <id> --digest --json` yields `caseSha`/`toolSha`/`digest` (digest only, no stage runs, no `out/`). Details: [references/operations.md](references/operations.md).
+- Failure triage and probe: a FAIL stage `summary` already carries the last 3 stderr lines plus the absolute log path (`out/logs/case-<id>-<stage>.log`); `reachability-probe --strip-signing` (off by default) strips the copy's `signingConfigs`, signing/profile failures are counted in `signingErrors` and never in `arktsErrors`, but `pass` stays false while any remain and `errors[]` is kept in full.
 - Terms: `residual` (verdict whitelist module) != `residuals` (adapt leftover files).

@@ -26,6 +26,8 @@
 - 5：按打印的 route 与 handoff 包路径交接，执行前读完 `handoff.json` 全部 limits（port 摘要只打印前 3 条，见 `../docs/contracts/handoff-pack.md` §2.4）；不要在 `port` 里硬转。
 - 6：明确终止，不写代码、不试图绕过。
 - `--skip-stack-gate` 仅调试（stderr 与摘要提示已跳过），常规流程不得使用。
+- **`case` / 编排器的 0/1/2/3 四档**（`src/exit-codes.ts`；`EXIT_NOT_READY = 3`）：0 = 全 PASS/WARN（只允许 optional stage SKIP）；1 = 有 FAIL；2 = 用法或环境错误（未知 case、未知 stage、参数不合法，以及 `APK2HAP_CODE_ROOT` 之类环境配错——stderr 给完整原因 + 「已尝试」路径清单）；3 = 无 FAIL 但**非 optional** stage 因外部前置缺失 SKIP（缺 refs/sdk/hvigor、占位符未解析等）。
+- 四档判据：`apk2hap case --case <id> --stage all --json` 后看 `pass`、`counts.fail`、`skippedNonOptional` 与 `skipReason`；3 既不等于通过，也不是工具故障，补前置重跑；同名 3 在 `adapt-arkts`（残留未清零）、`gen-golden`（两次输出不同）、`diff-gate`（needs-review）是各自工具的专用语义，不跨工具套用。
 
 ## 映射与槽位
 - 映射命中 ≠ 自动完成：`kind` / `automation` 只决定 mapped / manual。

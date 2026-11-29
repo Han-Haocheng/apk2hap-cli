@@ -39,7 +39,7 @@ setupCost：<setupCost>
 | ⑦ 适配 | `apk2hap adapt-arkts --src <ts-dir> --out out/<slice>/ets --ets --report out/<slice>/adapt-report.json --fail-on-residual` | exit 0，`summary.residuals=0`（harness 残留单列、不计主体） | exit 3 → 按 `residuals` 分类手修后回⑥或④；不改阈值 |
 | ⑧ 行为对拍 | 先生成 `out/<slice>/actual.json`（`<case>/replay.ts` 重放），再跑 `apk2hap verify-fidelity --golden out/<slice>/golden/golden.json --actual out/<slice>/actual.json --json` | fidelity 100% 且无 MISSING（不是「大部分通过」） | 任一不一致 → 回④改 harness 或回⑥改转写；不许改 expected / golden |
 | ⑨ 可编译 | `apk2hap lint-arkts --project <harmony>` / `apk2hap reachability-probe --project <harmony> --include-oh-modules`（必要时 `apk2hap build-hap --project <harmony>`） | 0 ERROR（含 WARN 级 `arkts-*`） | CMake 报 `was not found` → reach 加 `--include-oh-modules`；仍失败按 L5 依赖缺失处理，不改探针 |
-| ⑩ 收口 | `apk2hap case --case <case-id> --stage all --json`；把 ③ 的 `out/<slice>/closure.json` 复制到案例目录并命名 `closure.json` | 证据齐全且可复算（见第 5 节）；**案例目录必须有 `closure.json`（含 `closureMode` 与 `closureSha256`）**——progress 靠它与 `pack.source` 的闭包 sha 配对，缺了只能判 unpaired、进度统计里看不到该案例 | 缺任一证据（尤其缺 `closure.json`）→ 不许宣称完成 |
+| ⑩ 收口 | `apk2hap case --case <case-id> --stage all --json`；把 ③ 的 `out/<slice>/closure.json` 复制到案例目录并命名 `closure.json` | 报告 `casesSource` 必须 ≠ `codeRoot`（= `codeRoot` 说明跑的是工具自带同名案例，改用 `--cases-dir <dir>` 或绝对路径 `--case`）；stage FAIL 先读 `summary`（自带 stderr 末 3 行 + 日志绝对路径）再开 `out/logs/case-<id>-<stage>.log`；证据齐全且可复算（见第 5 节）；**案例目录必须有 `closure.json`（含 `closureMode` 与 `closureSha256`）**——progress 靠它与 `pack.source` 的闭包 sha 配对，缺了只能判 unpaired、进度统计里看不到该案例 | 缺任一证据（尤其缺 `closure.json`）→ 不许宣称完成 |
 
 ## 4. 停止条件（fail-closed）
 任一触发即停并回报，不许「先跑通再说」：

@@ -35,8 +35,8 @@
 
 ## L6 行为验证
 - 准入：L2–L5 产物齐（TS / ETS / golden / actual / 工程）。
-- 执行：L6a verify-fidelity + corpus；L6b diff-gate / lint-arkts / reachability-probe / check；L6c explain-errors / docs-metrics / ai-touch / case。
-- 准出：fidelity 100% 无 MISSING；lint 0 ERROR + 0 WARN 级 arkts-*；全量可达 0；build 成功；证据可复算。
+- 执行：L6a verify-fidelity + corpus；L6b diff-gate / lint-arkts / reachability-probe / check（副本用不了产品树签名材料时给 reachability-probe 加 `--strip-signing`，默认关，只剥副本 `signingConfigs`）；L6c explain-errors / docs-metrics / ai-touch / case。
+- 准出：fidelity 100% 无 MISSING；lint 0 ERROR + 0 WARN 级 arkts-*；全量可达 0（`reachability-probe` 的 `arktsErrors=0` **且** `signingErrors=0`——签名/profile 类失败单列、不计入 `arktsErrors`，但残留一条 `pass` 仍为 false；`--strip-signing` 按文本匹配剥副本配置，可能误伤，`errors[]` 仍全量保留）；build 成功；证据可复算。
 - 回退：fidelity 回 L2c；lint/reach 回 L2d/L3；构建回 L5c。
 
 ## X 编排与接口
