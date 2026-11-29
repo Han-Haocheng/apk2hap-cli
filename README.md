@@ -169,3 +169,8 @@ Migration output needs human review: fidelity 100% covers only what the golden d
 This tool automates verifiable steps, and does not replace DevEco Studio. Verified on Linux;
 macOS and Windows are **untested** (`sign-hap`, `build-hap`, `device-test`, `ui-check` need
 hvigor, SDK jars and `hdc`).
+`ui-check --cold` is only half verified: its failure path is measured (exit 3, `cold.message`),
+but the success path is unverified on a fresh instance (issue #10) — `--cold` only starts an
+instance that already exists under the emulator's default instance root (`/opt/deveco-sdk/<name>`
+here), and building one inside an agent sandbox is blocked. Constraints and the manual acceptance
+sequence are in `skills/apk2hap/references/operations.md`.
