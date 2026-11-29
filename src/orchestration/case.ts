@@ -119,9 +119,18 @@ function toolPath(path: string, base: string = repoRootPath()): string {
 function toolCasesDir(): string {
   return join(repoRootPath(), 'cases');
 }
-const DEFAULT_REFS = '/mnt/d/Project/legado-with-MD3/.refs';
-const DEFAULT_SDK = '/mnt/d/Project/legado-with-MD3/.ohos-sdk/linux';
-const DEFAULT_HVIGOR = '/mnt/d/Project/legado-with-MD3/.ohos-tools/node_modules';
+/**
+ * 外部工具链目录的发现约定（issue #26：不再写死作者本机工程绝对路径）。
+ *
+ * 历史默认值是作者本机工程（legado-with-MD3 的 .ohos-sdk / .ohos-tools）的绝对路径，随包发布后任何第三方机器拿到的都是空串，
+ * 空值又被折成 SKIP（「这个 stage 不需要跑」），把「缺外部前置」伪装成「无需执行」。
+ * 现在按序解析：显式参数 → manifest/env → cwd 向上按目录约定 → SDK 布局推导 → 空；
+ * 空值不再静默：调用方必须把「试过哪些候选」写进 SKIP/exit 3 的原因（见 missingDirReason）。
+ */
+const TOOLS_CONVENTION = join('.ohos-tools', 'node_modules');
+const SDK_CONVENTION = join('.ohos-sdk', 'linux');
+/** cwd 向上最多看几层（含 cwd 自己）；再多只会把原因写成一长串无关目录。 */
+const ANCESTOR_DEPTH = 6;
 const DEFAULT_REPORT = join('out', 'case-report.json');
 const LOGS_DIR = join('out', 'logs');
 
@@ -146,7 +155,9 @@ const USAGE = [
   '  --report <path>   报告路径（默认 ' + DEFAULT_REPORT + '）',
   '  --update          仅 runner 模式支持时透传（更新 golden/actual）；stages 模式 → exit 2',
   '  --refs <dir>      外部证据根（优先于 $ARKTS_PORT_CASE_REFS 与清单默认值）',
-  '  --sdk/--hvigor    透传；缺省读 $OHOS_BASE_SDK_HOME / $HVIGOR_HOME',
+  '  --sdk/--hvigor    透传；缺省读 $OHOS_BASE_SDK_HOME / $HVIGOR_HOME，仍无则从 cwd 向上按',
+  '                   .ohos-sdk/linux、.ohos-tools/node_modules 与 SDK 布局推导（无内置绝对路径）；',
+  '                   解析不到 → SKIP 且原因列出试过的候选',
   '  --device <ip:port> 仅当清单 argv 使用占位符 device 时生效（当前三 case 不消费）',
   '  --continue        FAIL 后继续跑剩余 stage（默认 FAIL 即停）',
   '  --timeout <ms>    单 stage 超时（默认 0 = 不超时），超时记 FAIL',
@@ -613,42 +624,130 @@ function requestedStages(manifest: Manifest, requested: string): string[] {
 // 外部前置与占位符
 // ---------------------------------------------------------------------------
 
-function resolveRefs(manifest: Manifest, args: Args): string | null {
+interface Probe {
+  /** 人类可读来源标签（--sdk / $HVIGOR_HOME / cwd 向上 .ohos-tools/node_modules / SDK 布局…）。 */
+  source: string;
+  path: string;
+}
+
+/** 目录型外部前置的解析结果：path === '' 表示未解析到（下游按既有语义 SKIP / exit 3）。 */
+interface DirResolution {
+  path: string;
+  /** 按序尝试过的候选（含来源）：把「为什么是空」写进可行动原因的唯一依据。 */
+  attempts: Probe[];
+  /** 显式参数 / env 给了但不可用时的说明；不许静默吞掉。 */
+  note: string | null;
+}
+
+interface RefsResolution {
+  path: string | null;
+  attempts: Probe[];
+}
+
+interface ExternalTools {
+  refs: RefsResolution;
+  sdk: DirResolution;
+  hvigor: DirResolution;
+}
+
+/** cwd 及其父目录（最多 ANCESTOR_DEPTH 层，不含文件系统根）：按目录约定从当前工程往上找。 */
+function ancestorDirs(start: string): string[] {
+  const dirs: string[] = [];
+  let current = resolve(start);
+  while (dirs.length < ANCESTOR_DEPTH) {
+    const parent = dirname(current);
+    if (parent === current) break;
+    dirs.push(current);
+    current = parent;
+  }
+  return dirs;
+}
+
+/** 目录约定的候选：<cwd 及祖先>/<relative>。 */
+function conventionProbes(relative: string, label: string): Probe[] {
+  return ancestorDirs(WORK_DIR).map((dir) => ({ source: label, path: join(dir, relative) }));
+}
+
+/**
+ * 解析「外部目录型前置」（SDK / hvigor）。
+ * 顺序：显式参数 → manifest/env 指定的变量 → 约定候选（cwd 向上、SDK 布局推导）。
+ * 显式参数或 env 一旦给出就不再回退：用户指错了必须报出来，不能悄悄换用别的目录。
+ */
+function resolveDir(flagValue: string, flagLabel: string, envName: string, candidates: Probe[]): DirResolution {
+  const attempts: Probe[] = [];
+  const check = (source: string, value: string): DirResolution => {
+    const resolved = isAbsolute(value) ? value : resolve(process.cwd(), value);
+    attempts.push({ source, path: resolved });
+    if (isDirectory(resolved)) return { path: resolved, attempts, note: null };
+    return { path: '', attempts, note: source + ' 不是目录：' + resolved };
+  };
+  if (flagValue !== '') return check(flagLabel, flagValue);
+  const fromEnv = process.env[envName];
+  if (fromEnv !== undefined && fromEnv !== '') return check('$' + envName, fromEnv);
+  for (const probe of candidates) {
+    attempts.push(probe);
+    if (isDirectory(probe.path)) return { path: probe.path, attempts, note: null };
+  }
+  return { path: '', attempts, note: null };
+}
+
+function resolveRefs(manifest: Manifest, args: Args): RefsResolution {
   const external = manifest.external;
   const envName = external?.refsEnv ?? 'ARKTS_PORT_CASE_REFS';
   const envValue = process.env[envName];
-  const candidate = args.refs ?? (envValue !== undefined && envValue !== '' ? envValue : null) ?? external?.refsDefault ?? null;
-  if (candidate === null) return null;
-  const resolved = isAbsolute(candidate) ? candidate : resolve(process.cwd(), candidate);
-  return isDirectory(resolved) ? resolved : null;
+  const attempts: Probe[] = [];
+  const check = (source: string, value: string): RefsResolution => {
+    const resolved = isAbsolute(value) ? value : resolve(process.cwd(), value);
+    attempts.push({ source, path: resolved });
+    return { path: isDirectory(resolved) ? resolved : null, attempts };
+  };
+  if (args.refs !== null) return check('--refs', args.refs);
+  if (envValue !== undefined && envValue !== '') return check('$' + envName, envValue);
+  if (external?.refsDefault !== undefined && external.refsDefault !== '') return check('case.json refsDefault', external.refsDefault);
+  return { path: null, attempts };
 }
 
-function resolveSdk(manifest: Manifest, args: Args): string {
+function resolveSdk(manifest: Manifest, args: Args): DirResolution {
   const envName = manifest.defaults?.sdkEnv ?? 'OHOS_BASE_SDK_HOME';
-  const fromEnv = process.env[envName];
-  if (args.sdk !== '') {
-    const resolved = isAbsolute(args.sdk) ? args.sdk : resolve(process.cwd(), args.sdk);
-    return isDirectory(resolved) ? resolved : '';
-  }
-  if (fromEnv !== undefined && fromEnv !== '') {
-    const resolved = isAbsolute(fromEnv) ? fromEnv : resolve(process.cwd(), fromEnv);
-    return isDirectory(resolved) ? resolved : '';
-  }
-  return isDirectory(DEFAULT_SDK) ? DEFAULT_SDK : '';
+  // 约定：DevEco 工程常把 SDK 摊在 <工程>/.ohos-sdk/linux——相对当前树推导，不是作者本机绝对路径。
+  return resolveDir(args.sdk, '--sdk', envName, conventionProbes(SDK_CONVENTION, 'cwd 向上 ' + SDK_CONVENTION));
 }
 
-function resolveHvigor(manifest: Manifest, args: Args): string {
+function resolveHvigor(manifest: Manifest, args: Args, sdk: string): DirResolution {
   const envName = manifest.defaults?.hvigorEnv ?? 'HVIGOR_HOME';
-  const fromEnv = process.env[envName];
-  if (args.hvigor !== '') {
-    const resolved = isAbsolute(args.hvigor) ? args.hvigor : resolve(process.cwd(), args.hvigor);
-    return isDirectory(resolved) ? resolved : '';
+  const candidates = conventionProbes(TOOLS_CONVENTION, 'cwd 向上 ' + TOOLS_CONVENTION);
+  if (sdk !== '') {
+    // SDK 布局推导：hvigor 常与 SDK 同装（<sdk>/hvigor、<sdk>/toolchains/hvigor），
+    // 或位于 SDK 同级的 .ohos-tools/node_modules（DevEco 工程的本地工具目录）。
+    const sdkParent = dirname(sdk);
+    candidates.push(
+      { source: 'SDK 布局 <sdk>/hvigor', path: join(sdk, 'hvigor') },
+      { source: 'SDK 布局 <sdk>/toolchains/hvigor', path: join(sdk, 'toolchains', 'hvigor') },
+      { source: 'SDK 布局 <sdk 同级>/' + TOOLS_CONVENTION, path: join(sdkParent, TOOLS_CONVENTION) },
+    );
   }
-  if (fromEnv !== undefined && fromEnv !== '') {
-    const resolved = isAbsolute(fromEnv) ? fromEnv : resolve(process.cwd(), fromEnv);
-    return isDirectory(resolved) ? resolved : '';
-  }
-  return isDirectory(DEFAULT_HVIGOR) ? DEFAULT_HVIGOR : '';
+  return resolveDir(args.hvigor, '--hvigor', envName, candidates);
+}
+
+function resolveExternal(manifest: Manifest, args: Args): ExternalTools {
+  const refs = resolveRefs(manifest, args);
+  const sdk = resolveSdk(manifest, args);
+  const hvigor = resolveHvigor(manifest, args, sdk.path);
+  return { refs, sdk, hvigor };
+}
+
+/** 「来源=路径 → …」；空清单写「（无候选）」，不留空白让人以为是 bug。 */
+function describeAttempts(attempts: Probe[]): string {
+  if (attempts.length === 0) return '（无候选）';
+  return attempts.map((probe) => probe.source + '=' + probe.path).join(' → ');
+}
+
+/** 可行动原因：缺什么 + 试了哪些 + 怎么补；绝不给一个空值让下游自己去猜。 */
+function missingDirReason(label: string, flag: string, envName: string, resolution: DirResolution): string {
+  const head = resolution.note === null
+    ? '缺少 ' + label + '：' + flag + ' / $' + envName + ' 均未给出可用目录'
+    : '缺少 ' + label + '：' + resolution.note;
+  return head + '；已尝试：' + describeAttempts(resolution.attempts) + '；用 ' + flag + ' <dir> 或设 ' + envName + '=<dir>';
 }
 
 function upstreamReady(manifest: Manifest): { ready: boolean; reason: string | null } {
@@ -661,11 +760,19 @@ function upstreamReady(manifest: Manifest): { ready: boolean; reason: string | n
   return { ready: false, reason: '上游源码缺失：' + paths.join(' 或 ') };
 }
 
-function placeholderSkipReason(argv: string[], manifest: Manifest, args: Args, refs: string | null, sdk: string, hvigor: string): string | null {
+function placeholderSkipReason(argv: string[], manifest: Manifest, args: Args, external: ExternalTools): string | null {
   const source = argv.join(' ');
-  if (source.includes('$' + '{refs}') && refs === null) return '外部证据缺失：--refs / $' + (manifest.external?.refsEnv ?? 'ARKTS_PORT_CASE_REFS');
-  if (source.includes('$' + '{sdk}') && sdk === '') return '缺少 SDK：--sdk / $' + (manifest.defaults?.sdkEnv ?? 'OHOS_BASE_SDK_HOME');
-  if (source.includes('$' + '{hvigor}') && hvigor === '') return '缺少 hvigor：--hvigor / $' + (manifest.defaults?.hvigorEnv ?? 'HVIGOR_HOME');
+  const refsEnv = manifest.external?.refsEnv ?? 'ARKTS_PORT_CASE_REFS';
+  if (source.includes('$' + '{refs}') && external.refs.path === null) {
+    return '外部证据缺失：--refs / $' + refsEnv + ' 均未给出可用目录；已尝试：' + describeAttempts(external.refs.attempts) +
+      '；用 --refs <dir> 或设 ' + refsEnv + '=<dir>';
+  }
+  if (source.includes('$' + '{sdk}') && external.sdk.path === '') {
+    return missingDirReason('SDK', '--sdk', manifest.defaults?.sdkEnv ?? 'OHOS_BASE_SDK_HOME', external.sdk);
+  }
+  if (source.includes('$' + '{hvigor}') && external.hvigor.path === '') {
+    return missingDirReason('hvigor', '--hvigor', manifest.defaults?.hvigorEnv ?? 'HVIGOR_HOME', external.hvigor);
+  }
   if (source.includes('$' + '{device}') && args.device === '') return '缺少 --device <ip:port>';
   return null;
 }
@@ -731,7 +838,10 @@ function evaluateExpectReport(expected: Record<string, unknown>, metrics: Record
   return mismatches;
 }
 
-function runStages(manifest: Manifest, args: Args, refs: string | null, sdk: string, hvigor: string, pathCtx: StagePathContext): StageResult[] {
+function runStages(manifest: Manifest, args: Args, external: ExternalTools, pathCtx: StagePathContext): StageResult[] {
+  const refs = external.refs.path;
+  const sdk = external.sdk.path;
+  const hvigor = external.hvigor.path;
   const requested = requestedStages(manifest, args.stages);
   const stages = (manifest.stages ?? []).filter((stage) => requested.includes(stage.name));
   const vars = { refs: refs ?? '', sdk, hvigor, device: args.device };
@@ -773,9 +883,11 @@ function runStages(manifest: Manifest, args: Args, refs: string | null, sdk: str
     const optional = stage.optional === true;
     PLACEHOLDER.lastIndex = 0;
     const unresolvedArgv = argv.filter((item) => item.includes('$' + '{'));
-    const skip = !upstream.ready ? upstream.reason : placeholderSkipReason(stage.argv, manifest, args, refs, sdk, hvigor);
+    const skip = !upstream.ready ? upstream.reason : placeholderSkipReason(stage.argv, manifest, args, external);
     if (skip !== null || unresolvedArgv.length > 0) {
-      const reason = unresolvedArgv.length > 0 ? '占位符未解析：' + unresolvedArgv[0] : (skip ?? '外部前置缺失');
+      const reason = unresolvedArgv.length > 0
+        ? '占位符未解析：' + unresolvedArgv[0] + '（未知占位符：仅支持 refs / sdk / hvigor / device）'
+        : (skip ?? '外部前置缺失');
       writeFileSync(logPath, '# 状态: SKIP\n# 原因: ' + reason + '\n', 'utf8');
       results.push({ name: stage.name, title: stage.title ?? stage.name, status: 'SKIP', exitCode: null, durationMs: 0, summary: 'SKIP：' + reason, logPath: relPath(logPath), optional });
       if (!optional && !args.doContinue) {
@@ -880,7 +992,10 @@ function normalizeGates(evidence: Record<string, unknown>, logPath: string, repo
   return results;
 }
 
-function runRunner(manifest: Manifest, args: Args, refs: string | null, sdk: string, hvigor: string): StageResult[] {
+function runRunner(manifest: Manifest, args: Args, external: ExternalTools): StageResult[] {
+  const refs = external.refs.path;
+  const sdk = external.sdk.path;
+  const hvigor = external.hvigor.path;
   const runner = manifest.runner as RunnerDef;
   const requested = requestedStages(manifest, args.stages);
   const singleInvocation = args.stages === 'all';
@@ -1136,12 +1251,10 @@ function listCases(json: boolean, casesDir: string | null): void {
       return { id: relative(baseDir, entry.dir), mode: 'invalid', stages: [], ready: false, reason: 'case.json 非法', title: '', dir: entry.dir };
     }
     const manifest = entry.manifest;
-    const refs = resolveRefs(manifest, parseArgs([]));
-    const sdk = resolveSdk(manifest, parseArgs([]));
-    const hvigor = resolveHvigor(manifest, parseArgs([]));
+    const external = resolveExternal(manifest, parseArgs([]));
     const upstream = upstreamReady(manifest);
     const argv = manifest.mode === 'stages' ? (manifest.stages ?? []).flatMap((stage) => stage.argv) : [];
-    const placeholderMissing = placeholderSkipReason(argv, manifest, parseArgs([]), refs, sdk, hvigor);
+    const placeholderMissing = placeholderSkipReason(argv, manifest, parseArgs([]), external);
     const ready = upstream.ready && placeholderMissing === null;
     return {
       id: manifest.id,
@@ -1207,10 +1320,14 @@ function main(): void {
   const requested = requestedStages(manifest, args.stages);
   if (args.update && manifest.mode !== 'runner') failUsage('case ' + manifest.id + ' 不支持 --update（stages 模式无更新语义）');
 
-  const refs = resolveRefs(manifest, args);
-  const sdk = resolveSdk(manifest, args);
-  const hvigor = resolveHvigor(manifest, args);
+  const external = resolveExternal(manifest, args);
+  const refs = external.refs.path;
+  const sdk = external.sdk.path;
+  const hvigor = external.hvigor.path;
   const warnings: string[] = [];
+  // 显式参数 / env 给了但不可用：即使没有 stage 消费它也要报出来（不许静默降级）
+  if (external.sdk.note !== null) warnings.push(external.sdk.note);
+  if (external.hvigor.note !== null) warnings.push(external.hvigor.note);
   const upstream = upstreamReady(manifest);
   if (!upstream.ready) warnings.push(upstream.reason ?? '上游缺失');
   if (args.device !== '') {
@@ -1220,9 +1337,9 @@ function main(): void {
 
   let stages: StageResult[] = [];
   if (manifest.mode === 'runner') {
-    stages = runRunner(manifest, args, refs, sdk, hvigor);
+    stages = runRunner(manifest, args, external);
   } else {
-    stages = runStages(manifest, args, refs, sdk, hvigor, pathCtx);
+    stages = runStages(manifest, args, external, pathCtx);
   }
 
   const requestedSet = new Set(requested);
