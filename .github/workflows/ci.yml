@@ -1,0 +1,78 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22.x']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - name: install
+        run: npm ci --no-audit --no-fund
+      - name: full test suite
+        run: npm test
+      - name: upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs-${{ matrix.node }}
+          path: |
+            out/logs/
+            npm-debug.log*
+          retention-days: 7
+          if-no-files-found: ignore
+
+  package:
+    name: package (install-form contract)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: npm
+      - name: install
+        run: npm ci --no-audit --no-fund
+      - name: pack and install into a throwaway prefix
+        run: |
+          set -euo pipefail
+          npm pack --pack-destination "$RUNNER_TEMP/tgz"
+          tgz=$(ls "$RUNNER_TEMP"/tgz/*.tgz | head -1)
+          npm i -g --prefix "$RUNNER_TEMP/prefix" "$tgz"
+          "$RUNNER_TEMP/prefix/bin/apk2hap" --version | tee /dev/stderr | head -1
+          test -n "$("$RUNNER_TEMP/prefix/bin/apk2hap" --version | sed -n 2p)"
+      - name: install-form self check
+        run: node scripts/pack-install-check.mjs --no-case
+      - name: upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-logs
+          path: |
+            out/logs/
+            npm-debug.log*
+          retention-days: 7
+          if-no-files-found: ignore
