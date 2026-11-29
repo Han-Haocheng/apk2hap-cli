@@ -59,6 +59,10 @@
 - `digest = sha256("case:<caseSha>\ntool:<toolSha>\nversion:<toolVersion>")`，无时间戳、无绝对路径，可由三个字段复算。
 - 判据：同一 case 连跑两次 `--digest` 输出逐字一致；跑完 `out/` 不得新增。
 
+**外部前置（refs / sdk / hvigor）解析顺序**（issue #26：包内不再有任何内置绝对路径）：显式 `--refs/--sdk/--hvigor` → manifest 指定的 env（默认 `$ARKTS_PORT_CASE_REFS` / `$OHOS_BASE_SDK_HOME` / `$HVIGOR_HOME`）→ 从 cwd 向上按 `<dir>/.ohos-sdk/linux`、`<dir>/.ohos-tools/node_modules` 推导 → 再用解析到的 SDK 推 hvigor（`<sdk>/hvigor`、`<sdk>/toolchains/hvigor`、SDK 同级 `.ohos-tools/node_modules`）→ 空。显式参数或 env 一旦给出就不回退：指错了要报出来，不能悄悄换用别的目录。
+- **解析不到不许静默降级**：缺 hvigor/SDK 的 SKIP，`summary` 与报告 `skipReason` 必须写成「缺哪个 + 已尝试哪些候选（来源=路径）+ 用哪个 flag/env 补」，如 `SKIP：缺少 hvigor：--hvigor / $HVIGOR_HOME 均未给出可用目录；已尝试：cwd 向上 .ohos-tools/node_modules=<abs> → …；用 --hvigor <dir> 或设 HVIGOR_HOME=<dir>`；非 optional stage 仍 exit 3，`--list --json` 的 `reason` 同一口径。
+- 判据：在一台没有 hvigor 的机器上跑 `apk2hap case --case <id> --list --json | jq -r '.cases[] | select(.ready|not) | .reason'`，应看到具体候选路径，而不是一句「缺少 hvigor」。
+
 **失败定位顺序**：stage FAIL 的 `summary` 已带「stderr 末 3 行」与「日志绝对路径」（格式 `…；stderr：<末 3 行>；日志：<绝对路径>`，总长 ≤200 字符，超长先截 stderr 再截路径尾部）。排查顺序是：读 `summary` → 直接打开它给的日志（`out/logs/case-<id>-<stage>.log`）→ 再看该 stage 的 `reportPath`；不要从 `exit 1：<栈首帧>` 猜原因。
 
 ## 必须人介入的点（给产物名与位置）
@@ -85,6 +89,7 @@
 | fidelity 有 MISSING | replay 没覆盖某 scenario | 补 replay 场景，不改 golden |
 | lint/reach 0 ERROR 但 WARN | WARN 级 `arkts-*` 也算违规 | 按 `explain-errors` 给的规则修 |
 | 第二次 lint 突然 PASS | hvigor 复用了缓存 | 门禁用干净构建，禁用 `--no-clean` |
+| `lint-arkts` 0 ERROR 却是绿牌 | 判据只来自构建日志，不在编译图内的孤儿 `.ets` 从不参与编译（issue #16 的覆盖盲区） | 看 JSON 的 `uncheckedFiles` / `coverageMethod`：非空就说明这批文件**没被检查**，接入口径改用 `reachability-probe`（`arktsErrors===0` 且 `hvigorExitCode===0`） |
 | 装机 9568320 / 9568257 / 9568258 | 未签名 / profile 不受信 / deviceTypes 不配 | 签名、换 AGC profile、对齐 deviceTypes |
 | `sign-hap` exit 2 | 缺 hap-sign-tool.jar 或 java | 显式补 `--tool` 与 `--java`（JDK 17+） |
 | `port` 报 INCOMPLETE | 至少一个 SKIP、没有 FAIL | 补齐 SKIP 的前置，不能当验收 |
@@ -107,7 +112,7 @@
 5. 任务包与转写：`apk2hap transcribe-pack --closure out/<case>/closure --out out/<case>/transcription --golden out/<case>/golden/golden.json --json`，按 `agentSlots` 写 TS。
 6. replay 与保真：`cases/<case>/replay.ts > out/<case>/actual.json`，`verify-fidelity` 必须 100%。
 7. adapt 与 diff：`apk2hap adapt-arkts --src <L2c 产出的 TS 目录> --out out/<case>/adapt --ets --report out/logs/adapt-report.json --fail-on-residual`；`apk2hap diff-gate --before <同一 TS 目录> --after out/<case>/adapt --json`；`residuals` 归零。
-8. 工程门禁：`lint-arkts` + `reachability-probe`（或 `check`）0 ERROR / 0 WARN，`build-hap` 成功。
+8. 工程门禁：`lint-arkts` + `reachability-probe`（或 `check`）0 ERROR / 0 WARN，`build-hap` 成功；`lint-arkts` 报告里的 `uncheckedFiles` 必须为空（非空 = 有孤儿 `.ets` 没被检查，0 ERROR 不构成覆盖证据）。
 9. 落盘：`cases/<case>/README.md` 写范围 / 命令 / 期望数字 / sha256 + `harness/` + `replay.*` + `golden.json`；外部证据用 `stage-case`，日志进 `out/`（gitignored）。
 
 ## 其余 CLI 入口

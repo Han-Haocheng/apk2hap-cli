@@ -47,7 +47,7 @@ node --test 'tests/*.test.ts'
 
 | # | 定位 | 门控 | 实测 reason（截断） |
 |---|---|---|---|
-| 1 | `tests/case.test.ts:452` | `LEGADO_STAGE_DEPS`（`.refs/arkts-adapt-baseline` 等，453 行处 `existsSync` 过滤） | 缺少上游证据：`/mnt/d/Project/legado-with-MD3/.refs/arkts-adapt-baseline…` |
+| 1 | `tests/case.test.ts:538` | `LEGADO_STAGE_DEPS`（`.refs/arkts-adapt-baseline` 等，539 行处 `existsSync` 过滤） | 缺少上游证据：`/mnt/d/Project/legado-with-MD3/.refs/arkts-adapt-baseline…` |
 | 2 | `tests/transcribe-pack.test.ts:1008` | `/mnt/d/Project/legado-with-MD3/.refs/closure-bookhelp` | SKIP |
 | 3 | `tests/cpf-libraries.test.ts:101` | `out/research/tpc/README.md` | 本地快照 `out/research/tpc/README.md` 不存在（`out/` 不入库） |
 | 4 | `tests/cpf-libraries.test.ts:106` | 同上 | 同上 |
@@ -177,6 +177,11 @@ runs-on: [self-hosted, linux, x64, harmony-device]
 | `HVIGOR_HOME` | hvigor node_modules 目录；`doctor` 的 `env-align` 会与 `--hvigor` 比对 | runner 本地路径 |
 | `NODE_HOME` | 构建子进程的 node 目录 | 通常 `/usr/bin` |
 | `DEVECO_EMULATOR` | 显式指定 `Emulator` 可执行文件（`--cold` 用） | runner 本地路径 |
+
+注：`case` 与 `arkts-query` 不再内置任何默认绝对路径（issue #26）。`case` 的 refs/sdk/hvigor 按
+「显式 flag → env → cwd 向上约定目录 → SDK 布局推导」解析，解析不到就给 SKIP + 可行动原因（exit 3）；
+`arkts-query` 未给 `--sdk` 且未设 `$OHOS_BASE_SDK_HOME` 时直接 exit 2。runner 上请显式设上表变量，
+否则拿到的是 SKIP 而不是静默降级。
 
 `ui-check` 解析 `Emulator` 的顺序（源码 `src/device/ui-check.ts:908-925`）：
 `$DEVECO_EMULATOR` → `$OHOS_BASE_SDK_HOME/emulator/Emulator` → `$OHOS_BASE_SDK_HOME/tools/emulator/Emulator`

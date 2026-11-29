@@ -73,10 +73,20 @@ function write(path: string, content: string): void {
   writeFileSync(path, content, 'utf8');
 }
 
-function runCase(args: string[], cwd: string): { code: number | null; stdout: string; stderr: string } {
+/**
+ * envOverride：值传 undefined = 从子进程环境里删掉该变量。
+ * 用途：用固定变量名测「没配」分支，结果不随宿主机环境（HVIGOR_HOME 等）漂。
+ */
+function runCase(args: string[], cwd: string, envOverride: Record<string, string | undefined> = {}): { code: number | null; stdout: string; stderr: string } {
   const sandboxCopy = join(cwd, 'cli', 'case.ts');
   const script = existsSync(sandboxCopy) ? sandboxCopy : casePath;
-  const res = spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8' });
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
+  for (const [key, value] of Object.entries(envOverride)) {
+    if (value === undefined) delete env[key];
+    else env[key] = value;
+  }
+  const res = spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8', env });
   return { code: res.status, stdout: res.stdout ?? '', stderr: res.stderr ?? '' };
 }
 
@@ -264,6 +274,24 @@ function makeSandbox(t: TestHooks): { root: string; cases: string } {
     },
   }, null, 2));
 
+  // issue #26：消费 ${hvigor} 的最小 stage。env 名走 manifest defaults.hvigorEnv，
+  // 用例才能用固定变量名断言「没配」分支，不受宿主机 HVIGOR_HOME 影响。
+  write(join(cases, 'stages-hvigor', 'case.json'), JSON.stringify({
+    schemaVersion: 1,
+    id: 'stages-hvigor',
+    title: 'hvigor placeholder fixture',
+    lang: 'jvm',
+    mode: 'stages',
+    upstream: { paths: ['tests/fixtures/case-runner'] },
+    defaults: { hvigorEnv: 'CASE_TEST_HVIGOR' },
+    stages: [{
+      name: 'needs-hvigor',
+      title: 'needs hvigor',
+      argv: ['node', 'tests/fixtures/case-runner/fake-cli.mjs', '--mode', 'ok', '--hvigor', '$' + '{hvigor}'],
+      optional: false,
+    }],
+  }, null, 2));
+
   write(join(cases, 'invalid', 'case.json'), JSON.stringify({ schemaVersion: 2, id: 'invalid' }, null, 2));
   return { root, cases };
 }
@@ -443,6 +471,64 @@ test('runner 不支持 --update → exit 2', (t) => {
   const res = runCase(['--case', 'runner-noupdate', '--update'], sandbox.root);
   assert.equal(res.code, 2);
   assert.match(res.stderr, /--update/);
+});
+
+// ---------------------------------------------------------------------------
+// issue #26：hvigor 默认值不写死本机绝对路径；解析不到必须给可行动原因
+// ---------------------------------------------------------------------------
+
+function hvigorLog(root: string): string {
+  return readFileSync(join(root, 'out', 'logs', 'case-stages-hvigor-needs-hvigor.log'), 'utf8');
+}
+
+test('#26：无 hvigor → SKIP 原因列出试过的候选路径（非静默、无开发机绝对路径）', (t) => {
+  const sandbox = makeSandbox(t);
+  const res = runCase(['--case', 'stages-hvigor', '--json'], sandbox.root, { CASE_TEST_HVIGOR: undefined });
+  assert.equal(res.code, 3, res.stdout + res.stderr);
+  const report = reportOf(res.stdout);
+  const summary = String(stageOf(report, 'needs-hvigor').summary);
+  assert.match(summary, /SKIP：缺少 hvigor/);
+  assert.match(summary, /--hvigor/);
+  assert.match(summary, /\$CASE_TEST_HVIGOR/, '原因要点名可设的变量');
+  assert.match(summary, /已尝试：/, '原因要列出尝试过的候选');
+  // 候选必须是真查过的路径（cwd 向上的约定目录），不能只是「没找到」一句话
+  assert.ok(summary.includes(join(sandbox.root, '.ohos-tools', 'node_modules')), summary);
+  assert.match(summary, /用 --hvigor <dir> 或设 CASE_TEST_HVIGOR=<dir>/, '原因要给出下一步动作');
+  assert.equal(report.skippedNonOptional, 1);
+  assert.match(String(report.skipReason), /已尝试：/);
+  // 回归守卫：报告里不许再出现旧 DEFAULT_HVIGOR 的开发机路径
+  assert.doesNotMatch(res.stdout, /\/mnt\/d\/Project/);
+});
+
+test('#26：cwd 向上 .ohos-tools/node_modules 被发现（不再依赖写死路径）', (t) => {
+  const sandbox = makeSandbox(t);
+  const discovered = join(sandbox.root, '.ohos-tools', 'node_modules');
+  mkdirSync(discovered, { recursive: true });
+  const res = runCase(['--case', 'stages-hvigor', '--json'], sandbox.root, { CASE_TEST_HVIGOR: undefined });
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  assert.ok(hvigorLog(sandbox.root).includes('--hvigor ' + discovered), '日志里应出现推导出的 hvigor 目录');
+});
+
+test('#26：显式 --hvigor 优先于环境变量', (t) => {
+  const sandbox = makeSandbox(t);
+  const explicit = join(sandbox.root, 'explicit-hvigor');
+  const fromEnv = join(sandbox.root, 'env-hvigor');
+  mkdirSync(explicit, { recursive: true });
+  mkdirSync(fromEnv, { recursive: true });
+  const res = runCase(['--case', 'stages-hvigor', '--hvigor', explicit, '--json'], sandbox.root, { CASE_TEST_HVIGOR: fromEnv });
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  const log = hvigorLog(sandbox.root);
+  assert.ok(log.includes('--hvigor ' + explicit), log);
+  assert.ok(!log.includes(fromEnv), '环境变量不应盖过显式 --hvigor：' + log);
+});
+
+test('#26：--hvigor 指到不存在的目录 → 原因点名该路径，仍按既有语义 exit 3', (t) => {
+  const sandbox = makeSandbox(t);
+  const res = runCase(['--case', 'stages-hvigor', '--hvigor', '/nonexistent/hvigor-26', '--json'], sandbox.root, { CASE_TEST_HVIGOR: undefined });
+  assert.equal(res.code, 3);
+  const summary = String(stageOf(reportOf(res.stdout), 'needs-hvigor').summary);
+  assert.match(summary, /--hvigor 不是目录：\/nonexistent\/hvigor-26/);
+  assert.match(summary, /已尝试：/);
 });
 
 // ---------------------------------------------------------------------------
