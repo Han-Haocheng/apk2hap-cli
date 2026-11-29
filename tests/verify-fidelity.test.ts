@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
-/** 直接测 cli/verify-fidelity.ts：NO_ITEMS 与 mismatch 的区分、场景全等、JSON 兼容字段。 */
+/** 直接测 cli/verify-fidelity.ts：NO_ITEMS 与 mismatch 的区分、空集 fail-closed（--allow-empty 逃生口）、JSON 兼容字段。 */
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const CLI = join(repoRoot, 'cli', 'verify-fidelity.ts');
@@ -41,6 +41,7 @@ interface FidelityReport {
   totalScenarios: number;
   missingScenarios: number;
   noItems: boolean;
+  allowEmpty: boolean;
   verdict: string;
   pass: boolean;
   details: Array<Record<string, unknown>>;
@@ -93,26 +94,60 @@ test('items 不一致：exit 1、verdict=FAIL，仍打印具体差异', (t) => {
   assert.equal(report!.fidelityPct, 50);
 });
 
-test('totalItems=0 且场景全等：NO_ITEMS → exit 0、输出 N/A 而不是误导的 0%', (t) => {
+test('totalItems=0 且场景全等：NO_ITEMS 默认 exit 1（fail-closed，不因「没得比」判通过）', (t) => {
   const dir = makeTmp(t);
   const golden = putJson(dir, 'golden.json', [{ scenario: 's1', pages: [] }, { scenario: 's2', pages: [] }]);
   const actual = putJson(dir, 'actual.json', [{ scenario: 's1', pages: [] }, { scenario: 's2', pages: [] }]);
   const human = runFidelity(['--golden', golden, '--actual', actual]);
   const { res, report } = runReport(golden, actual);
-  assert.equal(res.code, 0, res.stderr);
-  assert.equal(human.code, 0, human.stderr);
+  assert.equal(res.code, 1, '空集默认必须非 0：' + res.stderr);
+  assert.equal(human.code, 1, human.stderr);
   assert.match(human.stdout, /保真度: N\/A（0 items 可比较）/);
   assert.match(human.stdout, /警告: NO_ITEMS/);
   assert.equal(human.stdout.includes('保真度: 0%'), false, '不应打印误导的 0%');
-  assert.match(human.stdout, /门禁: PASS（NO_ITEMS/);
+  assert.match(human.stdout, /门禁: FAIL（NO_ITEMS/);
   assert.ok(report !== null);
+  assert.equal(report!.noItems, true);
+  assert.equal(report!.allowEmpty, false);
+  assert.equal(report!.verdict, 'NO_ITEMS');
+  assert.equal(report!.pass, false);
+  assert.equal(report!.totalItems, 0);
+  assert.equal(report!.fidelityPct, null);
+  assert.equal(report!.sameScenarios, 2);
+  assert.equal(report!.totalScenarios, 2);
+});
+
+test('totalItems=0 + --allow-empty：exit 0、pass=true、JSON 带 allowEmpty=true（逃生口只此一条）', (t) => {
+  const dir = makeTmp(t);
+  const golden = putJson(dir, 'golden.json', [{ scenario: 's1', pages: [] }]);
+  const actual = putJson(dir, 'actual.json', [{ scenario: 's1', pages: [] }]);
+  const human = runFidelity(['--golden', golden, '--actual', actual, '--allow-empty']);
+  const { res, report } = runReport(golden, actual, ['--allow-empty']);
+  assert.equal(res.code, 0, res.stderr);
+  assert.equal(human.code, 0, human.stderr);
+  assert.match(human.stdout, /门禁: PASS（NO_ITEMS：.*--allow-empty/);
+  assert.ok(report !== null);
+  assert.equal(report!.allowEmpty, true, 'JSON 必须带 allowEmpty=true');
   assert.equal(report!.noItems, true);
   assert.equal(report!.verdict, 'NO_ITEMS');
   assert.equal(report!.pass, true);
   assert.equal(report!.totalItems, 0);
   assert.equal(report!.fidelityPct, null);
-  assert.equal(report!.sameScenarios, 2);
-  assert.equal(report!.totalScenarios, 2);
+});
+
+test('非空且全一致：exit 0、verdict=PASS、allowEmpty=false（加不加 --allow-empty 都一样）', (t) => {
+  const dir = makeTmp(t);
+  const golden = putJson(dir, 'golden.json', [{ scenario: 's1', pages: [{ text: 'a' }, { text: 'b' }] }]);
+  const actual = putJson(dir, 'actual.json', [{ scenario: 's1', pages: [{ text: 'a' }, { text: 'b' }] }]);
+  const plain = runReport(golden, actual);
+  const flagged = runReport(golden, actual, ['--allow-empty']);
+  assert.equal(plain.res.code, 0, plain.res.stderr);
+  assert.equal(flagged.res.code, 0, flagged.res.stderr);
+  assert.equal(plain.report!.verdict, 'PASS');
+  assert.equal(plain.report!.allowEmpty, false);
+  assert.equal(plain.report!.totalItems, 2);
+  assert.equal(plain.report!.fidelityPct, 100);
+  assert.equal(flagged.report!.pass, true);
 });
 
 test('totalItems=0 但有缺失场景：NO_ITEMS 不能掩盖 mismatch → exit 1、verdict=FAIL', (t) => {
@@ -131,6 +166,12 @@ test('totalItems=0 但有缺失场景：NO_ITEMS 不能掩盖 mismatch → exit 
   assert.equal(report!.verdict, 'FAIL');
   assert.equal(report!.pass, false);
   assert.equal(report!.missingScenarios, 1);
+
+  // --allow-empty 只放行「空集」，不能掩盖真实缺失场景
+  const flagged = runReport(golden, actual, ['--allow-empty']);
+  assert.equal(flagged.res.code, 1, '--allow-empty 不能掩盖缺失场景');
+  assert.equal(flagged.report!.verdict, 'FAIL');
+  assert.equal(flagged.report!.pass, false);
 });
 
 test('--json 保留原有字段（totalItems/sameItems/fidelityPct/sameScenarios/details/pass）', (t) => {
@@ -139,7 +180,7 @@ test('--json 保留原有字段（totalItems/sameItems/fidelityPct/sameScenarios
   const actual = putJson(dir, 'actual.json', [{ scenario: 's1', pages: [{ text: 'a' }] }]);
   const { res, report } = runReport(golden, actual);
   assert.equal(res.code, 0);
-  for (const key of ['totalItems', 'sameItems', 'fidelityPct', 'sameScenarios', 'totalScenarios', 'missingScenarios', 'pass', 'details', 'noItems', 'verdict']) {
+  for (const key of ['totalItems', 'sameItems', 'fidelityPct', 'sameScenarios', 'totalScenarios', 'missingScenarios', 'pass', 'details', 'noItems', 'allowEmpty', 'verdict']) {
     assert.ok(report !== null && Object.prototype.hasOwnProperty.call(report, key), '缺少字段 ' + key);
   }
 });

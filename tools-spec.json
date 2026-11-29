@@ -333,7 +333,7 @@
     {
       "name": "verify-fidelity",
       "cli": "cli/verify-fidelity.ts",
-      "description": "保真度门禁：golden 与 actual 逐项比对（必须 100%）",
+      "description": "保真度门禁：golden 与 actual 逐项比对（必须 100%）；0 项可比（NO_ITEMS）默认 exit 1，只有 --allow-empty 放行",
       "args": [
         {
           "name": "golden",
@@ -366,6 +366,12 @@
           "flag": "--field",
           "type": "string",
           "description": "比较字段名（默认 text）"
+        },
+        {
+          "name": "allowEmpty",
+          "flag": "--allow-empty",
+          "type": "boolean",
+          "description": "空集（totalItems=0，NO_ITEMS）视为通过；默认判不通过"
         },
         {
           "name": "json",

@@ -39,3 +39,4 @@
 - 无 golden 不采信；已有 golden 重跑临时 `--out` 比 sha256，不一致视为失效、重产。`gen-golden` exit 4 = 缺 harness；exit 3 = 两次输出不同。
 - UI 先组件后模板；模板只给页面骨架与调用点，不生成组件内部实现；先套模板会把组件调用内联进骨架、返工放大。
 - L6b 编译/可达全绿不能反推 L6a 等价；行为等价只由 fidelity 100% 且无 MISSING 证明。
+- `verify-fidelity` 的空集（`NO_ITEMS`：totalItems=0，两边都没有可比对 item，或 `--items` 过滤后为空）默认 **exit 1 判不通过**——0 项可比 ≠ 全部一致，不能当等价证明；只有显式 `--allow-empty` 才 exit 0（JSON `"allowEmpty": true`），报告里仍要写明「等价性未证明」。有缺失场景/结构差异时该 flag 不放行。
