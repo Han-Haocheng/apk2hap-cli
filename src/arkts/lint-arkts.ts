@@ -21,6 +21,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
+import { collectCoverage } from './lint-arkts-coverage.ts';
 
 const USAGE = [
   '用法：',
@@ -48,6 +49,9 @@ const USAGE = [
   '  其中 WARN 级: <m>   （仅当有 WARN 级 arkts 违规时打印）',
   '  按规则分类: ...',
   '  前 5 条错误： ...',
+  '  覆盖: <checked>/<total> 个 .ets 在编译图内，<n> 个未被检查',
+  '  （不在编译图内的孤儿 .ets 不会被构建，因此不会被检查：清单见 --json 的 uncheckedFiles；',
+  '    该覆盖声明不改变退出码，0 ERROR 不等于「全覆盖」，出包/接入判据请用 reachability-probe）',
   '  门禁: PASS|FAIL',
   '',
   '退出码：0 = 0 个 ArkTS 错误；1 = 有错误或构建失败；2 = 用法/前置缺失',
@@ -307,6 +311,9 @@ const total = errors.length;
 const warnCount = errors.filter((error) => error.level === 'WARN').length;
 // WARN 级 arkts 规则（如 globalThis）也算违规：否则会「构建绿了但规则违规」假 PASS
 const ok = res.status === 0 && spawnError === null && total === 0;
+// issue #16：判据只来自构建日志 ⇒ 不在编译图内的 .ets 从未被检查。
+// 这里显式声明覆盖面（uncheckedFiles），不改判绿条件，只消除「0 ERROR = 全绿」的错觉。
+const coverage = collectCoverage(project);
 
 const payload = {
   project,
@@ -318,6 +325,12 @@ const payload = {
   pass: ok,
   clean: doClean,
   cleanPaths,
+  totalEts: coverage.totalEts,
+  checkedEts: coverage.checkedEts,
+  uncheckedCount: coverage.uncheckedFiles.length,
+  uncheckedFiles: coverage.uncheckedFiles,
+  checkedFiles: coverage.checkedFiles,
+  coverageMethod: coverage.method,
   rules: Object.fromEntries(sortedRules(rules)),
   errors,
   hvigorExitCode: res.status ?? null,
@@ -344,6 +357,22 @@ if (jsonOut) {
     for (const error of errors.slice(0, 5)) {
       console.log('  ' + error.message +
         (error.file === '?' ? '' : '  @ ' + error.file + ':' + error.line + ':' + error.col));
+    }
+  }
+  console.log('');
+  if (coverage.method === 'none') {
+    console.log('覆盖: 无法判定（未找到编译产物清单与入口，不能据此声明「全覆盖」）');
+  } else if (coverage.uncheckedFiles.length === 0) {
+    console.log('覆盖: 全部 ' + coverage.totalEts + ' 个 .ets 均在编译图内');
+  } else {
+    console.log('覆盖: ' + coverage.checkedEts + '/' + coverage.totalEts + ' 个 .ets 在编译图内，' +
+      coverage.uncheckedFiles.length + ' 个未被检查（孤儿文件，不计入 ArkTS 错误数）');
+  }
+  if (coverage.uncheckedFiles.length > 0) {
+    console.log('未覆盖文件（不在编译图内，本次未检查）：');
+    for (const file of coverage.uncheckedFiles.slice(0, 10)) console.log('  ' + file);
+    if (coverage.uncheckedFiles.length > 10) {
+      console.log('  … 其余 ' + (coverage.uncheckedFiles.length - 10) + ' 个见 --json 的 uncheckedFiles');
     }
   }
   console.log(ok ? '门禁: PASS' : '门禁: FAIL');
