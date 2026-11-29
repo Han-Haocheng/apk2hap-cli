@@ -123,6 +123,16 @@ node bin/apk2hap.mjs case --list --json     # 只读：发现到的 case、stage
 | `npm run tests-fast` | `scripts/tests-fast.mjs --run`——按改动作用域选测试，仅内循环，不构成「已验」 |
 | `node scripts/pack-install-check.mjs` | 安装形态自检：打包 → 装临时前缀 → 断言 `--list` 条目一致、`--help` rc=0、一条真实两阶段 case、`--version` 次行为 `build <sha>`、安装目录不出现 `out/` |
 
+### CI 与验证范围
+
+CI 只跑 GitHub 托管 runner：`test`（Node 24.x / 26.x，`node --test 'tests/*.test.ts'`）与
+`package`（pack → 临时前缀安装 → `--version` 次行非空 → `pack-install-check.mjs --no-case`）。
+设备与 UI 链路（`device-test`、`ui-check`）以及依赖上游语料、本地 `out/` 产物的用例都不在其中：
+环境门控未满足时它们 skip，套件仍然 rc=0，所以「CI 全绿」只等于托管 runner 覆盖的那部分绿。
+PR 必须显式写清未覆盖项（模板见 `docs/ci.md` §2.3）；self-hosted runner 的标签、预装、secret、
+fork PR 安全判据，以及「环境不可用 → exit 3」在 CI 里怎么算，见 [`docs/ci.md`](https://github.com/Han-Haocheng/apk2hap-cli/blob/main/docs/ci.md)
+（仓内文档，不进 npm 包）。
+
 ## 7. 目录结构
 
 | 路径 | 职责 |

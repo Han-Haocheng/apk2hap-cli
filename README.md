@@ -124,6 +124,17 @@ empty result, not success.
 | `npm run tests-fast` | `scripts/tests-fast.mjs --run` — scope-selected tests for the inner loop; never counts as "verified" |
 | `node scripts/pack-install-check.mjs` | install-form self-check: pack → temp prefix → (`--list` parity, `--help` rc=0, one real two-stage case, `build <sha>` on line two, no `out/` inside the installed package) |
 
+### CI and verification scope
+
+CI runs on GitHub-hosted runners only: `test` (Node 24.x / 26.x, `node --test 'tests/*.test.ts'`)
+and `package` (pack → install into a temp prefix → non-empty second `--version` line →
+`pack-install-check.mjs --no-case`). The device and UI paths (`device-test`, `ui-check`) and every
+case that needs the upstream corpus or local `out/` artifacts are not in it: when their environment
+gate is unmet they skip and the suite still exits 0, so "CI green" means only "the hosted-runner
+subset is green". PRs must state what they did not cover (template in `docs/ci.md` §2.3); labels,
+preinstalls, secrets, the fork-PR safety rule and the "env unusable → exit 3" CI policy are in
+[`docs/ci.md`](https://github.com/Han-Haocheng/apk2hap-cli/blob/main/docs/ci.md) (repo-only; not shipped in the npm package).
+
 ## 7. Layout
 
 | Path | Role |
