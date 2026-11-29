@@ -7,7 +7,7 @@ description: apk2hap 用于源码树到鸿蒙 ArkTS 的 HAP 迁移编排：输�
 
 > **两种运行形态**：发布态 `apk2hap <cmd> …`（npm 安装；`--version` 第二行是构建 sha，可对提交）；源码树开发态等价 `node cli/<cmd>.ts …`（参数不变）。本页命令默认给发布态写法。
 
-[文档索引](../../docs/README.md) · [English](SKILL.en.md)
+[仓库 README](https://github.com/Han-Haocheng/apk2hap-cli/blob/main/README.md) · [English](SKILL.en.md)
 
 源码树到 HAP 的执行技能：先判栈，再按五步推进；APK 只做指纹判定与交接（反编译走外部 REA MCP，不产出源码）。机械动作交给 CLI，agent 只做判断与例外。
 
@@ -42,16 +42,16 @@ description: apk2hap 用于源码树到鸿蒙 ArkTS 的 HAP 迁移编排：输�
 ## UI：整体模板替换，先组件后模板
 - 实测 231 页聚成 **9 个实测模式**（7 机械可套、2 专用不可生成），覆盖 96.1%；未覆盖 9 页逐页定制。
 - 页面代码行 56.9% 是自定义组件调用；模板最多覆盖 43.1%，真正由模板生成约 25.6%，其余 17.2% 逻辑行仍需人写。
-- 顺序：① 按 `rules/ui-component-contracts.md` 重写 Top50 组件 → ② 按 `rules/ui-arkui-patterns.md` 的 9 模式套页面模板 → ③ 补齐 17.2% 逻辑行；模板只给页面骨架与组件调用点，**不生成组件内部实现**。
+- 顺序：① 按 [rules/ui-component-contracts.md](https://github.com/Han-Haocheng/apk2hap-cli/blob/main/rules/ui-component-contracts.md) 重写 Top50 组件 → ② 按 [rules/ui-arkui-patterns.md](https://github.com/Han-Haocheng/apk2hap-cli/blob/main/rules/ui-arkui-patterns.md) 的 9 模式套页面模板 → ③ 补齐 17.2% 逻辑行；模板只给页面骨架与组件调用点，**不生成组件内部实现**。
 - 先套模板会把组件调用内联进骨架、返工放大；生成物必须过 L5c build/lint/reach 门禁；`apk2hap ui-skeleton` 只对单个 Compose `.kt` 生成结构骨架与 `manualPoints`，并在 `mapping.md` 的 `## 人工点` 逐条登记处置。
 
 ## 细节点这里
-- 分层契约与命令全集：只经 [../docs/modules.md](../../docs/modules.md) 与 [../docs/workflow.md](../../docs/workflow.md)（参数以各 CLI `--help` 为准），正文不展开 L1–L6。
+- 分层契约与命令全集：只经 [references/layers.md](references/layers.md)（L1–L6 与 X）与 [references/commands.md](references/commands.md)（全部子命令与产物；参数以各 CLI `--help` 为准），正文不展开 L1–L6。
 - 判定细则（门线三条既定口径、退出码、0≠无阻塞、映射、golden）：[references/decision-rules.md](references/decision-rules.md)。
-- 逐层判据：[references/layers.md](references/layers.md)；常用命令与产物：[references/commands.md](references/commands.md)；失败处置、人介入点、案例落盘清单：[references/operations.md](references/operations.md)。
+- 失败处置、人介入点、案例落盘清单：[references/operations.md](references/operations.md)。
 - 子代理切片流水线（内联派工单 + 十步表）：[references/slice-pipeline.md](references/slice-pipeline.md)。
 - 运行形态速查：安装 / 升级 `npm pack --pack-destination /tmp` → `npm i -g --prefix "$HOME/.local" /tmp/apk2hap-cli-*.tgz`；`apk2hap --version` 首行 `apk2hap-cli <ver> (<包根>)`、次行 `build <12 位 sha>`（源码树无 `dist/build-info.json` 时为 `build source（未构建）`，工作树有改动带「（工作树有改动）」）；安装形态自检 `node scripts/pack-install-check.mjs` 必须 rc=0。命令表见 [references/commands.md](references/commands.md)。
-- 运行基准：只读数据随代码包（`cases/`、`rules/`、`templates/`、`adapters/`、`skills/`），运行产物与日志一律落**调用者 cwd**（stages 与 runner 两种模式一致），安装目录不得被写。
-- case 语料与缓存键：`--case` 顺序 = 绝对路径 → `--cases-dir`/`$APK2HAP_CASES_DIR` → `<cwd>/cases/<v>` → `<cwd>/<v>` → 工具自带 `codeRoot/cases`；报告 `casesSource` 必须 ≠ `codeRoot`；`apk2hap case --case <id> --digest --json` 出 `caseSha`/`toolSha`/`digest`（只算摘要、不跑 stage、不写 `out/`）。详见 [references/operations.md](references/operations.md)。
+- 运行基准：只读数据随代码包（`cases/`、`rules/`、`templates/`、`adapters/`、`skills/`），运行产物与日志落**调用者 cwd**：stages 子进程 cwd = 调用者 cwd；**runner 子进程 cwd 仍是包根**（脚本内相对路径按包根解析），其产物由 CLI 追加 `--out-root <调用者 cwd>` 搬回调用者 cwd；安装目录不得被写。
+- case 语料与缓存键：`--case` 顺序 = 绝对路径 → `--cases-dir`/`$APK2HAP_CASES_DIR` → `<cwd>/cases/<v>` → `<cwd>/<v>` → 工具自带 `codeRoot/cases`。**该顺序只适用于 `--case`**：`--list` 的发现面只有一档——`--cases-dir`/`$APK2HAP_CASES_DIR` 指定的目录，缺省 = 工具自带 `cases/`，不扫 `<cwd>/cases` 与 `<cwd>/`（目录不存在 exit 2），按外部语料判断 case 存在与否必须显式带 `--cases-dir`（以 `--help`/`--json` 输出为准）；报告 `casesSource` 必须 ≠ `codeRoot`；`apk2hap case --case <id> --digest --json` 出 `caseSha`/`toolSha`/`digest`（只算摘要、不跑 stage、不写 `out/`）。详见 [references/operations.md](references/operations.md)。
 - 失败定位与探针：stage FAIL 的 `summary` 已带 stderr 末 3 行 + 日志绝对路径（`out/logs/case-<id>-<stage>.log`）；`reachability-probe --strip-signing`（默认关）剥副本 `signingConfigs`，签名/profile 类失败单列 `signingErrors` 不计入 `arktsErrors`，但残留一条时 `pass` 仍为 false，`errors[]` 全量保留。
 - 术语：`residual`（判定白名单模块）≠ `residuals`（adapt 残留文件）。
