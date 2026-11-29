@@ -6,7 +6,7 @@
  * 不复制任何门禁/适配/分析逻辑（全部 spawn 现有 cli/*.ts 与 scripts/*.mjs）。
  *
  * 用法：
- *   node cli/mcp-server.ts [--cwd <dir>] [--allow <tool,...>] [--timeout <ms>] [--help]
+ *   apk2hap mcp-server [--cwd <dir>] [--allow <tool,...>] [--timeout <ms>] [--help]
  *
  * 协议（MCP 1.x）：
  *   initialize / notifications/initialized / ping / tools/list / tools/call
@@ -226,7 +226,8 @@ const MAX_TEXT_CHARS =
 
 const USAGE = [
   '用法：',
-  '  node cli/mcp-server.ts [--cwd <dir>] [--allow <tool,...>] [--timeout <ms>] [--help]',
+  '  apk2hap mcp-server [--cwd <dir>] [--allow <tool,...>] [--timeout <ms>] [--help]',
+  '  源码树：node cli/mcp-server.ts …（参数同上）',
   '',
   'MCP 薄包装：JSON-RPC 2.0 over stdio（每行一个 JSON），只转发到现有 CLI，不复制逻辑。',
   '支持 initialize / notifications/initialized / ping / tools/list / tools/call。',
@@ -249,7 +250,7 @@ const BOOL_OPTS = new Set(['help']);
 
 function failUsage(message: string): never {
   console.error('mcp-server: ' + message);
-  console.error('用法见：node cli/mcp-server.ts --help');
+  console.error('用法见：apk2hap mcp-server --help');
   process.exit(2);
 }
 

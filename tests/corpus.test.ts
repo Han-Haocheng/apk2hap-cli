@@ -313,7 +313,7 @@ test('--help：三个子命令都可打印用法且 exit 0', () => {
   for (const args of [['--help'], ['sample', '--help'], ['filter', '--help'], ['diff', '--help']]) {
     const result = run(args);
     assert.equal(result.status, 0, result.stderr);
-    assert.ok(result.stdout.includes('node cli/corpus.ts sample'));
+    assert.ok(result.stdout.includes('apk2hap corpus sample'));
     assert.ok(result.stdout.includes('退出码'));
   }
 });

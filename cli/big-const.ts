@@ -3,7 +3,7 @@
  * 大常量表外置扫描：扫描 .ts/.ets 中的大数组 / 大对象 / 大字符串字面量，
  * 输出 bytes / estimatedHapBytes / preview / suggestion；只扫描，不自动改写。
  *
- * 用法：node cli/big-const.ts --root <dir> [--threshold 65536] [--ext ts,ets] [--json] [--md] [--out <dir>] [--limit N] [--loader-template]
+ * 用法：apk2hap big-const --root <dir> [--threshold 65536] [--ext ts,ets] [--json] [--md] [--out <dir>] [--limit N] [--loader-template]
  * 退出码：0 = 扫描完成；1 = 读取失败；2 = 用法错误。
  */
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -31,8 +31,9 @@ const LOADER_TEMPLATE = [
 
 const USAGE = [
   '用法：',
-  '  node cli/big-const.ts --root <dir> [--threshold 65536] [--ext ts,ets]',
+  '  apk2hap big-const --root <dir> [--threshold 65536] [--ext ts,ets]',
   '       [--json] [--md] [--out <dir>] [--limit N] [--loader-template]',
+  '  源码树：node cli/big-const.ts …（参数同上）',
   '',
   '扫描 .ts/.ets 的大数组 / 大对象 / 大字符串（启发式配平，取最外层命中），只扫描不改写。',
   '参数：--root/--threshold/--ext/--limit/--out/--json/--md/--loader-template/--help',
@@ -73,7 +74,7 @@ function errorMessage(error: unknown): string {
 
 function failUsage(message: string): never {
   console.error('big-const: ' + message);
-  console.error('用法见：node cli/big-const.ts --help');
+  console.error('用法见：apk2hap big-const --help');
   process.exit(2);
 }
 
