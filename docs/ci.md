@@ -178,7 +178,7 @@ runs-on: [self-hosted, linux, x64, harmony-device]
 | `NODE_HOME` | 构建子进程的 node 目录 | 通常 `/usr/bin` |
 | `DEVECO_EMULATOR` | 显式指定 `Emulator` 可执行文件（`--cold` 用） | runner 本地路径 |
 
-`ui-check` 解析 `Emulator` 的顺序（源码 `src/device/ui-check.ts:762-779`）：
+`ui-check` 解析 `Emulator` 的顺序（源码 `src/device/ui-check.ts:908-925`）：
 `$DEVECO_EMULATOR` → `$OHOS_BASE_SDK_HOME/emulator/Emulator` → `$OHOS_BASE_SDK_HOME/tools/emulator/Emulator`
 → `/opt/deveco-sdk/emulator/Emulator` → `PATH` 里的 `Emulator`。找不到时 `--cold` 直接判
 `exit 3`（环境不可用），并提示「设 `$DEVECO_EMULATOR`，或把 `Emulator` 放进 PATH」。
@@ -215,7 +215,7 @@ node cli/ui-check.ts --target 127.0.0.1:10500 --bundle <bundleName> \
      --cold --emulator-instance "<实例名>" --snapshots out/ui-check --json
 ```
 
-`--cold` 的两个硬约束（源码 `src/device/ui-check.ts:1255-1267`、`:50-51`）：
+`--cold` 的两个硬约束（源码 `src/device/ui-check.ts:1400-1414`、`:56-57`）：
 `--cold` 必须配 `--emulator-instance`（反之亦然），且 `--target` 的端口必须落在
 **10000–16555**（Emulator `-hdcPort` 的取值范围）；越界直接 `exit 2`（用法错误）。
 冷启动等待上限写在代码里，超时报文会给出「实测冷启动到首次可 dump 约 72s」的参照。
@@ -316,8 +316,8 @@ if: >
 | | 2 | 用法/前置缺失（**含找不到 `hdc`**） |
 | `ui-check` | 0 | 全部 route PASS |
 | | 1 | 任一 FAIL（内容判据没过：节点数、`litPct`、动作 diff、forbid 日志） |
-| | 2 | 用法/前置缺失（参数不合法、`--cold` 端口越界、缺 `--bundle` 等） |
-| | 3 | **环境不可用**：实例健康前置失败（dump 空树或截图全黑）或 `--cold` 建实例失败 |
+| | 2 | 用法/前置缺失（参数不合法、`--cold` 端口越界、缺 `--bundle`、**`--cold` 的实例不存在**） |
+| | 3 | **环境不可用**：实例健康前置失败（dump 空树或截图全黑）或 `--cold` 的 Emulator 启动失败/实例未就绪超时（实例不存在属 2） |
 
 ### 5.1 「环境不可用 → exit 3 不算回归失败」在 CI 里怎么算
 
