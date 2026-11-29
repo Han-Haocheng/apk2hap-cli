@@ -61,8 +61,12 @@ jobs:
       - name: pack and install into a throwaway prefix
         run: |
           set -euo pipefail
-          npm pack --pack-destination "$RUNNER_TEMP/tgz"
+          mkdir -p "$RUNNER_TEMP/tgz" "$RUNNER_TEMP/prefix"
+          npm pack --pack-destination "$RUNNER_TEMP/tgz" | tail -1
+          echo '--- packed:'
+          ls -l "$RUNNER_TEMP/tgz"
           tgz=$(ls "$RUNNER_TEMP"/tgz/*.tgz | head -1)
+          echo "--- tarball: $tgz"
           npm i -g --prefix "$RUNNER_TEMP/prefix" "$tgz"
           "$RUNNER_TEMP/prefix/bin/apk2hap" --version
           test -n "$("$RUNNER_TEMP/prefix/bin/apk2hap" --version | sed -n 2p)"
