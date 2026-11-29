@@ -90,6 +90,7 @@
 | lint/reach 0 ERROR 但 WARN | WARN 级 `arkts-*` 也算违规 | 按 `explain-errors` 给的规则修 |
 | 第二次 lint 突然 PASS | hvigor 复用了缓存 | 门禁用干净构建，禁用 `--no-clean` |
 | `lint-arkts` 0 ERROR 却是绿牌 | 判据只来自构建日志，不在编译图内的孤儿 `.ets` 从不参与编译（issue #16 的覆盖盲区） | 看 JSON 的 `uncheckedFiles` / `coverageMethod`：非空就说明这批文件**没被检查**，接入口径改用 `reachability-probe`（`arktsErrors===0` 且 `hvigorExitCode===0`） |
+| `lint-arkts` 0 ERROR 却是绿牌 | 判据只来自构建日志，不在编译图内的孤儿 `.ets` 从不参与编译（issue #16 覆盖盲区） | 看 JSON 的 `uncheckedFiles` / `coverageMethod`：非空就说明这批文件**没被检查**，接入口径改用 `reachability-probe`（`arktsErrors===0` 且 `hvigorExitCode===0`） |
 | 装机 9568320 / 9568257 / 9568258 | 未签名 / profile 不受信 / deviceTypes 不配 | 签名、换 AGC profile、对齐 deviceTypes |
 | `sign-hap` exit 2 | 缺 hap-sign-tool.jar 或 java | 显式补 `--tool` 与 `--java`（JDK 17+） |
 | `port` 报 INCOMPLETE | 至少一个 SKIP、没有 FAIL | 补齐 SKIP 的前置，不能当验收 |
@@ -113,6 +114,7 @@
 6. replay 与保真：`cases/<case>/replay.ts > out/<case>/actual.json`，`verify-fidelity` 必须 100%。
 7. adapt 与 diff：`apk2hap adapt-arkts --src <L2c 产出的 TS 目录> --out out/<case>/adapt --ets --report out/logs/adapt-report.json --fail-on-residual`；`apk2hap diff-gate --before <同一 TS 目录> --after out/<case>/adapt --json`；`residuals` 归零。
 8. 工程门禁：`lint-arkts` + `reachability-probe`（或 `check`）0 ERROR / 0 WARN，`build-hap` 成功；`lint-arkts` 报告里的 `uncheckedFiles` 必须为空（非空 = 有孤儿 `.ets` 没被检查，0 ERROR 不构成覆盖证据）。
+8. 工程门禁：`lint-arkts` + `reachability-probe`（或 `check`）0 ERROR / 0 WARN，`build-hap` 成功；`lint-arkts` 报告的 `uncheckedFiles` 必须为空（非空 = 有孤儿 `.ets` 没被检查，0 ERROR 不构成覆盖证据）。
 9. 落盘：`cases/<case>/README.md` 写范围 / 命令 / 期望数字 / sha256 + `harness/` + `replay.*` + `golden.json`；外部证据用 `stage-case`，日志进 `out/`（gitignored）。
 
 ## 其余 CLI 入口
