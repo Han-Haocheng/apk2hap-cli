@@ -1087,7 +1087,7 @@
       ]
     },
     {
-      "name": "arkts_query",
+      "name": "arkts-query",
       "cli": "cli/arkts-query.ts",
       "description": "本地查询 ArkTS/HarmonyOS API 声明、ArkTS 规则、Android 等价映射（版本化索引；不联网）",
       "args": [
