@@ -27,15 +27,17 @@ L6b 全绿不能反推 L6a：行为等价只由保真 100% 证明。
 
 ```bash
 npm pack                        # -> apk2hap-cli-0.2.0.tgz（prepack 顺带构建 dist/）
-npm i -g --prefix <prefix> apk2hap-cli-0.2.0.tgz
-apk2hap --version               # 首行：apk2hap-cli 0.2.0 (<安装根>)
-                                # 次行：build 16b3a10bb167
+npm i -g --prefix "$HOME/.local" apk2hap-cli-0.2.0.tgz
+apk2hap --version               # 首行：apk2hap-cli 0.2.0 (<前缀根>)
+                                # 次行：build <12 位 sha>
 ```
 
-次行来自 `dist/build-info.json`（12 位 git sha，工作树有改动时附「（工作树有改动）」）；
-没有该文件时打 `build source（未构建）`。升级就是重新打包重装，没有自更新。
-源码树里用 `node bin/apk2hap.mjs <cmd> …`；`node cli/<cmd>.ts …` 等价，参数完全一致。
-`package.json` 无 `dependencies`（devDependencies 仅 `@types/node`、`esbuild`、`typescript`）。
+`--prefix` 是任选的可写前缀，装完二进制就在该前缀的 `bin/` 下（本例 `~/.local/bin/apk2hap`）；
+本次发布只在临时前缀下验证过。`--version` 次行来自 `dist/build-info.json`（12 位 git sha，
+工作树有改动时附「（工作树有改动）」）；没有该文件时打 `build source（未构建）`。
+升级就是重新打包重装，没有自更新。源码树里用 `node bin/apk2hap.mjs <cmd> …`；
+`node cli/<cmd>.ts …` 等价，参数完全一致。`package.json` 无 `dependencies`
+（devDependencies 仅 `@types/node`、`esbuild`、`typescript`）。
 
 ## 3. 快速开始
 
@@ -77,12 +79,12 @@ node bin/apk2hap.mjs case --list --json     # 只读：发现到的 case、stage
 | | `check` | 一条命令做正常 build + 整个 `src` 可达性探针 | 未编译清单 JSON（`--report` 不得落在 `--project` 内） |
 | | `reachability-probe` | 全量可达性门禁：临时副本注入探针后构建 | 报告 JSON（`--keep` 保留副本） |
 | | `lint-arkts` | 工程内构建并按规则分类 ArkTS 错误 | `out/logs/lint-arkts.log` |
-| | `doctor` | 环境/工程预检，逐项 PASS / FAIL / WARN | `--json` / `--report`（无 FAIL 才继续；缺 SDK 时 rc=1） |
+| | `doctor` | 环境/工程预检，逐项 PASS / FAIL / WARN | `--json` / `--report`；无 FAIL 才继续 |
 | 报告与工具 | `port` | 门禁编排器：按序跑流水线阶段 | `out/port-report.json` + `out/logs/<stage>.log` |
 | | `case` | 通用 case runner，跑 `cases/` 或外部语料 | `out/case-report.json` |
 | | `progress` | 只 join 已有产物，绝不重新扫描源码 | 进度报告；产物全缺时 exit 0 |
 | | `explain-errors` | 把 ArkTS 错误变成规则 / 位置 / 修法锚点 | 清单 JSON（`--max` 只截断人读输出） |
-| | `docs-metrics` | canonical metrics + 文档数字一致性检查 | canonical JSON（`--check README.md,…`） |
+| | `docs-metrics` | canonical metrics + 文档数字一致性检查 | canonical JSON（`--case cases/ai-chat-repository --check README.md,README.zh-CN.md --json`） |
 | | `ai-touch` | 统计 deterministic / agent / blocked 行数与 AI 次数估算 | `<out>/ai-touch.json` + `ai-touch.md` |
 | | `big-const` | 扫描 `.ts` / `.ets` 里的大数组/大对象/大字符串，只扫不改写 | 报告（`--json` / `--md` / `--out`） |
 | | `corpus` | 确定性抽样、过滤、双实现分歧 | `--out` 指定输出 |

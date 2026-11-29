@@ -28,15 +28,16 @@ produced by `scripts/build-dist.mjs`, which `prepack` runs.
 
 ```bash
 npm pack                        # -> apk2hap-cli-0.2.0.tgz (prepack builds dist/)
-npm i -g --prefix <prefix> apk2hap-cli-0.2.0.tgz
-apk2hap --version               # line 1: apk2hap-cli 0.2.0 (<install root>)
-                                # line 2: build 16b3a10bb167
+npm i -g --prefix "$HOME/.local" apk2hap-cli-0.2.0.tgz
+apk2hap --version               # line 1: apk2hap-cli 0.2.0 (<prefix root>)
+                                # line 2: build <12-hex sha>
 ```
 
-The second line comes from `dist/build-info.json` (12-hex git sha, plus「工作树有改动」when
-dirty); without that file it reads `build source（未构建）`. Upgrade by repacking and
-reinstalling — there is no self-update. In a source tree run `node bin/apk2hap.mjs <cmd> …`;
-`node cli/<cmd>.ts …` is equivalent with identical arguments. `package.json` declares no
+`--prefix` is any writable prefix; the binary lands in its `bin/` (here `~/.local/bin/apk2hap`),
+and this release was verified only in a temp prefix. The second `--version` line comes from
+`dist/build-info.json` (12-hex git sha, plus「工作树有改动」when dirty); without it, `build source
+（未构建）`. Upgrade by repacking and reinstalling — there is no self-update. In a source tree run
+`node bin/apk2hap.mjs <cmd> …`; `node cli/<cmd>.ts …` is equivalent. `package.json` declares no
 `dependencies` (devDependencies only: `@types/node`, `esbuild`, `typescript`).
 
 ## 3. Quick start
@@ -47,10 +48,9 @@ node bin/apk2hap.mjs --list                 # JSON: name / description / file pe
 node bin/apk2hap.mjs case --list --json     # read-only: discovered cases, stages, readiness
 ```
 
-All three exit 0. `--list` reports **34** subcommands and is the source of truth
-(`scripts/pack-install-check.mjs` asserts the installed count matches it). To judge a tree
-instead: `node bin/apk2hap.mjs detect-stack --root <dir> --json` writes `out/stack/verdict.json`
-and exits 0/1/2/5/6 (§5).
+All three exit 0. `--list` reports **34** subcommands and is the source of truth (`scripts/pack-install-check.mjs`
+asserts the installed count matches it). To judge a tree instead, `node bin/apk2hap.mjs detect-stack --root <dir> --json`
+writes `out/stack/verdict.json` and exits 0/1/2/5/6 (§5).
 
 ## 4. Subcommands
 
@@ -79,12 +79,12 @@ and exits 0/1/2/5/6 (§5).
 | | `check` | Normal build plus a whole-`src` reachability probe in one command | uncompiled list JSON (`--report`, outside `--project`) |
 | | `reachability-probe` | Full reachability gate on a temp copy with probes injected | report JSON (`--keep` keeps the copy) |
 | | `lint-arkts` | Builds in-project and classifies ArkTS errors by rule | `out/logs/lint-arkts.log` |
-| | `doctor` | Environment and project precheck, PASS / FAIL / WARN per item | `--json` / `--report` (no FAIL to proceed; missing SDK gives rc=1) |
+| | `doctor` | Environment and project precheck, PASS / FAIL / WARN per item | `--json` / `--report`; proceed only when there is no FAIL |
 | Reports / tools | `port` | Stage orchestrator; runs pipeline stages in order | `out/port-report.json` + `out/logs/<stage>.log` |
 | | `case` | Case runner over `cases/` or an external corpus | `out/case-report.json` |
 | | `progress` | Joins existing artifacts only; never rescans source | progress report; exits 0 when nothing exists yet |
 | | `explain-errors` | Turns ArkTS errors into rule / location / fix anchors | list JSON (`--max` truncates only the human view) |
-| | `docs-metrics` | Canonical metrics plus documentation number consistency | canonical JSON (`--check README.md,…`) |
+| | `docs-metrics` | Canonical metrics plus documentation number consistency | canonical JSON (`--case cases/ai-chat-repository --check README.md,README.zh-CN.md --json`) |
 | | `ai-touch` | deterministic / agent / blocked line counts and AI call estimate | `<out>/ai-touch.json` + `ai-touch.md` |
 | | `big-const` | Scans large array / object / string literals in `.ts` / `.ets`; scan only | report (`--json` / `--md` / `--out`) |
 | | `corpus` | Deterministic sampling, filtering, dual-implementation diff | output at `--out` |
