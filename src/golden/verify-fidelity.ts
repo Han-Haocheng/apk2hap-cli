@@ -10,10 +10,13 @@
  * 默认形状（cases/legado 使用）：[{ scenario, pageCount, pages: [{ text, ... }] }]
  * 门禁口径：100% 逐项一致 **且** golden 里的场景在 actual 中全部存在。
  * 缺失场景（golden 有、actual 无）算 FAIL —— 不能因为「没得比」就判通过。
- * totalItems=0（没有任何可比较 item）单独记为 NO_ITEMS：场景全等时 exit 0（输出 N/A，不打印误导的
- * 0%），有缺失场景/结构差异仍 FAIL；JSON 增 noItems/verdict（fidelityPct 在 NO_ITEMS 时为 null）。
+ * totalItems=0（没有任何可比较 item）单独记为 NO_ITEMS：**0 项可比 ≠ 全部一致**，按 fail-closed 判
+ * 不通过（exit 1，输出 N/A 而不是误导的 0%）；只有显式 --allow-empty 才放行（exit 0，JSON allowEmpty=true）。
+ * 有缺失场景/结构差异时无论如何都 FAIL（--allow-empty 也不放行）。
+ * JSON 增 noItems/allowEmpty/verdict（fidelityPct 在 NO_ITEMS 时为 null）。
  *
- * 退出码：0 = 100% 一致且无缺失场景；1 = 有差异或缺失场景；2 = 用法/文件缺失。
+ * 退出码：0 = 100% 一致且无缺失场景（或 --allow-empty 放行空集）；1 = 有差异、缺失场景或 0 个可比较项；
+ * 2 = 用法/文件缺失。
  */
 import { readFileSync } from 'node:fs';
 
@@ -33,6 +36,7 @@ const USAGE = [
   '  --key <name>        场景键字段（默认 scenario）',
   '  --items <name>      逐项比对数组字段（默认 pages）',
   '  --field <name>      逐项比对字段（默认 text）',
+  '  --allow-empty       空集（totalItems=0，NO_ITEMS）视为通过；默认判不通过（exit 1）',
   '  --json              stdout 只输出结构化 JSON',
   '  --help, -h          显示本帮助',
   '',
@@ -41,16 +45,18 @@ const USAGE = [
   '  保真度: N/A（0 items 可比较）                 totalItems=0 时（NO_ITEMS），不再打印误导的 0%',
   '  场景全等: <same>/<total>',
   '  DIFF <scenario> ... / MISSING <scenario>',
-  '  门禁: PASS|FAIL（必须 100%）；NO_ITEMS 且场景全等 → PASS（exit 0），有缺失场景/结构差异仍 FAIL',
+  '  门禁: PASS|FAIL（必须 100%）；NO_ITEMS（0 项可比）默认 FAIL（exit 1），',
+  '        只有 --allow-empty 才判 PASS（exit 0）；有缺失场景/结构差异无论如何 FAIL',
   '',
   'JSON 字段：totalItems / sameItems / fidelityPct（NO_ITEMS 时为 null）/ sameScenarios / totalScenarios /',
-  '  missingScenarios / noItems / verdict(PASS|FAIL|NO_ITEMS) / pass / details',
+  '  missingScenarios / noItems / allowEmpty / verdict(PASS|FAIL|NO_ITEMS) / pass / details',
   '',
-  '退出码：0 = 100% 一致且无缺失场景；1 = 有差异或缺失场景；2 = 用法/文件缺失',
+  '退出码：0 = 100% 一致且无缺失场景（或 --allow-empty 放行空集）；',
+  '        1 = 有差异、缺失场景或 0 个可比较项（NO_ITEMS）；2 = 用法/文件缺失',
 ].join('\n');
 
 const VALUE_OPTS = new Set(['golden', 'actual', 'key', 'items', 'field']);
-const BOOL_OPTS = new Set(['json', 'help']);
+const BOOL_OPTS = new Set(['json', 'help', 'allow-empty']);
 
 function failUsage(message: string): never {
   console.error('verify-fidelity: ' + message);
@@ -164,14 +170,19 @@ for (const g of golden) {
   });
 }
 
-// totalItems=0 是「没有可比对的 item」，不是「0% 保真」：
-// - 场景齐全且结构一致 → NO_ITEMS（PASS，exit 0）
-// - 有缺失场景/结构差异 → FAIL（exit 1）
+// totalItems=0 是「没有可比对的 item」，既不是「0% 保真」也不是「全部一致」：
+// - fail-closed：场景齐全但 0 项可比 → 等价性未被证明 → 默认判不通过（exit 1，verdict=NO_ITEMS）
+// - 逃生口：显式 --allow-empty 才把空集当通过（exit 0，JSON allowEmpty=true，便于审计）
+// - 有缺失场景/结构差异 → 无论如何 FAIL（--allow-empty 不放行）
+const allowEmpty = args['allow-empty'] === true;
 const noItems = totalItems === 0;
 const allScenariosEqual = missingScenarios === 0 && sameScenarios === golden.length;
 const pct = noItems ? 0 : sameItems * 100 / totalItems;
-const pass = noItems ? allScenariosEqual : sameItems === totalItems && missingScenarios === 0;
-const verdict = pass ? (noItems ? 'NO_ITEMS' : 'PASS') : 'FAIL';
+const pass = noItems
+  ? allScenariosEqual && allowEmpty
+  : sameItems === totalItems && missingScenarios === 0;
+// verdict 只描述「发现了什么」：0 项可比 → NO_ITEMS（是否通过看 pass）；有真实差异 → FAIL
+const verdict = noItems && allScenariosEqual ? 'NO_ITEMS' : (pass ? 'PASS' : 'FAIL');
 const result = {
   totalItems,
   sameItems,
@@ -180,6 +191,7 @@ const result = {
   totalScenarios: golden.length,
   missingScenarios,
   noItems,
+  allowEmpty,
   verdict,
   pass,
   details,
@@ -191,7 +203,11 @@ if (args.json) {
   if (noItems) {
     console.log('保真度: N/A（0 items 可比较）');
     console.log('场景全等: ' + result.sameScenarios + '/' + result.totalScenarios);
-    console.log('警告: NO_ITEMS —— golden/actual 里没有任何可比较的 item；场景全等时按 NO_ITEMS 判定（exit 0），有缺失场景/结构差异仍 FAIL');
+    console.log(allScenariosEqual
+      ? (allowEmpty
+        ? '警告: NO_ITEMS —— 0 个可比较 item；--allow-empty 已显式放行（exit 0），等价性仍未证明'
+        : '警告: NO_ITEMS —— 0 个可比较 item，等价性未证明：默认判不通过（exit 1）；确需放行加 --allow-empty')
+      : '警告: NO_ITEMS —— 0 个可比较 item，且有缺失场景/结构差异：判 FAIL');
   } else {
     console.log('保真度: ' + result.fidelityPct + '%  (' + result.sameItems + '/' + result.totalItems + ')');
     console.log('场景全等: ' + result.sameScenarios + '/' + result.totalScenarios);
@@ -214,8 +230,10 @@ if (args.json) {
     console.log('缺失场景: ' + missingScenarios + ' 个（golden 有、actual 无）算 FAIL');
   }
   console.log(pass
-    ? (noItems ? '门禁: PASS（NO_ITEMS：无可比较 items，未做逐项比对）' : '门禁: PASS')
-    : '门禁: FAIL（必须 100%）');
+    ? (noItems ? '门禁: PASS（NO_ITEMS：无可比较 items，--allow-empty 显式放行，未做逐项比对）' : '门禁: PASS')
+    : (noItems && allScenariosEqual
+      ? '门禁: FAIL（NO_ITEMS：0 个可比较 item，等价性未证明；确需放行加 --allow-empty）'
+      : '门禁: FAIL（必须 100%）'));
 }
 
 process.exitCode = pass ? 0 : 1;
