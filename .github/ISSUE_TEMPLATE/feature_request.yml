@@ -1,0 +1,54 @@
+name: Feature request
+description: 新能力或行为改进，附一条机器可断言的验收判据
+title: '[feat] '
+labels: ['enhancement']
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 要解决的问题
+      description: 现在做不到什么？谁在什么场景被卡住？
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: 现有替代与代价
+      description: 现在怎么绕的？绕行花了多少时间/多少步？
+    validations:
+      required: true
+  - type: input
+    id: subcommand
+    attributes:
+      label: 相关子命令
+      placeholder: case / ui-check / pack-install …
+    validations:
+      required: false
+  - type: textarea
+    id: shape
+    attributes:
+      label: 建议形态
+      description: flag、输入输出、产物路径
+      render: text
+    validations:
+      required: false
+  - type: dropdown
+    id: contract
+    attributes:
+      label: 是否改变现有契约
+      options:
+        - 不改（只新增）
+        - 改退出码
+        - 改 JSON 字段
+        - 改子命令名或 flag
+        - 不确定
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收判据（必须可机器断言）
+      description: 例如「--json 输出含 casesSource=cwd 且 rc=0」「安装包内不再出现裸 node cli/」
+      render: text
+    validations:
+      required: true

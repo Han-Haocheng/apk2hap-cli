@@ -1,0 +1,38 @@
+name: 文档与命令表漂移
+description: README / skills / docs 里的命令、flag、数量与工具实际输出不一致
+title: '[docs] '
+labels: ['documentation']
+body:
+  - type: input
+    id: where
+    attributes:
+      label: 位置
+      placeholder: README.md:87 / skills/apk2hap/references/commands.md:62
+    validations:
+      required: true
+  - type: textarea
+    id: doc-says
+    attributes:
+      label: 文档写的
+      render: bash
+    validations:
+      required: true
+  - type: textarea
+    id: tool-says
+    attributes:
+      label: 工具实际输出
+      description: 贴 --list / --help / 子命令实跑的原文（可截断）
+      render: bash
+    validations:
+      required: true
+  - type: dropdown
+    id: impact
+    attributes:
+      label: 影响面
+      options:
+        - 公开 README（外部读者会照抄）
+        - skills 命令表（agent 会照抄）
+        - docs/ 内部文档
+        - 多处
+    validations:
+      required: true

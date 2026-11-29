@@ -1,0 +1,83 @@
+name: Bug report
+description: 可复现的缺陷：命令、期望、实际、版本
+title: '[bug] '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        报之前请先确认：`apk2hap --version` 能跑、`--list` 里能看到该子命令、日志路径存在。
+        没有版本信息的 issue 我们会直接问一次，补上才能定位。
+  - type: input
+    id: subcommand
+    attributes:
+      label: 涉及的子命令
+      placeholder: case / ui-check / detect-stack / port …
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: 完整复现命令
+      description: 原样粘贴，包含所有 flag 与路径形态（可把敏感路径替换成占位符）
+      render: bash
+    validations:
+      required: true
+  - type: textarea
+    id: version
+    attributes:
+      label: apk2hap --version 完整两行
+      description: 必须是两行；第二行 build <sha> 是与提交对得上的关键
+      render: bash
+      placeholder: |
+        apk2hap-cli 0.2.0 (/path/to/apk2hap-cli/dist)
+        build 0123456789ab
+    validations:
+      required: true
+  - type: dropdown
+    id: form
+    attributes:
+      label: 安装形态
+      options:
+        - npm 安装（apk2hap 命令）
+        - 源码树直跑（node bin/apk2hap.mjs）
+        - 不确定
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 系统与 Node 版本
+      placeholder: Arch Linux / Node 22.13.0 / hdc 可用 / SDK 26.0.0
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为（含退出码）
+      description: 工具会在 stage 失败的 summary 里给出「stderr 末 3 行」与日志绝对路径，优先贴这些
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志片段（可选）
+      description: 只贴相关行；不要贴整份日志
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: 已排除
+      options:
+        - label: 已确认不是缺 SDK / hvigor / .refs 导致（或缺失就是问题本身）
+        - label: 已确认不是旧构建（--version 的 sha 与最新提交对不上）
+        - label: 该子命令在 --list 中存在

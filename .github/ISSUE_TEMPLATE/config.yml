@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用文档（中英双语）
+    url: https://github.com/Han-Haocheng/apk2hap-cli/blob/main/README.zh-CN.md
+    about: 先看 README 与 skills/apk2hap/references 里的命令表、退出码与门禁口径
+  - name: 失败排查顺序
+    url: https://github.com/Han-Haocheng/apk2hap-cli/blob/main/skills/apk2hap/references/operations.md
+    about: 先看 stage summary 的 stderr 末 3 行与日志绝对路径，再看本页处置清单
