@@ -6,10 +6,15 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
+import { ensureGitignoreFixtures } from './support/gitignore-fixtures.mjs';
+
 /** 直接测仓库里的 cli/analyze-coupling.ts（读真实的 adapters/languages.json 口径）。 */
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const cliPath = join(repoRoot, 'cli', 'analyze-coupling.ts');
+
+// .gitignore 夹具的样本按设计进不了 git 历史（拆仓/克隆后必缺）：运行时就地补齐
+ensureGitignoreFixtures();
 
 interface TestHooks {
   after(fn: () => void): void;

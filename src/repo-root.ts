@@ -211,12 +211,23 @@ export function resolveToolScript(value: string, code: string): string {
   );
 }
 
-/** 解析项目根路径（README.md / HANDOFF.md / docs/x.md …）：先 cwd，再 projectRoot，最后 docRoot。 */
+/**
+ * 解析项目根路径（README.md / HANDOFF.md / docs/x.md …）：先 cwd，再 projectRoot，最后 docRoot。
+ *
+ * 独立仓形态（apk2hap-cli 单独切出）没有项目根 docs/：这时 docRoot() 会抛错，但「文件不存在」
+ * 仍必须由调用方按读取失败处理（用法错误 → exit 2），不能让路径解析把 CLI 打崩成 exit 1。
+ */
 export function resolveProjectPath(file: string, cwd?: string): string {
   const fromCwd = resolve(cwd ?? process.cwd(), file);
   if (existsSync(fromCwd)) return fromCwd;
   const fromProject = resolve(projectRoot(), file);
   if (existsSync(fromProject)) return fromProject;
-  const fromDocs = resolve(docRoot(), file);
+  let docsRoot: string;
+  try {
+    docsRoot = docRoot();
+  } catch {
+    return fromProject;
+  }
+  const fromDocs = resolve(docsRoot, file);
   return existsSync(fromDocs) ? fromDocs : fromProject;
 }

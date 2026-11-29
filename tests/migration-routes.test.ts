@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { docRoot } from '../src/repo-root.ts';
@@ -14,10 +14,42 @@ import { docRoot } from '../src/repo-root.ts';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const REGISTRY = join(repoRoot, 'rules', 'migration-routes.json');
-// 2026-11-26 起 docs/ 在项目根（apk2hap/ 的父级），统一从 repo-root 的 docRoot() 取
-const ROUTES_DOC = join(docRoot(), 'migration-routes.md');
-const PACK_DOC = join(docRoot(), 'contracts', 'handoff-pack.md');
-const CONTRACT_DOC = join(docRoot(), 'contracts', 'migration-route.md');
+
+/**
+ * 契约文档位置：workspace 形态在项目根 docs/（apk2hap/ 的父级），独立仓形态在包内 docs/。
+ * 两者都没有时本文件无从校验（它校验的就是「注册表 ↔ 契约文档」），整组用例显式 skip 并写明原因，
+ * 不假装通过；拆仓时要把 docs/contracts 随包带上，或用 APK2HAP_PROJECT_ROOT 指向容器根。
+ */
+function locateDocsRoot(): string | null {
+  const candidates: string[] = [];
+  try {
+    candidates.push(docRoot());
+  } catch {
+    // 独立仓形态：docRoot() 找不到项目根 docs/，退到包内 docs/
+  }
+  candidates.push(join(repoRoot, 'docs'));
+  for (const dir of candidates) {
+    if (existsSync(join(dir, 'contracts', 'migration-route.md'))) return dir;
+  }
+  return null;
+}
+
+const DOCS_ROOT = locateDocsRoot();
+const DOCS_SKIP =
+  DOCS_ROOT === null
+    ? 'docs/contracts 不在本包（独立仓形态）：本文件校验 rules/migration-routes.json ↔ 契约文档，缺文档无从校验；' +
+      '拆仓后请让仓库带上 docs/contracts，或用 APK2HAP_PROJECT_ROOT 指向容器根'
+    : false;
+/** 有文档就跑，没文档就显式 skip（不静默通过）。 */
+const T = (name: string, fn: () => void): void => {
+  if (DOCS_SKIP === false) test(name, fn);
+  else test(name, { skip: DOCS_SKIP }, fn);
+};
+
+const DOCS_DIR = DOCS_ROOT ?? join(repoRoot, 'docs');
+const ROUTES_DOC = join(DOCS_DIR, 'migration-routes.md');
+const PACK_DOC = join(DOCS_DIR, 'contracts', 'handoff-pack.md');
+const CONTRACT_DOC = join(DOCS_DIR, 'contracts', 'migration-route.md');
 
 const SCHEMA_VERSION = 'migration-route/3';
 const PACK_SCHEMA = 'handoff-pack/2';
@@ -129,14 +161,14 @@ function schemaVersionFromContractDoc(): string {
   return 'migration-route/' + String(m?.[1]);
 }
 
-test('注册表可解析，schemaVersion 为 migration-route/3，routes 是数组', () => {
+T('注册表可解析，schemaVersion 为 migration-route/3，routes 是数组', () => {
   const reg = readRegistry();
   assert.equal(reg.schemaVersion, SCHEMA_VERSION);
   assert.ok(Array.isArray(reg.routes), 'routes 必须是数组');
   assert.equal(reg.routes?.length, ROUTE_IDS.length);
 });
 
-test('十条 id 齐全、唯一、无额外成员，title 非空', () => {
+T('十条 id 齐全、唯一、无额外成员，title 非空', () => {
   const ids = routes().map(r => r.id);
   assert.equal(new Set(ids).size, ids.length, 'id 不得重复');
   assert.deepEqual([...ids].sort(), [...ROUTE_IDS].sort());
@@ -144,7 +176,7 @@ test('十条 id 齐全、唯一、无额外成员，title 非空', () => {
   for (const r of routes()) assert.ok((r.title ?? '').trim().length > 0, (r.id ?? '?') + ' title 为空');
 });
 
-test('每条 limits 非空、id 唯一、text 单行非空', () => {
+T('每条 limits 非空、id 唯一、text 单行非空', () => {
   for (const route of routes()) {
     const limits = route.limits ?? [];
     assert.ok(limits.length >= 1, (route.id ?? '?') + ': limits 不得为空');
@@ -159,7 +191,7 @@ test('每条 limits 非空、id 唯一、text 单行非空', () => {
   }
 });
 
-test('每条路线 limits 的 id 集合与期望清单完全一致（单条删除即红）', () => {
+T('每条路线 limits 的 id 集合与期望清单完全一致（单条删除即红）', () => {
   assert.deepEqual([...Object.keys(EXPECTED_LIMIT_IDS)].sort(), [...ROUTE_IDS].sort(), '期望表必须覆盖恰好十条路线');
   for (const route of routes()) {
     const actual = (route.limits ?? []).map(l => l.id ?? '').sort();
@@ -168,7 +200,7 @@ test('每条路线 limits 的 id 集合与期望清单完全一致（单条删�
   }
 });
 
-test('每条 unverified 键存在且非空（本仓库十条均有未验证项）', () => {
+T('每条 unverified 键存在且非空（本仓库十条均有未验证项）', () => {
   for (const route of routes()) {
     assert.ok(Array.isArray(route.unverified), (route.id ?? '?') + ': unverified 键必须存在');
     assert.ok((route.unverified ?? []).length >= 1, (route.id ?? '?') + ': unverified 不得为空');
@@ -176,7 +208,7 @@ test('每条 unverified 键存在且非空（本仓库十条均有未验证项�
   }
 });
 
-test('每条路线 unverified 条数与期望一致且条目唯一（单条删除即红）', () => {
+T('每条路线 unverified 条数与期望一致且条目唯一（单条删除即红）', () => {
   assert.deepEqual([...Object.keys(EXPECTED_UNVERIFIED_COUNTS)].sort(), [...ROUTE_IDS].sort(), '期望表必须覆盖恰好十条路线');
   for (const route of routes()) {
     const items = route.unverified ?? [];
@@ -185,7 +217,7 @@ test('每条路线 unverified 条数与期望一致且条目唯一（单条删�
   }
 });
 
-test('selectable 均为布尔，且仅 kmp-cmp-reuse 为 false', () => {
+T('selectable 均为布尔，且仅 kmp-cmp-reuse 为 false', () => {
   for (const route of routes()) {
     assert.equal(typeof route.selectable, 'boolean', (route.id ?? '?') + ': selectable 必须是布尔');
   }
@@ -193,7 +225,7 @@ test('selectable 均为布尔，且仅 kmp-cmp-reuse 为 false', () => {
   assert.deepEqual(unselectable, ['kmp-cmp-reuse']);
 });
 
-test('evidenceLevel / verificationDepth 取值合法，repo-read 仅 self 可用', () => {
+T('evidenceLevel / verificationDepth 取值合法，repo-read 仅 self 可用', () => {
   for (const route of routes()) {
     const level = route.evidenceLevel ?? '';
     assert.ok(EVIDENCE_LEVELS.includes(level), (route.id ?? '?') + ': 非法 evidenceLevel ' + level);
@@ -206,7 +238,7 @@ test('evidenceLevel / verificationDepth 取值合法，repo-read 仅 self 可用
   }
 });
 
-test('非 self 条目至少有一条 http(s) 证据链接；self 条目证据指向仓库内产物', () => {
+T('非 self 条目至少有一条 http(s) 证据链接；self 条目证据指向仓库内产物', () => {
   for (const route of routes()) {
     const evidence = route.evidence ?? [];
     assert.ok(evidence.length >= 1, (route.id ?? '?') + ': evidence 不得为空');
@@ -218,7 +250,7 @@ test('非 self 条目至少有一条 http(s) 证据链接；self 条目证据指
   }
 });
 
-test('lastVerified 是合法 YYYY-MM-DD，且不晚于今天', () => {
+T('lastVerified 是合法 YYYY-MM-DD，且不晚于今天', () => {
   const today = new Date();
   const todayKey = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
   for (const route of routes()) {
@@ -228,7 +260,7 @@ test('lastVerified 是合法 YYYY-MM-DD，且不晚于今天', () => {
   }
 });
 
-test('detect / preconditions / verify 结构符合契约', () => {
+T('detect / preconditions / verify 结构符合契约', () => {
   for (const route of routes()) {
     const detect = route.detect ?? {};
     const source = detect.source ?? [];
@@ -254,7 +286,7 @@ test('detect / preconditions / verify 结构符合契约', () => {
   }
 });
 
-test('每条 precondition 都有非空 passCriteria，且不得与 check 全文相同（migration-route/3）', () => {
+T('每条 precondition 都有非空 passCriteria，且不得与 check 全文相同（migration-route/3）', () => {
   let total = 0;
   for (const route of routes()) {
     for (const p of route.preconditions ?? []) {
@@ -268,7 +300,7 @@ test('每条 precondition 都有非空 passCriteria，且不得与 check 全文�
   assert.ok(total >= ROUTE_IDS.length, 'passCriteria 总数异常：' + total);
 });
 
-test('passCriteria 条数与 check 条数相等（逐路线与全局）', () => {
+T('passCriteria 条数与 check 条数相等（逐路线与全局）', () => {
   let checks = 0;
   let passes = 0;
   for (const route of routes()) {
@@ -281,7 +313,7 @@ test('passCriteria 条数与 check 条数相等（逐路线与全局）', () => 
   assert.equal(passes, checks, '全局 passCriteria 条数与 check 条数不相等：' + passes + '/' + checks);
 });
 
-test('handoff 的 kind 与 exitCode 绑定一致，none 仅用于 cannot-recover', () => {
+T('handoff 的 kind 与 exitCode 绑定一致，none 仅用于 cannot-recover', () => {
   for (const route of routes()) {
     const handoff = route.handoff;
     assert.ok(handoff && typeof handoff === 'object', (route.id ?? '?') + ': handoff 必须是对象');
@@ -294,7 +326,7 @@ test('handoff 的 kind 与 exitCode 绑定一致，none 仅用于 cannot-recover
   }
 });
 
-test('packSchema 与 docs/contracts/handoff-pack.md 头部契约版本一致（防版本漂移）', () => {
+T('packSchema 与 docs/contracts/handoff-pack.md 头部契约版本一致（防版本漂移）', () => {
   const expected = packSchemaFromDoc();
   assert.equal(PACK_SCHEMA, expected, '测试里钉死的 PACK_SCHEMA 与 handoff-pack 契约版本不一致');
   let checked = 0;
@@ -308,21 +340,21 @@ test('packSchema 与 docs/contracts/handoff-pack.md 头部契约版本一致（�
   assert.equal(checked, external, '每条 external 路线都必须带 packSchema');
 });
 
-test('schemaVersion 与 docs/contracts/migration-route.md 头部契约版本一致（防升版漏跟）', () => {
+T('schemaVersion 与 docs/contracts/migration-route.md 头部契约版本一致（防升版漏跟）', () => {
   const expected = schemaVersionFromContractDoc();
   const actual = readRegistry().schemaVersion;
   assert.equal(actual, expected, '注册表 schemaVersion=' + String(actual) + '，契约文档头部版本=' + expected);
   assert.equal(SCHEMA_VERSION, expected, '测试常量 SCHEMA_VERSION=' + SCHEMA_VERSION + '，契约文档头部版本=' + expected);
 });
 
-test('id 集合与 docs/migration-routes.md §4 路线总表一致', () => {
+T('id 集合与 docs/migration-routes.md §4 路线总表一致', () => {
   const doc = readFileSync(ROUTES_DOC, 'utf8');
   const docIds = [...doc.matchAll(/^\|\s*\d+\s*\|\s*\[([a-z0-9-]+)\]\(#[^)]*\)/gm)].map(m => m[1]);
   assert.equal(docIds.length, ROUTE_IDS.length);
   assert.deepEqual([...docIds].sort(), [...ROUTE_IDS].sort());
 });
 
-test('kmp 两条路线的 limits 覆盖 HarmonyOS target / 未核实语义', () => {
+T('kmp 两条路线的 limits 覆盖 HarmonyOS target / 未核实语义', () => {
   for (const id of ['kmp-logic-reuse', 'kmp-cmp-reuse']) {
     const text = (byId(id).limits ?? []).map(l => l.text ?? '').join('\n');
     assert.match(text, /HarmonyOS target|未核实/);

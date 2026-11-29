@@ -1,0 +1,37 @@
+# apk2hap-cli 自带 .gitignore：拆仓后本包就是独立仓时，这些规则必须随包走（不再依赖根仓 .gitignore）。
+# workspace 形态下根仓 .gitignore 有带 /apk2hap-cli/ 前缀的同名规则，两者叠加不冲突。
+
+# 依赖与产物
+node_modules/
+dist/
+*.log
+.DS_Store
+
+# 运行时目录与产物（不锚定，任意层级生效）
+out/
+.dsh-ops/
+
+# 例外：detect-stack 的共享策略夹具需要一个 out/ 目录来断言 deny-segment:out
+!/tests/fixtures/detect-stack/policy-skip/out/
+
+# project-flow 台账（本地流程数据，不入库、不同步）
+/.agents/
+/.agents-backups/
+
+# 并行工作树（git worktree 建在本地，各卡一树，不入库）
+/.worktrees/
+
+# 本地 AI 工具配置，不入库
+/.claude/
+
+# cases 的外部证据（GPL 派生的 TS 转写产物，不入库）
+# 用 node scripts/stage-case.mjs --refs <外部 .refs> 一键复制 + sha256 校验
+/cases/*/ts/
+/cases/legado/ts/
+
+# prepare.mjs 生成物（运行时重建，不入库）
+/cases/*/src/store-only/
+
+# 测试夹具里被误跑的 Gradle 留下的构建残留（会污染 detect-stack 用例）
+/tests/fixtures/**/.gradle/
+/tests/fixtures/**/build/

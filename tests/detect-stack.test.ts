@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
+import { ensureGitignoreFixtures } from './support/gitignore-fixtures.mjs';
+
 /**
  * 直接测仓库里的 cli/detect-stack.ts（契约：docs/contracts/stack-input.md、stack-verdict.md、
  * gate-exit-codes.md、migration-route.md）。夹具全部是合成样本，只验证判定逻辑，不代表真实工程。
@@ -37,6 +39,9 @@ import { spawnSync } from 'node:child_process';
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const cliPath = join(repoRoot, 'cli', 'detect-stack.ts');
 const FIX = join(repoRoot, 'tests', 'fixtures', 'detect-stack');
+
+// .gitignore 夹具的样本按设计进不了 git 历史（拆仓/克隆后必缺）：运行时就地补齐
+ensureGitignoreFixtures();
 
 interface TestHooks {
   after(fn: () => void): void;

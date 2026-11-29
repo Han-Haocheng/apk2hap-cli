@@ -12,7 +12,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, sy
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { projectRoot } from '../src/repo-root.ts';
+import { codeRoot, projectRoot } from '../src/repo-root.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -288,11 +288,15 @@ test('staging 不碰 case 里的 replay.ts / golden.json / actual.json', () => {
 });
 
 test('.gitignore 忽略 cases/*/ts 与 cases/legado/ts（GPL 派生代码不入库）', () => {
-  // 2026-11-26 起 .gitignore 在项目根，cases/ 规则带 apk2hap/ 前缀
-  const gitignore = readFileSync(join(projectRoot(), '.gitignore'), 'utf8');
-  const lines = gitignore.split('\n').map((line) => line.trim());
-  assert.ok(lines.indexOf('/apk2hap-cli/cases/*/ts/') >= 0, '新 case 的默认 dest 也要被忽略：' + gitignore);
-  assert.ok(lines.indexOf('/apk2hap-cli/cases/legado/ts/') >= 0, gitignore);
+  // 生效的 .gitignore：包根自带优先（拆仓后独立仓形态），否则项目根（workspace 形态）
+  const candidates = [join(codeRoot(), '.gitignore'), join(projectRoot(), '.gitignore')];
+  const governing = candidates.find((path) => existsSync(path));
+  assert.ok(governing !== undefined, '必须有一份生效的 .gitignore：' + candidates.join(' 或 '));
+  const lines = readFileSync(governing, 'utf8').split('\n').map((line) => line.trim());
+  // 包根形态写 /cases/*/ts/，workspace 根形态写 /apk2hap-cli/cases/*/ts/：两种都算「忽略该路径」
+  const ignores = (rel: string): boolean => lines.includes('/' + rel) || lines.includes('/apk2hap-cli/' + rel);
+  assert.ok(ignores('cases/*/ts/'), '新 case 的默认 dest 也要被忽略（' + governing + '）');
+  assert.ok(ignores('cases/legado/ts/'), 'legado 的 TS 产物也要被忽略（' + governing + '）');
 });
 
 test('软链：.ts 软链按目标内容复制（symlinks[] 可断言，不再静默丢弃）', () => {

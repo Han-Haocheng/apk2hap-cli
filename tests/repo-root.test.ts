@@ -8,7 +8,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,7 +78,18 @@ test('没有 package.json 时，即使有 cli/ 也不是包根', () => {
 
 test('真实仓库：两个包根都被认出，项目根与 docs 不是', () => {
   assert.equal(isCodeRootDir(cliRoot), true, 'apk2hap-cli：有 cli/ 与 src/');
-  assert.equal(isCodeRootDir(join(projectRoot, 'dsh-apk2hap')), true, 'dsh-apk2hap：有 src/ 与 harmonySupportRole 标记');
+  // 插件包形态：workspace 形态下是真实兄弟包；拆仓后 CLI 包独立、兄弟包不在盘上，
+  // 用同形态的合成包守住「有 src/ + harmonySupportRole 标记就是包根」，不让断言依赖兄弟目录存在。
+  const sibling = join(projectRoot, 'dsh-apk2hap');
+  const realSibling = existsSync(join(sibling, 'package.json'));
+  const pluginRoot = realSibling
+    ? sibling
+    : fixture({ 'package.json': '{"name":"dsh-apk2hap","harmonySupportRole":"dsh-plugin"}', 'index.js': 'export {}' }, ['src']);
+  try {
+    assert.equal(isCodeRootDir(pluginRoot), true, 'dsh-apk2hap：有 src/ 与 harmonySupportRole 标记');
+  } finally {
+    if (!realSibling) rmSync(pluginRoot, { recursive: true, force: true });
+  }
   assert.equal(isCodeRootDir(projectRoot), false, '项目根只是容器，不是包根');
   assert.equal(isCodeRootDir(join(projectRoot, 'docs')), false);
 });
