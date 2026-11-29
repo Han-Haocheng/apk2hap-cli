@@ -29,7 +29,6 @@ const SCHEMA_VERSION = 1;
 const EQUIVALENCE_SCHEMA = 2;
 const INDEX_TOOL = 'arkts-query';
 const DEFAULT_INDEX = 'out/arkts-index';
-const DEFAULT_SDK_FALLBACK = '/mnt/d/Project/legado-with-MD3/.ohos-sdk/linux/26.0.0';
 const MAX_DOC = 240;
 const MAX_SIGNATURE = 200;
 const MAX_LIMIT = 200;
@@ -46,7 +45,7 @@ const USAGE = [
   '',
   '参数：',
   '  --sdk <dir>      OpenHarmony SDK 根（含 ets/oh-uni-package.json）；默认 $OHOS_BASE_SDK_HOME，',
-  '                   再退回 ' + DEFAULT_SDK_FALLBACK,
+  '                   两者都没给时直接报错（issue #26 起不再回退任何写死的内置路径）',
   '  --index <dir>    索引目录（默认 out/arkts-index，gitignored）；缺失时自动 build；不能位于 SDK 内',
   '  --build          强制重建索引；--refresh 同义',
   '  --project <dir>  鸿蒙工程根：读 build-profile 的 compileSdkVersion 与 SDK platformVersion 比对，',
@@ -823,7 +822,12 @@ function compareEntries(a: DeclEntry, b: DeclEntry): number {
 function resolveSdk(args: QueryArgs): string {
   const fromFlag = args.sdk !== null ? resolve(args.sdk) : null;
   const fromEnv = process.env.OHOS_BASE_SDK_HOME !== undefined ? resolve(process.env.OHOS_BASE_SDK_HOME) : null;
-  const sdkRoot = fromFlag !== null ? fromFlag : (fromEnv !== null ? fromEnv : DEFAULT_SDK_FALLBACK);
+  const sdkRoot = fromFlag !== null ? fromFlag : fromEnv;
+  // issue #26：这里曾写死作者本机 SDK 绝对路径，第三方机器拿到它只会报「SDK 不存在」，
+  // 而真实原因是「你根本没指定」；现在未指定就点名怎么补，且不再回退任何内置路径。
+  if (sdkRoot === null) {
+    fail('SDK 未指定：用 --sdk <dir> 指定含 ets/oh-uni-package.json 的 SDK 根，或设 OHOS_BASE_SDK_HOME（两者都没有，内置默认路径已移除）', 2);
+  }
   if (!existsSync(join(sdkRoot, 'ets', 'oh-uni-package.json'))) {
     fail('SDK 不存在或不完整：' + sdkRoot + '（用 --sdk 指定含 ets/oh-uni-package.json 的目录）', 2);
   }
