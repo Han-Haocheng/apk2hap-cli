@@ -166,3 +166,6 @@ fork PR 安全判据，以及「环境不可用 → exit 3」在 CI 里怎么算
 迁移产出需人工复核：保真 100% 只覆盖 golden 数据实际演练到的范围。本工具自动化的只是可被
 命令验证的步骤，不代替 DevEco Studio。已在 Linux 验证；macOS / Windows **未验证**
 （`sign-hap`、`build-hap`、`device-test`、`ui-check` 依赖 hvigor、SDK jar 与 `hdc`）。
+`ui-check --cold` 只验到失败路径：成功路径未实测（issue #10）——`--cold` 只启动既有实例，
+实例目录须在模拟器默认实例根（本机 `/opt/deveco-sdk/<name>`），而在 agent 沙箱里建不出这个
+目录。约束与手工验收序列见 `skills/apk2hap/references/operations.md`。
