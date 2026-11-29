@@ -20,7 +20,7 @@
     {
       "name": "doctor",
       "cli": "cli/doctor.ts",
-      "description": "环境/工程预检：SDK/hvigor/配置/目录逐项 PASS/FAIL/WARN（构建前先跑）",
+      "description": "环境/工程预检：SDK/hvigor/配置/目录逐项 PASS/FAIL/WARN/SKIP（item 集固定；缺工具变 SKIP 并给原因）",
       "args": [
         {
           "name": "project",

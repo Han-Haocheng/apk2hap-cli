@@ -79,7 +79,7 @@ writes `out/stack/verdict.json` and exits 0/1/2/5/6 (§5).
 | | `check` | Normal build plus a whole-`src` reachability probe in one command | uncompiled list JSON (`--report`, outside `--project`) |
 | | `reachability-probe` | Full reachability gate on a temp copy with probes injected | report JSON (`--keep` keeps the copy) |
 | | `lint-arkts` | Builds in-project and classifies ArkTS errors by rule | `out/logs/lint-arkts.log` |
-| | `doctor` | Environment and project precheck, PASS / FAIL / WARN per item | `--json` / `--report`; proceed only when there is no FAIL |
+| | `doctor` | Environment and project precheck, PASS / FAIL / WARN / SKIP per item (a fixed item set; missing tools become SKIP with a reason instead of disappearing) | `--json` / `--report`; proceed only when there is no FAIL |
 | Reports / tools | `port` | Stage orchestrator; runs pipeline stages in order | `out/port-report.json` + `out/logs/<stage>.log` |
 | | `case` | Case runner over `cases/` or an external corpus | `out/case-report.json` |
 | | `progress` | Joins existing artifacts only; never rescans source | progress report; exits 0 when nothing exists yet |

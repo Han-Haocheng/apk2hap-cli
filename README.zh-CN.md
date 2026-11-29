@@ -79,7 +79,7 @@ node bin/apk2hap.mjs case --list --json     # 只读：发现到的 case、stage
 | | `check` | 一条命令做正常 build + 整个 `src` 可达性探针 | 未编译清单 JSON（`--report` 不得落在 `--project` 内） |
 | | `reachability-probe` | 全量可达性门禁：临时副本注入探针后构建 | 报告 JSON（`--keep` 保留副本） |
 | | `lint-arkts` | 工程内构建并按规则分类 ArkTS 错误 | `out/logs/lint-arkts.log` |
-| | `doctor` | 环境/工程预检，逐项 PASS / FAIL / WARN | `--json` / `--report`；无 FAIL 才继续 |
+| | `doctor` | 环境/工程预检，逐项 PASS / FAIL / WARN / SKIP（item 集固定，缺工具时变 SKIP 并给原因，而不是整条消失） | `--json` / `--report`；无 FAIL 才继续 |
 | 报告与工具 | `port` | 门禁编排器：按序跑流水线阶段 | `out/port-report.json` + `out/logs/<stage>.log` |
 | | `case` | 通用 case runner，跑 `cases/` 或外部语料 | `out/case-report.json` |
 | | `progress` | 只 join 已有产物，绝不重新扫描源码 | 进度报告；产物全缺时 exit 0 |
