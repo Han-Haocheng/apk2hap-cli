@@ -16,7 +16,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'n
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../exit-codes.ts';
 
-type CheckStatus = 'PASS' | 'WARN' | 'FAIL';
+type CheckStatus = 'PASS' | 'WARN' | 'FAIL' | 'SKIP';
 
 interface Check {
   id: string;
@@ -58,21 +58,21 @@ const USAGE = [
   '       [--json] [--report <path.json>]',
   '  源码树：node cli/doctor.ts …（参数同上）',
   '',
-  '检查项（逐项 PASS/FAIL/WARN + 修法 + rules/pitfalls.md 锚点）：',
+  '检查项（固定 14 项，item 集与机器上装了什么无关；缺输入/缺工具记 SKIP + reason，不会整条消失）：',
   '  sdk           <sdk>/' + SDK_VERSION + '/{ets,js,native,toolchains,previewer} 是否齐全（缺哪个列哪个）',
   '  hvigor        <hvigor>/' + HVIGOR_BIN + ' 是否存在',
-  '  build-profile build-profile.json5 是否可解析（JSON5）',
-  '  sdk-version   compileSdkVersion/compatibleSdkVersion/targetSdkVersion 必须是字符串',
-  '  runtime-os    runtimeOS 必须是 OpenHarmony',
-  '  device-types  module.json5 的 deviceTypes 不含 phone，且属于 default/tablet/2in1/tv/wearable/liteWearable',
-  '  ets-dir / entry-page / app-scope  标准工程目录与入口文件是否存在',
-  '  node-home     NODE_HOME（默认 /usr/bin）下是否有 node',
+  '  build-profile build-profile.json5 是否可解析（JSON5）；未提供 --project → SKIP',
+  '  sdk-version   compileSdkVersion/compatibleSdkVersion/targetSdkVersion 必须是字符串；未提供 --project → SKIP',
+  '  runtime-os    runtimeOS 必须是 OpenHarmony；未提供 --project → SKIP',
+  '  device-types  module.json5 的 deviceTypes 不含 phone，且属于 default/tablet/2in1/tv/wearable/liteWearable；未提供 --project → SKIP',
+  '  ets-dir / entry-page / app-scope  标准工程目录与入口文件是否存在；未提供 --project → SKIP',
+  '  node-home     NODE_HOME（默认 /usr/bin）下是否有 node；默认路径下没有 node 只记 SKIP + 修法',
   '  jvm-toolchain java ≥ ' + JVM_MIN_MAJOR + ' 且 kotlinc 可用（gen-golden 依赖 kotlinc；java 不可用=FAIL，仅 kotlinc 缺失=WARN）',
   '  env-align     --sdk/--hvigor 与 OHOS_BASE_SDK_HOME/HVIGOR_HOME 是否一致',
-  '  devecocli     INFO 信息项（只探测 --version）：存在与否都只提示，不影响 PASS/WARN/FAIL 与退出码；默认路径仍是 hvigor',
-  '  case-golden / case-actual   --case 下 golden.json / actual.json 是否存在（缺失只 WARN）',
+  '  devecocli     INFO 信息项（只探测 --version）：存在与否都只提示，不影响 PASS/WARN/FAIL/SKIP 计数与退出码；默认路径仍是 hvigor',
+  '  case-golden / case-actual   --case 下 golden.json / actual.json 是否存在（缺失只 WARN）；未提供 --case → SKIP',
   '',
-  '输出：默认每项一行 + 1 行 devecocli INFO + 最终「环境: OK / 有 N 项 FAIL」（≤16 行）；--json 输出结构化报告；',
+  '输出：固定 14 项每项一行 + 1 行 devecocli INFO + 最终「环境: OK / 有 N 项 FAIL」（≤16 行）；SKIP 不计入 FAIL；--json 输出结构化报告；',
   '      --report 把同一份 JSON 写到文件。',
   '',
   '退出码：0 = 无 FAIL（WARN 允许）；1 = 有 FAIL；2 = 用法错误',
@@ -436,6 +436,20 @@ function envValue(name: string): string {
   return trimmed === '' ? '' : trimmed;
 }
 
+/**
+ * SKIP：输入或工具缺失时 item 仍然出现，只说明缺什么、去哪补（缺什么 → message，怎么补 → fix）。
+ * 不计入 FAIL，也不改变 item 集；禁止「缺失就整条消失」。
+ */
+function skipItem(
+  id: string,
+  title: string,
+  message: string,
+  fix: string,
+  anchor: string = ANCHOR_TOOLCHAIN,
+): Check {
+  return { id, title, status: 'SKIP', message, fix, anchor };
+}
+
 function checkSdk(ctx: Context): Check {
   const base = 'sdk';
   if (ctx.sdk === '') {
@@ -517,6 +531,10 @@ function checkHvigor(ctx: Context): Check {
 function checkBuildProfile(ctx: Context): Check {
   const id = 'build-profile';
   const title = 'build-profile';
+  if (ctx.project === null) {
+    return skipItem(id, title, '未提供 --project，跳过工程类检查',
+      '--project 指向鸿蒙工程根目录（含 build-profile.json5 / entry / AppScope）');
+  }
   if (!ctx.projectExists) {
     return {
       id,
@@ -579,6 +597,10 @@ function unparsedReason(ctx: Context): string {
 function checkSdkVersion(ctx: Context): Check {
   const id = 'sdk-version';
   const title = '版本号';
+  if (ctx.project === null) {
+    return skipItem(id, title, '未提供 --project，无法读取 build-profile.json5',
+      '--project 指向鸿蒙工程根目录（含 build-profile.json5）');
+  }
   const reason = unparsedReason(ctx);
   if (reason !== '') {
     return {
@@ -644,6 +666,10 @@ function checkSdkVersion(ctx: Context): Check {
 function checkRuntimeOs(ctx: Context): Check {
   const id = 'runtime-os';
   const title = 'runtimeOS';
+  if (ctx.project === null) {
+    return skipItem(id, title, '未提供 --project，无法读取 build-profile.json5',
+      '--project 指向鸿蒙工程根目录（含 build-profile.json5）');
+  }
   const reason = unparsedReason(ctx);
   if (reason !== '') {
     return {
@@ -715,6 +741,10 @@ function moduleProfilesOf(projectAbs: string): string[] {
 function checkDeviceTypes(ctx: Context): Check {
   const id = 'device-types';
   const title = 'deviceTypes';
+  if (ctx.project === null) {
+    return skipItem(id, title, '未提供 --project，无法读取 */src/main/module.json5',
+      '--project 指向鸿蒙工程根目录（含 entry/src/main/module.json5）');
+  }
   if (!ctx.projectExists) {
     return {
       id,
@@ -859,6 +889,10 @@ function checkDeviceTypes(ctx: Context): Check {
 function checkEtsDir(ctx: Context): Check {
   const id = 'ets-dir';
   const title = 'ets 目录';
+  if (ctx.project === null) {
+    return skipItem(id, title, '未提供 --project，无法检查 entry/src/main/ets',
+      '--project 指向鸿蒙工程根目录（标准模板含 entry/src/main/ets）', ANCHOR_RULES);
+  }
   if (!ctx.projectExists) {
     return {
       id,
@@ -893,6 +927,10 @@ function checkEtsDir(ctx: Context): Check {
 function checkEntryPage(ctx: Context): Check {
   const id = 'entry-page';
   const title = '入口页';
+  if (ctx.project === null) {
+    return skipItem(id, title, '未提供 --project，无法检查 entry/src/main/ets/pages/Index.ets',
+      '--project 指向鸿蒙工程根目录（标准模板入口页是 pages/Index.ets）', ANCHOR_RULES);
+  }
   if (!ctx.projectExists) {
     return {
       id,
@@ -927,6 +965,10 @@ function checkEntryPage(ctx: Context): Check {
 function checkAppScope(ctx: Context): Check {
   const id = 'app-scope';
   const title = 'AppScope';
+  if (ctx.project === null) {
+    return skipItem(id, title, '未提供 --project，无法检查 AppScope/app.json5',
+      '--project 指向鸿蒙工程根目录（含 AppScope/app.json5）', ANCHOR_RULES);
+  }
   if (!ctx.projectExists) {
     return {
       id,
@@ -1073,14 +1115,14 @@ function checkNodeHome(ctx: Context): Check {
       anchor: ANCHOR_TOOLCHAIN,
     };
   }
-  return {
+  // 未设置 NODE_HOME 时这里是「默认路径有没有 node」，属于机器事实而非工程错误：只记 SKIP，
+  // 不让宿主机是否装 node 改变 PASS/WARN/FAIL 计数（doctor 自己就在 node 上跑）。
+  return skipItem(
     id,
     title,
-    status: 'WARN',
-    message: '默认 ' + nodeBin + ' 不存在',
-    fix: '构建时显式设置 NODE_HOME=<含 node 的目录>',
-    anchor: ANCHOR_TOOLCHAIN,
-  };
+    '未设置 NODE_HOME，默认路径 ' + nodeBin + ' 下没有 node（doctor 自身用的是 process.execPath）',
+    '构建时显式设置 NODE_HOME=<含 node 的目录>（如 /usr/bin 或 node 安装目录）',
+  );
 }
 
 function checkEnvAlign(ctx: Context): Check {
@@ -1128,7 +1170,8 @@ function checkCaseGolden(ctx: Context): Check {
   const id = 'case-golden';
   const title = 'case golden';
   if (ctx.caseDir === null) {
-    return { id, title, status: 'PASS', message: '未指定 --case，跳过', fix: null, anchor: ANCHOR_CASE };
+    return skipItem(id, title, '未提供 --case，跳过 golden 检查',
+      '--case 指向已有案例目录（如 cases/legado，含 golden.json）', ANCHOR_CASE);
   }
   if (!isDirectory(ctx.caseAbs)) {
     return {
@@ -1165,7 +1208,8 @@ function checkCaseActual(ctx: Context): Check {
   const id = 'case-actual';
   const title = 'case actual';
   if (ctx.caseDir === null) {
-    return { id, title, status: 'PASS', message: '未指定 --case，跳过', fix: null, anchor: ANCHOR_CASE };
+    return skipItem(id, title, '未提供 --case，跳过 actual 检查',
+      '--case 指向已有案例目录（如 cases/legado，含 actual.json）', ANCHOR_CASE);
   }
   if (!isDirectory(ctx.caseAbs)) {
     return {
@@ -1252,6 +1296,7 @@ function buildReport(checks: Check[], ctx: Context, infos: InfoItem[]) {
     pass: checks.filter((check) => check.status === 'PASS').length,
     warn: checks.filter((check) => check.status === 'WARN').length,
     fail: checks.filter((check) => check.status === 'FAIL').length,
+    skip: checks.filter((check) => check.status === 'SKIP').length,
   };
   return {
     ok: counts.fail === 0,
@@ -1330,25 +1375,24 @@ function main(): void {
     profilePath,
   };
 
-  const checks: Check[] = [];
-  checks.push(checkSdk(ctx));
-  checks.push(checkHvigor(ctx));
-  if (project !== null) {
-    checks.push(checkBuildProfile(ctx));
-    checks.push(checkSdkVersion(ctx));
-    checks.push(checkRuntimeOs(ctx));
-    checks.push(checkDeviceTypes(ctx));
-    checks.push(checkEtsDir(ctx));
-    checks.push(checkEntryPage(ctx));
-    checks.push(checkAppScope(ctx));
-  }
-  checks.push(checkNodeHome(ctx));
-  checks.push(checkJvmToolchain());
-  checks.push(checkEnvAlign(ctx));
-  if (caseDir !== null) {
-    checks.push(checkCaseGolden(ctx));
-    checks.push(checkCaseActual(ctx));
-  }
+  // item 集固定：与机器上装了什么、是否传了 --project/--case 都无关；
+  // 缺输入/缺工具只把该条降级为 SKIP（带 reason + 修法），不整条消失。
+  const checks: Check[] = [
+    checkSdk(ctx),
+    checkHvigor(ctx),
+    checkBuildProfile(ctx),
+    checkSdkVersion(ctx),
+    checkRuntimeOs(ctx),
+    checkDeviceTypes(ctx),
+    checkEtsDir(ctx),
+    checkEntryPage(ctx),
+    checkAppScope(ctx),
+    checkNodeHome(ctx),
+    checkJvmToolchain(),
+    checkEnvAlign(ctx),
+    checkCaseGolden(ctx),
+    checkCaseActual(ctx),
+  ];
 
   const infos: InfoItem[] = [checkDevecocli()];
   const report = buildReport(checks, ctx, infos);
@@ -1359,12 +1403,12 @@ function main(): void {
   } else {
     const lines = checks.map((check) => formatLine(check));
     for (const info of infos) lines.push(formatInfoLine(info));
+    const tally = 'PASS ' + report.counts.pass + ' / WARN ' + report.counts.warn +
+      ' / SKIP ' + report.counts.skip;
     if (report.counts.fail > 0) {
-      lines.push('环境: 有 ' + report.counts.fail + ' 项 FAIL（PASS ' + report.counts.pass +
-        ' / WARN ' + report.counts.warn + '）');
+      lines.push('环境: 有 ' + report.counts.fail + ' 项 FAIL（' + tally + '）');
     } else {
-      lines.push('环境: OK（PASS ' + report.counts.pass + ' / WARN ' + report.counts.warn +
-        (report.counts.warn > 0 ? '，WARN 不阻塞' : '') + '）');
+      lines.push('环境: OK（' + tally + (report.counts.warn > 0 ? '，WARN 不阻塞' : '') + '）');
     }
     console.log(lines.join('\n'));
   }

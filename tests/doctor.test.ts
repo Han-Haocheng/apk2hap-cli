@@ -32,11 +32,56 @@ interface CheckRecord {
 
 interface ReportRecord {
   ok: boolean;
-  counts: { pass: number; warn: number; fail: number };
+  counts: { pass: number; warn: number; fail: number; skip: number };
   checks: CheckRecord[];
   infos: Array<{ id: string; title: string; level: string; message: string }>;
   inputs: Record<string, unknown>;
   env: Record<string, unknown>;
+}
+
+/**
+ * doctor 的 item 集是固定常量：与机器上装了什么、是否传了 --project/--case 都无关；
+ * 缺输入/缺工具只把该条降级为 SKIP（带 reason + 修法），不会整条消失。
+ */
+const EXPECTED_CHECK_IDS = [
+  'sdk', 'hvigor', 'build-profile', 'sdk-version', 'runtime-os', 'device-types',
+  'ets-dir', 'entry-page', 'app-scope', 'node-home', 'jvm-toolchain', 'env-align',
+  'case-golden', 'case-actual',
+];
+
+function statusOf(report: ReportRecord, id: string): string {
+  return checkOf(report, id).status;
+}
+
+/** 计数必须由 item 集自身推导：pass+warn+fail+skip == items.length，且 ok 只由 FAIL 决定。 */
+function assertItemSet(report: ReportRecord): void {
+  assert.deepEqual(
+    report.checks.map((check) => check.id),
+    EXPECTED_CHECK_IDS,
+    'item 集必须固定、有序且与环境无关',
+  );
+  const derived = {
+    pass: report.checks.filter((check) => check.status === 'PASS').length,
+    warn: report.checks.filter((check) => check.status === 'WARN').length,
+    fail: report.checks.filter((check) => check.status === 'FAIL').length,
+    skip: report.checks.filter((check) => check.status === 'SKIP').length,
+  };
+  assert.deepEqual(report.counts, derived, '计数必须与逐项状态一致，不许写死');
+  assert.equal(
+    report.counts.pass + report.counts.warn + report.counts.fail + report.counts.skip,
+    report.checks.length,
+    'pass+warn+fail+skip 必须等于 items 数',
+  );
+  assert.equal(report.checks.length, EXPECTED_CHECK_IDS.length, 'items 数必须等于固定 item 集长度');
+  assert.equal(report.ok, report.counts.fail === 0, 'ok 只由 FAIL 决定（WARN/SKIP 不阻塞）');
+  for (const check of report.checks) {
+    assert.equal(typeof check.message, 'string');
+    assert.ok(check.message.length > 0, check.id + ' 必须有 message（SKIP 也要写 reason）');
+    assert.equal(typeof check.anchor, 'string');
+    if (check.status === 'SKIP') {
+      assert.ok(typeof check.fix === 'string' && check.fix.length > 0, check.id + ' 为 SKIP 时必须给修法');
+    }
+  }
 }
 
 const SDK_SUBDIRS = ['ets', 'js', 'native', 'toolchains', 'previewer'];
@@ -111,6 +156,20 @@ function makeEnv(t: TestHooks) {
   return { root, sdk, hvigor, project, caseDir, nodeHome };
 }
 
+let cachedNodeHome: string | null = null;
+
+/** 默认 NODE_HOME 用共享假目录：node-home 检查不依赖宿主机 /usr/bin 下有没有 node。 */
+function defaultNodeHome(): string {
+  if (cachedNodeHome === null) {
+    const dir = mkdtempSync(join(tmpdir(), 'doctor-nodehome-'));
+    writeFileSync(join(dir, 'node'), '', 'utf8');
+    const cleanup = dir;
+    process.on('exit', () => rmSync(cleanup, { recursive: true, force: true }));
+    cachedNodeHome = dir;
+  }
+  return cachedNodeHome;
+}
+
 function runDoctor(
   args: string[],
   cwd: string,
@@ -123,7 +182,7 @@ function runDoctor(
       ...process.env,
       OHOS_BASE_SDK_HOME: '',
       HVIGOR_HOME: '',
-      NODE_HOME: '',
+      NODE_HOME: defaultNodeHome(),
       PATH: defaultJvmBin(),
       ...envOverride,
     },
@@ -200,40 +259,39 @@ function scriptOf(...lines: string[]): string {
 
 test('假环境下全 PASS：exit 0，人类输出 ≤16 行（含 INFO），最终行说明环境 OK', (t) => {
   const env = makeEnv(t);
-  const res = runDoctor(fullArgs(env), env.root, { NODE_HOME: env.nodeHome });
+  const report = JSON.parse(runDoctor([...fullArgs(env), '--json'], env.root).stdout) as ReportRecord;
+  assertItemSet(report);
+  for (const check of report.checks) assert.equal(check.status, 'PASS', check.id + ' 在假环境下应 PASS');
+
+  const res = runDoctor(fullArgs(env), env.root);
   assert.equal(res.code, 0, res.stdout + res.stderr);
   const lines = humanLines(res.stdout);
-  assert.ok(lines.length <= 16, '人类输出应 ≤16 行（14 项检查 + 1 行 INFO + 汇总），实际 ' + lines.length + ' 行');
-  assert.match(lines[lines.length - 1], /^环境: OK（PASS 14 \/ WARN 0）/);
+  assert.ok(lines.length <= 16, '人类输出应 ≤16 行（' + report.checks.length + ' 项检查 + 1 行 INFO + 汇总），实际 ' + lines.length + ' 行');
+  assert.equal(
+    lines[lines.length - 1],
+    '环境: OK（PASS ' + report.counts.pass + ' / WARN ' + report.counts.warn + ' / SKIP ' + report.counts.skip + '）',
+  );
   assert.ok(lines.some((line) => /^INFO  未检测到 devecocli（不影响本工具；默认路径为 hvigor）$/.test(line)), '应有 devecocli INFO 行：' + lines.join(' | '));
   for (const line of lines.slice(0, -1)) {
-    assert.match(line, /^(PASS|WARN|FAIL|INFO)\s{2}/, '每项一行且以状态开头（INFO 也是）：' + line);
+    assert.match(line, /^(PASS|WARN|FAIL|SKIP|INFO)\s{2}/, '每项一行且以状态开头（INFO 也是）：' + line);
   }
-  assert.doesNotMatch(res.stdout, /^FAIL/m);
 });
 
 test('--json 与 --report 输出同一份结构化报告，字段稳定', (t) => {
   const env = makeEnv(t);
   const reportPath = join(env.root, 'report.json');
-  const res = runDoctor([...fullArgs(env), '--json', '--report', reportPath], env.root, {
-    NODE_HOME: env.nodeHome,
-  });
+  const res = runDoctor([...fullArgs(env), '--json', '--report', reportPath], env.root);
   assert.equal(res.code, 0, res.stdout + res.stderr);
 
   const fromStdout = JSON.parse(res.stdout) as ReportRecord;
   const fromFile = readJson(reportPath);
   assert.deepEqual(fromStdout, fromFile);
   assert.equal(fromFile.ok, true);
-  assert.deepEqual(fromFile.counts, { pass: 14, warn: 0, fail: 0 });
-  assert.deepEqual(
-    fromFile.checks.map((check) => check.id),
-    ['sdk', 'hvigor', 'build-profile', 'sdk-version', 'runtime-os', 'device-types',
-      'ets-dir', 'entry-page', 'app-scope', 'node-home', 'jvm-toolchain', 'env-align', 'case-golden', 'case-actual'],
-  );
+  assertItemSet(fromFile);
+  assert.equal(fromFile.counts.fail, 0);
+  assert.equal(fromFile.counts.skip, 0);
   for (const check of fromFile.checks) {
-    assert.equal(check.status, 'PASS');
-    assert.equal(typeof check.message, 'string');
-    assert.equal(typeof check.anchor, 'string');
+    assert.equal(check.status, 'PASS', check.id);
     assert.match(check.anchor, /rules\/pitfalls\.md|cases\/legado\/README\.md/);
   }
   assert.equal(fromFile.inputs.sdk, env.sdk);
@@ -339,6 +397,7 @@ test('build-profile 语法坏掉：build-profile FAIL，依赖项降为 WARN（�
   const res = runDoctor([...fullArgs(env), '--json'], env.root);
   assert.equal(res.code, 1);
   const report = JSON.parse(res.stdout) as ReportRecord;
+  assertItemSet(report);
   assert.equal(checkOf(report, 'build-profile').status, 'FAIL');
   assert.equal(checkOf(report, 'sdk-version').status, 'WARN');
   assert.equal(checkOf(report, 'runtime-os').status, 'WARN');
@@ -387,20 +446,32 @@ test('case 缺 golden/actual：只 WARN，不 FAIL（exit 0）', (t) => {
   const res = runDoctor([...fullArgs(env), '--json'], env.root);
   assert.equal(res.code, 0, res.stdout + res.stderr);
   const report = JSON.parse(res.stdout) as ReportRecord;
+  assertItemSet(report);
   assert.equal(checkOf(report, 'case-golden').status, 'WARN');
   assert.equal(checkOf(report, 'case-actual').status, 'WARN');
-  assert.equal(checkOf(report, 'case-golden').status === 'FAIL', false);
   assert.equal(report.ok, true);
   assert.equal(report.counts.fail, 0);
 });
 
-test('无参数：SDK/hvigor 记 FAIL，exit 1', (t) => {
+test('无参数：SDK/hvigor 记 FAIL，工程与 case 项降级 SKIP（item 仍 14 条），exit 1', (t) => {
   const env = makeEnv(t);
   const res = runDoctor([], env.root);
   assert.equal(res.code, 1);
   assert.match(res.stdout, /FAIL\s+sdk\s+.*未提供 --sdk/);
   assert.match(res.stdout, /FAIL\s+hvigor\s+.*未提供 --hvigor/);
   assert.match(res.stdout, /环境: 有 2 项 FAIL/);
+
+  const report = JSON.parse(runDoctor(['--json'], env.root).stdout) as ReportRecord;
+  assertItemSet(report);
+  assert.equal(report.counts.fail, 2);
+  for (const id of ['build-profile', 'sdk-version', 'runtime-os', 'device-types', 'ets-dir', 'entry-page', 'app-scope']) {
+    assert.equal(statusOf(report, id), 'SKIP', id + ' 缺 --project 时应为 SKIP（不得消失）');
+    assert.match(checkOf(report, id).message, /--project/, id + ' 的 SKIP 必须说明缺什么');
+  }
+  for (const id of ['case-golden', 'case-actual']) {
+    assert.equal(statusOf(report, id), 'SKIP', id + ' 缺 --case 时应为 SKIP');
+    assert.match(checkOf(report, id).message, /--case/);
+  }
 });
 
 test('--project 指向不存在目录：工程项 FAIL/WARN，不崩', (t) => {
@@ -411,6 +482,7 @@ test('--project 指向不存在目录：工程项 FAIL/WARN，不崩', (t) => {
   );
   assert.equal(res.code, 1);
   const report = JSON.parse(res.stdout) as ReportRecord;
+  assertItemSet(report);
   assert.equal(checkOf(report, 'build-profile').status, 'FAIL');
   assert.match(checkOf(report, 'build-profile').message, /目录不存在/);
   assert.equal(checkOf(report, 'ets-dir').status, 'WARN');
@@ -425,7 +497,10 @@ test('--report 单独使用也会写文件，人类输出仍只到 stdout', (t) 
   assert.equal(res.code, 0, res.stdout + res.stderr);
   const report = readJson(reportPath);
   assert.equal(report.ok, true);
-  assert.equal(report.counts.pass, 14);
+  assertItemSet(report);
+  assert.equal(report.counts.fail, 0);
+  assert.equal(report.counts.skip, 0);
+  assert.equal(report.counts.pass, report.checks.length);
   assert.match(res.stdout, /^PASS/m);
 });
 
@@ -485,10 +560,16 @@ test('JVM 工具链：java 缺失或低于 17 → FAIL、exit 1', (t) => {
 test('devecocli INFO：存在时提示版本，计数与退出码不变', (t) => {
   const env = makeEnv(t);
   const bin = makeDevecocliBin(t, scriptOf('echo "devecocli 1.3.12"'));
-  const res = runDoctor([...fullArgs(env), '--json'], env.root, { PATH: withPath(bin) });
-  assert.equal(res.code, 0, res.stdout + res.stderr);
-  const report = JSON.parse(res.stdout) as ReportRecord;
-  assert.deepEqual(report.counts, { pass: 14, warn: 0, fail: 0 }, 'INFO 不得改变 PASS/WARN/FAIL 计数');
+  const args = [...fullArgs(env), '--json'];
+  const without = runDoctor(args, env.root, { PATH: defaultJvmBin() });
+  const withCli = runDoctor(args, env.root, { PATH: withPath(bin) });
+  assert.equal(withCli.code, 0, withCli.stdout + withCli.stderr);
+  const report = JSON.parse(withCli.stdout) as ReportRecord;
+  const baseline = JSON.parse(without.stdout) as ReportRecord;
+  assertItemSet(report);
+  assertItemSet(baseline);
+  assert.deepEqual(report.counts, baseline.counts, 'INFO 不得改变 PASS/WARN/FAIL/SKIP 计数');
+  assert.equal(report.ok, baseline.ok);
   assert.equal(report.checks.some((check) => check.id === 'devecocli'), false, 'INFO 不得混进 checks[]');
   assert.equal(report.infos.length, 1);
   assert.equal(report.infos[0].level, 'INFO');
@@ -499,28 +580,41 @@ test('devecocli INFO：存在时提示版本，计数与退出码不变', (t) =>
 
 test('devecocli INFO：不存在时明示不影响（默认路径仍是 hvigor）', (t) => {
   const env = makeEnv(t);
-  const res = runDoctor(fullArgs(env), env.root, { PATH: defaultJvmBin() });
+  const args = [...fullArgs(env), '--json'];
+  // PATH 只含假 JVM 目录：宿主机是否装了 devecocli 都不会被找到
+  const res = runDoctor(args, env.root, { PATH: defaultJvmBin() });
   assert.equal(res.code, 0, res.stdout + res.stderr);
-  assert.match(res.stdout, /^INFO  未检测到 devecocli（不影响本工具；默认路径为 hvigor）$/m);
-  const report = JSON.parse(runDoctor([...fullArgs(env), '--json'], env.root, { PATH: defaultJvmBin() }).stdout) as ReportRecord;
-  assert.deepEqual(report.counts, { pass: 14, warn: 0, fail: 0 });
+  const report = JSON.parse(res.stdout) as ReportRecord;
+  assertItemSet(report);
+  assert.equal(report.checks.some((check) => check.id === 'devecocli'), false);
   assert.equal(report.infos[0].message, '未检测到 devecocli（不影响本工具；默认路径为 hvigor）');
+  const human = runDoctor(fullArgs(env), env.root, { PATH: defaultJvmBin() });
+  assert.match(human.stdout, /^INFO  未检测到 devecocli（不影响本工具；默认路径为 hvigor）$/m);
+
+  const bin = makeDevecocliBin(t, scriptOf('echo "devecocli 1.3.12"'));
+  const present = JSON.parse(runDoctor(args, env.root, { PATH: withPath(bin) }).stdout) as ReportRecord;
+  assert.deepEqual(present.counts, report.counts, '装没装 devecocli 不得改变计数');
 });
 
 test('devecocli INFO：版本不可读（退出码非 0 / 超时）只降级为 INFO，不产生 FAIL/WARN', (t) => {
   const env = makeEnv(t);
+  const args = [...fullArgs(env), '--json'];
+  const baseline = JSON.parse(runDoctor(args, env.root, { PATH: defaultJvmBin() }).stdout) as ReportRecord;
+
   const broken = makeDevecocliBin(t, scriptOf('exit 1'));
-  const res = runDoctor([...fullArgs(env), '--json'], env.root, { PATH: withPath(broken) });
+  const res = runDoctor(args, env.root, { PATH: withPath(broken) });
   assert.equal(res.code, 0, res.stdout + res.stderr);
   const report = JSON.parse(res.stdout) as ReportRecord;
-  assert.deepEqual(report.counts, { pass: 14, warn: 0, fail: 0 });
+  assertItemSet(report);
+  assert.deepEqual(report.counts, baseline.counts, '版本不可读不得改变计数');
   assert.match(report.infos[0].message, /devecocli 已找到但版本不可读/);
 
   const slow = makeDevecocliBin(t, scriptOf('/usr/bin/sleep 6'));
-  const timed = runDoctor([...fullArgs(env), '--json'], env.root, { PATH: withPath(slow) });
+  const timed = runDoctor(args, env.root, { PATH: withPath(slow) });
   assert.equal(timed.code, 0, timed.stdout + timed.stderr);
   const slowReport = JSON.parse(timed.stdout) as ReportRecord;
-  assert.deepEqual(slowReport.counts, { pass: 14, warn: 0, fail: 0 }, '超时不得升级为 FAIL/WARN');
+  assertItemSet(slowReport);
+  assert.deepEqual(slowReport.counts, baseline.counts, '超时不得升级为 FAIL/WARN');
   assert.match(slowReport.infos[0].message, /devecocli 已找到但版本不可读/, '超时必须降级为 INFO：' + slowReport.infos[0].message);
 });
 
@@ -534,10 +628,27 @@ test('devecocli INFO：不影响退出码（hvigor 缺失时两种 PATH 都是 e
   assert.equal(withCli.code, 1, withCli.stdout + withCli.stderr);
   const a = JSON.parse(without.stdout) as ReportRecord;
   const b = JSON.parse(withCli.stdout) as ReportRecord;
+  assertItemSet(a);
+  assertItemSet(b);
   assert.deepEqual(a.counts, b.counts, 'devecocli 不得改变计数');
   assert.equal(a.ok, b.ok);
   assert.match(a.infos[0].message, /未检测到 devecocli/);
   assert.match(b.infos[0].message, /1\.3\.12/);
+});
+
+test('node-home：默认路径下没有 node 只降级 SKIP（item 不消失、计数自洽）', (t) => {
+  const env = makeEnv(t);
+  // 显式清空 NODE_HOME：doctor 会看默认 /usr/bin/node（宿主机事实），故只断言「不升格为 FAIL/WARN」
+  const res = runDoctor([...fullArgs(env), '--json'], env.root, { NODE_HOME: '' });
+  const report = JSON.parse(res.stdout) as ReportRecord;
+  assertItemSet(report);
+  const nodeHome = checkOf(report, 'node-home');
+  assert.ok(nodeHome.status === 'PASS' || nodeHome.status === 'SKIP', 'node-home 只能是 PASS 或 SKIP，实际 ' + nodeHome.status);
+  if (nodeHome.status === 'SKIP') {
+    assert.match(nodeHome.message, /NODE_HOME|node/, 'SKIP 必须说明缺什么');
+    assert.match(String(nodeHome.fix), /NODE_HOME/, 'SKIP 必须给出修法（去哪装）');
+  }
+  assert.equal(res.code, 0);
 });
 
 // ---------------------------------------------------------------------------
