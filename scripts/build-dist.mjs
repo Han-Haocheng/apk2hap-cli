@@ -182,6 +182,12 @@ for (const [from, to] of BIN_REWRITES) {
 mkdirSync(dirname(BIN_TARGET), { recursive: true });
 writeFileSync(BIN_TARGET, bin, 'utf8');
 
+// 工具清单随产物走：dist 形态下 pkgRoot = dist/，cli/tools.ts 与 mcp-server 都按同包根找
+// tools-spec.json；不复制的话安装形态会 fail-closed（清单缺失）。源缺失即报错，不产出半成品。
+const SPEC_SOURCE = join(PKG_ROOT, 'tools-spec.json')
+if (!existsSync(SPEC_SOURCE)) throw new Error('build-dist: 缺少工具清单 ' + SPEC_SOURCE)
+writeFileSync(join(DIST_ROOT, 'tools-spec.json'), readFileSync(SPEC_SOURCE, 'utf8'), 'utf8')
+
 // 构建标识落 dist 根：dist 形态下 dist/bin 的上一级就是 dist，--version 从同目录读它。
 const info = buildInfo();
 writeFileSync(join(DIST_ROOT, 'build-info.json'), JSON.stringify(info, null, 2) + '\n', 'utf8');

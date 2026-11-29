@@ -540,7 +540,7 @@ test('分发器：--list 出现 ui-check 且 description 是用途而不是路�
   const res = spawnSync(process.execPath, [BIN, '--list'], { cwd: REPO_ROOT, encoding: 'utf8', env });
   assert.equal(res.status, 0, '--list 应 exit 0：' + res.stderr);
   const list = JSON.parse(res.stdout) as Array<{ name: string; description: string; file: string }>;
-  assert.equal(list.length, 33, '--list 子命令数应为 33（原 32 + ui-check），实际 ' + list.length);
+  assert.equal(list.length, 34, '--list 子命令数应为 34（原 33 + tools），实际 ' + list.length);
   const entry = list.find((item) => item.name === 'ui-check');
   assert.ok(entry !== undefined, '--list 必须包含 ui-check');
   assert.equal(entry?.file, 'cli/ui-check.ts');

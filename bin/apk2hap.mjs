@@ -13,8 +13,8 @@
  * 本文件不列举命令、不复制任何业务逻辑，只做参数转发。
  *
  * description 解析链（按优先级，逐层兜底，绝不返回路径或空串）：
- *   1. 唯一真源 apk2hap-plugin-kit/tools-spec.json 的 description
- *      （APK2HAP_TOOLS_SPEC 设了就只用它：该路径读不出也不回落兄弟包，避免环境变量静默改掉 --list 输出）
+ *   1. 同包 tools-spec.json（<包根>/tools-spec.json，唯一真源随本包走）的 description
+ *      （APK2HAP_TOOLS_SPEC 设了就只用它：该路径读不出也不回落包内文件，避免环境变量静默改掉 --list 输出）
  *   2. cli/<cmd>.ts 头部注释的第一条说明（前提是它不是拆包留下的 wrapper 标记）
  *   3. wrapper 头注释 `实现位于 src/...` 指向的真实实现文件头部注释
  *   4. 明确兜底文案：说明用途尚未登记并指向 `apk2hap <cmd> --help`
@@ -147,15 +147,15 @@ function readSpec(file) {
 
 /**
  * tools-spec.json 的 name -> description 表。
- * APK2HAP_TOOLS_SPEC 是覆盖而不是「优先尝试」：设了就只读该路径，读不出也返回空表、不回落兄弟包；
- * 未设时行为不变，只认同仓兄弟包。
+ * APK2HAP_TOOLS_SPEC 是覆盖而不是「优先尝试」：设了就只读该路径，读不出也返回空表、不回落包内文件；
+ * 未设时只读同包 <包根>/tools-spec.json（清单真源已随本包走，不再猜兄弟包目录）。
  */
 function specDescriptions() {
   const env = process.env[SPEC_ENV]
   const file =
     typeof env === 'string' && env.trim() !== ''
       ? resolve(env.trim())
-      : resolve(pkgRoot, '..', 'apk2hap-plugin-kit', 'tools-spec.json')
+      : resolve(pkgRoot, 'tools-spec.json')
   return readSpec(file)
 }
 

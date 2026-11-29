@@ -18,6 +18,7 @@
     "templates/",
     "adapters/",
     "skills/",
+    "tools-spec.json",
     "README.md"
   ],
   "repository": {

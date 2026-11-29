@@ -39,7 +39,7 @@
 | 可达 | `apk2hap reachability-probe` | `--project --src --entry --sdk --hvigor [--include-oh-modules] [--strip-signing]` | 全图可达 0；`arktsErrors` 与 `signingErrors` 分列 |
 | 案例语料 | `apk2hap case` | `--case <id|dir> [--cases-dir <dir>] [--list] [--stage all|<名>[,<名>…]] [--digest] [--json] [--continue] [--timeout <ms>]` | `out/case-report.json`（顶层 `casesSource`/`caseDir` + 逐 stage PASS/FAIL/SKIP）；`--digest` 只输出摘要 JSON，不跑 stage、不写 `out/` |
 
-## 其余子命令（`--list` 全量补齐 15 条）
+## 其余子命令（`--list` 全量补齐 16 条）
 
 | 场景 | 命令 | 关键参数 | 产物 |
 |---|---|---|---|
@@ -54,6 +54,7 @@
 | 文档数字一致性 | `apk2hap docs-metrics` | `--case cases/legado --refs <dir> --coverage <json> --check README.md,HANDOFF.md --json --report <path.json>` | canonical JSON（无时间戳，同输入同输出）；rc=1 = `--check` 发现文档数字漂移，输出 file:line + expected/actual |
 | ArkTS 错误分诊 | `apk2hap explain-errors` | `--log <path> --root <dir> --max <n> --rule <glob> --json --report <path>` | 规则 / 位置 / 修法锚点清单（`--json` 不受 `--max` 截断）；有错也 rc=0，2=输入不可解析 |
 | MCP 薄包装 | `apk2hap mcp-server` | `--cwd <dir> --allow <a,b> --timeout <ms>` | 长驻 JSON-RPC over stdio（newline-delimited），前台不返回、不产文件；由 MCP 客户端 spawn |
+| 工具清单门面 | `apk2hap tools` | `--spec`（`--json` 同义，缺省亦然）`--help` | 清单 JSON 原文到 stdout（末尾换行）；DSH 插件靠它走进程边界取清单。清单读不到/非法 exit 1、未知参数 exit 2 |
 | 进度总览 | `apk2hap progress` | `--project <dir> --analyze <path> --pack <path> --case <dir>`（可重复）`--fidelity <path>` | 进度报告（含 stale / unpaired 与全部缺失项）；rc=1 = 读取/JSON 解析失败 |
 | HAP 签名 | `apk2hap sign-hap` | `--hap <path> --profile <p7b> --keystore <p12> --keystore-password <env:VAR / value> --key-alias <a> --key-password <env:VAR / value> --cert <cer> --out <signed.hap> --tool <jar> --java <path>` | 签名后的 HAP；先删旧产物、失败清理半成品，密码支持 `env:VAR` 从环境变量读 |
 | 边界分诊 | `apk2hap triage-boundary` | `--root <dir> --json / --md --out <path> --min-lines <n>`（默认 100）`--top <n>`（默认 8）`--closure-size --verdict <path>` | 代码行边界漏斗报告（只读，报告内路径相对 `--root`；`--closure-size` 为候选抽最小闭包） |
@@ -61,4 +62,4 @@
 | 设备 UI 核查 | `apk2hap ui-check` | `--target <ip:port> --bundle <name>`；`[--hap <pkg.hap> --install]` `[--ability <name>]` `[--routes <routes.json>]` `[--expect <expect.json>]` `[--cold --emulator-instance <n>]` `[--snapshots <dir>]` `[--json] [--report <path>] [--log <path>] [--timeout <ms>] [--hdc <path>] [--hilog-filter <regex>]` | 逐页 dump 组件树 + 截图非全黑 + 动作前后归一化 diff + hilog forbid 命中；fail-closed 逐条给 route/断言名/快照（默认 `out/ui-check/<bundle>`）；exit 0 全 PASS、1 任一 FAIL、2 用法/前置缺失、3 环境不可用 |
 
 - `mcp-server` 虽是 `--list` 里的正式子命令（`apk2hap mcp-server` 可直接跑），形态是长驻服务而非批处理：不在流水线里调用，前台不返回。
-- 上表 15 条 + 上文 18 条 = `--list` 全部 33 条；差异由 `tests/skill-frontmatter.test.ts` 第 9 条在运行时读 `--list` 断言，缺一条即红。
+- 上表 16 条 + 上文 18 条 = `--list` 全部 34 条；差异由 `tests/skill-frontmatter.test.ts` 第 9 条在运行时读 `--list` 断言，缺一条即红。

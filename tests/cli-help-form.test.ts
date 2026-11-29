@@ -33,9 +33,9 @@ function firstLineOf(output: string): string {
 const listed = run(['--list'])
 const commands = JSON.parse(listed.stdout) as { name: string; file: string }[]
 
-test('--list 返回 33 个子命令，且全部由 cli/*.ts 承载', () => {
+test('--list 返回 34 个子命令，且全部由 cli/*.ts 承载', () => {
   assert.equal(listed.status, 0, 'bin/apk2hap.mjs --list 退出码 ' + listed.status + '：' + listed.stderr.trim())
-  assert.equal(commands.length, 33, '--list 子命令数应为 33，实际 ' + commands.length)
+  assert.equal(commands.length, 34, '--list 子命令数应为 34，实际 ' + commands.length)
   for (const command of commands) {
     assert.match(command.file, /^cli\/[^/]+\.ts$/, command.name + ' 的 file 字段不是 cli/*.ts：' + command.file)
   }

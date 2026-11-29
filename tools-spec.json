@@ -1,0 +1,1163 @@
+{
+  "specVersion": 1,
+  "description": "apk2hap CLI 工具清单：MCP 服务器（apk2hap-cli/cli/mcp-server.ts）与 DSH 插件（dsh-apk2hap/index.js）共用的唯一真源。每项 = name + description + cli + args（可选 validate 声明式参数联动校验）。改工具面只改这里。",
+  "cli": {
+    "package": "apk2hap-cli",
+    "invocation": "node <apk2hap-cli>/<cli> [...flags]",
+    "rule": "cli 形如 cli/<x>.ts 用 node 直接跑；scripts/<x>.mjs 同理。一律 argv 数组，不拼 shell。"
+  },
+  "mcp": {
+    "serverName": "apk2hap",
+    "serverVersion": "0.1.0",
+    "textLimitChars": 12000
+  },
+  "dsh": {
+    "pluginId": "dsh-apk2hap",
+    "toolNamePrefix": "apk2hap_",
+    "toolNameRule": "dshName = toolNamePrefix + name.replace(/-/g, '_')"
+  },
+  "tools": [
+    {
+      "name": "doctor",
+      "cli": "cli/doctor.ts",
+      "description": "环境/工程预检：SDK/hvigor/配置/目录逐项 PASS/FAIL/WARN（构建前先跑）",
+      "args": [
+        {
+          "name": "project",
+          "flag": "--project",
+          "type": "string",
+          "description": "鸿蒙工程根目录"
+        },
+        {
+          "name": "sdk",
+          "flag": "--sdk",
+          "type": "string",
+          "description": "OpenHarmony SDK 根（默认 OHOS_BASE_SDK_HOME）"
+        },
+        {
+          "name": "hvigor",
+          "flag": "--hvigor",
+          "type": "string",
+          "description": "hvigor node_modules 目录"
+        },
+        {
+          "name": "case",
+          "flag": "--case",
+          "type": "string",
+          "description": "案例目录（检查 golden/actual）"
+        },
+        {
+          "name": "json",
+          "flag": "--json",
+          "type": "boolean",
+          "description": "输出结构化 JSON"
+        },
+        {
+          "name": "report",
+          "flag": "--report",
+          "type": "string",
+          "description": "把 JSON 报告写到文件"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ]
+    },
+    {
+      "name": "analyze-coupling",
+      "cli": "cli/analyze-coupling.ts",
+      "description": "耦合分诊：统计可自动转写覆盖率（决定值不值得转）",
+      "args": [
+        {
+          "name": "root",
+          "flag": "--root",
+          "type": "string",
+          "description": "源码根目录"
+        },
+        {
+          "name": "lang",
+          "flag": "--lang",
+          "type": "string",
+          "description": "语言 id（jvm/js-ts/dart/c-cpp/swift）"
+        },
+        {
+          "name": "top",
+          "flag": "--top",
+          "type": "number",
+          "description": "模块级耦合率 Top N"
+        },
+        {
+          "name": "json",
+          "flag": "--json",
+          "type": "boolean",
+          "description": "输出结构化 JSON"
+        },
+        {
+          "name": "listLangs",
+          "flag": "--list-langs",
+          "type": "boolean",
+          "description": "列出支持的语言"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ]
+    },
+    {
+      "name": "extract-closure",
+      "cli": "cli/extract-closure.ts",
+      "description": "从 entry 抽 JVM 最小可编译依赖闭包",
+      "args": [
+        {
+          "name": "root",
+          "flag": "--root",
+          "type": "string",
+          "description": "工程根目录",
+          "required": true
+        },
+        {
+          "name": "entry",
+          "flag": "--entry",
+          "type": "string",
+          "description": "闭包入口（.kt/.java）",
+          "required": true
+        },
+        {
+          "name": "lang",
+          "flag": "--lang",
+          "type": "string",
+          "description": "语言适配器（默认 jvm）"
+        },
+        {
+          "name": "out",
+          "flag": "--out",
+          "type": "string",
+          "description": "把 include 文件复制到该目录"
+        },
+        {
+          "name": "report",
+          "flag": "--report",
+          "type": "string",
+          "description": "JSON 报告路径"
+        },
+        {
+          "name": "json",
+          "flag": "--json",
+          "type": "boolean",
+          "description": "输出结构化 JSON"
+        },
+        {
+          "name": "force",
+          "flag": "--force",
+          "type": "boolean",
+          "description": "允许 --out 位于 --root 内（调试用）"
+        },
+        {
+          "name": "noPackageComplete",
+          "flag": "--no-package-complete",
+          "type": "boolean",
+          "description": "不做 package 补全"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ]
+    },
+    {
+      "name": "pack-context",
+      "cli": "cli/pack-context.ts",
+      "description": "生成转写阶段的确定性上下文包（Markdown）",
+      "args": [
+        {
+          "name": "closure",
+          "flag": "--closure",
+          "type": "string",
+          "description": "闭包目录",
+          "required": true
+        },
+        {
+          "name": "lang",
+          "flag": "--lang",
+          "type": "string",
+          "description": "语言适配器（默认 jvm）"
+        },
+        {
+          "name": "out",
+          "flag": "--out",
+          "type": "string",
+          "description": "Markdown 输出路径"
+        },
+        {
+          "name": "maxBytes",
+          "flag": "--max-bytes",
+          "type": "number",
+          "description": "单文件字节上限"
+        },
+        {
+          "name": "exclude",
+          "flag": "--exclude",
+          "type": "strings",
+          "description": "排除 glob，可重复"
+        },
+        {
+          "name": "noMembers",
+          "flag": "--no-members",
+          "type": "boolean",
+          "description": "签名索引只出顶层声明"
+        },
+        {
+          "name": "json",
+          "flag": "--json",
+          "type": "boolean",
+          "description": "输出结构化 JSON"
+        },
+        {
+          "name": "report",
+          "flag": "--report",
+          "type": "string",
+          "description": "JSON 报告路径"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ]
+    },
+    {
+      "name": "gen-golden",
+      "cli": "cli/gen-golden.ts",
+      "description": "golden 生成 + 稳定性门禁（jvm 编译 Kotlin；js-ts 跑 Node harness；两次逐字节比对）",
+      "args": [
+        {
+          "name": "lang",
+          "flag": "--lang",
+          "type": "string",
+          "description": "语言：jvm | js-ts（js-ts 不需要 src，源根=--main 所在目录）",
+          "required": true
+        },
+        {
+          "name": "src",
+          "flag": "--src",
+          "type": "string",
+          "description": "jvm 闭包源码目录（jvm 必填；js-ts 不要传 --src）"
+        },
+        {
+          "name": "main",
+          "flag": "--main",
+          "type": "string",
+          "description": "jvm=Main.kt 路径；js-ts=harness.mjs/.js 路径（缺省时复制骨架并 exit 4）"
+        },
+        {
+          "name": "package",
+          "flag": "--package",
+          "type": "string",
+          "description": "覆盖 Main.kt 里的 package（仅 jvm）"
+        },
+        {
+          "name": "out",
+          "flag": "--out",
+          "type": "string",
+          "description": "输出目录（默认 out/gen-golden）"
+        },
+        {
+          "name": "logs",
+          "flag": "--logs",
+          "type": "string",
+          "description": "日志目录"
+        },
+        {
+          "name": "timeout",
+          "flag": "--timeout",
+          "type": "number",
+          "description": "单次子进程超时 ms"
+        },
+        {
+          "name": "json",
+          "flag": "--json",
+          "type": "boolean",
+          "description": "输出结构化 JSON"
+        },
+        {
+          "name": "report",
+          "flag": "--report",
+          "type": "string",
+          "description": "JSON 报告路径"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ],
+      "validate": [
+        {
+          "kind": "require-arg",
+          "arg": "src",
+          "when": {
+            "lang": "jvm"
+          },
+          "message": "缺少 --src：--lang jvm 需要 --src（Kotlin 闭包目录）"
+        },
+        {
+          "kind": "forbid-arg",
+          "arg": "src",
+          "when": {
+            "lang": "js-ts"
+          },
+          "message": "不能传 --src：--lang js-ts 不需要 --src（harness 自包含，源根=--main 所在目录）"
+        },
+        {
+          "kind": "enum-arg",
+          "arg": "lang",
+          "values": [
+            "jvm",
+            "js-ts"
+          ],
+          "allowAbsent": true,
+          "message": "不支持的 lang：{value}（可选 jvm / js-ts）"
+        }
+      ]
+    },
+    {
+      "name": "verify-fidelity",
+      "cli": "cli/verify-fidelity.ts",
+      "description": "保真度门禁：golden 与 actual 逐项比对（必须 100%）",
+      "args": [
+        {
+          "name": "golden",
+          "flag": "--golden",
+          "type": "string",
+          "description": "golden JSON",
+          "required": true
+        },
+        {
+          "name": "actual",
+          "flag": "--actual",
+          "type": "string",
+          "description": "actual JSON",
+          "required": true
+        },
+        {
+          "name": "key",
+          "flag": "--key",
+          "type": "string",
+          "description": "场景 key 字段名（默认 scenario）"
+        },
+        {
+          "name": "items",
+          "flag": "--items",
+          "type": "string",
+          "description": "页数组字段名（默认 pages）"
+        },
+        {
+          "name": "field",
+          "flag": "--field",
+          "type": "string",
+          "description": "比较字段名（默认 text）"
+        },
+        {
+          "name": "json",
+          "flag": "--json",
+          "type": "boolean",
+          "description": "输出结构化 JSON"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ]
+    },
+    {
+      "name": "adapt-arkts",
+      "cli": "cli/adapt-arkts.ts",
+      "description": "ArkTS 机械适配 codemod（只动类型层）",
+      "args": [
+        {
+          "name": "src",
+          "flag": "--src",
+          "type": "string",
+          "description": "TS 输入目录",
+          "required": true
+        },
+        {
+          "name": "out",
+          "flag": "--out",
+          "type": "string",
+          "description": "输出目录",
+          "required": true
+        },
+        {
+          "name": "ets",
+          "flag": "--ets",
+          "type": "boolean",
+          "description": "输出 .ets 并去掉相对 import 的 .ts 后缀"
+        },
+        {
+          "name": "report",
+          "flag": "--report",
+          "type": "string",
+          "description": "JSON 报告路径"
+        },
+        {
+          "name": "json",
+          "flag": "--json",
+          "type": "boolean",
+          "description": "输出结构化 JSON"
+        },
+        {
+          "name": "failOnResidual",
+          "flag": "--fail-on-residual",
+          "type": "boolean",
+          "description": "有 residual 时 exit 3"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ]
+    },
+    {
+      "name": "diff-gate",
+      "cli": "cli/diff-gate.ts",
+      "description": "适配 diff 门禁：只允许 type-only / import-path 变更",
+      "args": [
+        {
+          "name": "before",
+          "flag": "--before",
+          "type": "string",
+          "description": "变更前目录",
+          "required": true
+        },
+        {
+          "name": "after",
+          "flag": "--after",
+          "type": "string",
+          "description": "变更后目录",
+          "required": true
+        },
+        {
+          "name": "strict",
+          "flag": "--strict",
+          "type": "boolean",
+          "description": "needs-review>0 时 exit 1"
+        },
+        {
+          "name": "max",
+          "flag": "--max",
+          "type": "number",
+          "description": "最多打印条数"
+        },
+        {
+          "name": "json",
+          "flag": "--json",
+          "type": "boolean",
+          "description": "输出结构化 JSON"
+        },
+        {
+          "name": "report",
+          "flag": "--report",
+          "type": "string",
+          "description": "JSON 报告路径"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ]
+    },
+    {
+      "name": "explain-errors",
+      "cli": "cli/explain-errors.ts",
+      "description": "把 ArkTS 错误变成规则/位置/修法锚点清单",
+      "args": [
+        {
+          "name": "log",
+          "flag": "--log",
+          "type": "string",
+          "description": "hvigor 日志或 errors JSON",
+          "required": true
+        },
+        {
+          "name": "root",
+          "flag": "--root",
+          "type": "string",
+          "description": "源码根目录"
+        },
+        {
+          "name": "rule",
+          "flag": "--rule",
+          "type": "string",
+          "description": "按规则过滤（支持 *）"
+        },
+        {
+          "name": "max",
+          "flag": "--max",
+          "type": "number",
+          "description": "最多打印条数"
+        },
+        {
+          "name": "json",
+          "flag": "--json",
+          "type": "boolean",
+          "description": "输出结构化 JSON"
+        },
+        {
+          "name": "report",
+          "flag": "--report",
+          "type": "string",
+          "description": "JSON 报告路径"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ]
+    },
+    {
+      "name": "lint-arkts",
+      "cli": "cli/lint-arkts.ts",
+      "description": "在工程内构建并把 ArkTS 错误按规则分类",
+      "args": [
+        {
+          "name": "project",
+          "flag": "--project",
+          "type": "string",
+          "description": "鸿蒙工程目录",
+          "required": true
+        },
+        {
+          "name": "sdk",
+          "flag": "--sdk",
+          "type": "string",
+          "description": "OpenHarmony SDK 根"
+        },
+        {
+          "name": "hvigor",
+          "flag": "--hvigor",
+          "type": "string",
+          "description": "hvigor node_modules 目录"
+        },
+        {
+          "name": "log",
+          "flag": "--log",
+          "type": "string",
+          "description": "日志输出路径"
+        },
+        {
+          "name": "logInProject",
+          "flag": "--log-in-project",
+          "type": "boolean",
+          "description": "日志写工程内 .arkts-lint.log"
+        },
+        {
+          "name": "noClean",
+          "flag": "--no-clean",
+          "type": "boolean",
+          "description": "不清理构建产物"
+        },
+        {
+          "name": "json",
+          "flag": "--json",
+          "type": "boolean",
+          "description": "输出结构化 JSON"
+        },
+        {
+          "name": "report",
+          "flag": "--report",
+          "type": "string",
+          "description": "JSON 报告路径"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ]
+    },
+    {
+      "name": "reachability-probe",
+      "cli": "cli/reachability-probe.ts",
+      "description": "全量可达性门禁：临时副本注入探针后构建",
+      "args": [
+        {
+          "name": "project",
+          "flag": "--project",
+          "type": "string",
+          "description": "鸿蒙工程目录",
+          "required": true
+        },
+        {
+          "name": "sdk",
+          "flag": "--sdk",
+          "type": "string",
+          "description": "OpenHarmony SDK 根"
+        },
+        {
+          "name": "hvigor",
+          "flag": "--hvigor",
+          "type": "string",
+          "description": "hvigor node_modules 目录"
+        },
+        {
+          "name": "src",
+          "flag": "--src",
+          "type": "string",
+          "description": "工程内 .ets 根（默认 entry/src/main/ets）"
+        },
+        {
+          "name": "entry",
+          "flag": "--entry",
+          "type": "string",
+          "description": "入口页（默认 pages/Index.ets）"
+        },
+        {
+          "name": "keep",
+          "flag": "--keep",
+          "type": "boolean",
+          "description": "保留临时副本"
+        },
+        {
+          "name": "json",
+          "flag": "--json",
+          "type": "boolean",
+          "description": "输出结构化 JSON"
+        },
+        {
+          "name": "report",
+          "flag": "--report",
+          "type": "string",
+          "description": "JSON 报告路径"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ]
+    },
+    {
+      "name": "build-hap",
+      "cli": "cli/build-hap.ts",
+      "description": "构建 HAP（不签名；BUILD SUCCESSFUL 即通过）",
+      "args": [
+        {
+          "name": "project",
+          "flag": "--project",
+          "type": "string",
+          "description": "鸿蒙工程目录",
+          "required": true
+        },
+        {
+          "name": "mode",
+          "flag": "--mode",
+          "type": "string",
+          "description": "debug/release"
+        },
+        {
+          "name": "sdk",
+          "flag": "--sdk",
+          "type": "string",
+          "description": "OpenHarmony SDK 根"
+        },
+        {
+          "name": "hvigor",
+          "flag": "--hvigor",
+          "type": "string",
+          "description": "hvigor node_modules 目录"
+        },
+        {
+          "name": "log",
+          "flag": "--log",
+          "type": "string",
+          "description": "构建日志路径"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ]
+    },
+    {
+      "name": "device-test",
+      "cli": "cli/device-test.ts",
+      "description": "真机检查/安装/启动：check/install/launch/hilog/screenshot；install 失败按 errorCode 给 AGC 修法，不绕过签名",
+      "args": [
+        {
+          "name": "target",
+          "flag": "--target",
+          "type": "string",
+          "description": "真机地址（ip:port，hdc tconn 用）",
+          "required": true
+        },
+        {
+          "name": "hap",
+          "flag": "--hap",
+          "type": "string",
+          "description": "要安装的 .hap（必须与 install 同用）"
+        },
+        {
+          "name": "install",
+          "flag": "--install",
+          "type": "boolean",
+          "description": "执行 hdc install -r；失败解析错误码并给官方修法"
+        },
+        {
+          "name": "bundle",
+          "flag": "--bundle",
+          "type": "string",
+          "description": "启动的 bundleName（给了才 launch）"
+        },
+        {
+          "name": "ability",
+          "flag": "--ability",
+          "type": "string",
+          "description": "启动的 abilityName（默认 EntryAbility）"
+        },
+        {
+          "name": "check",
+          "flag": "--check",
+          "type": "boolean",
+          "description": "只检查连接与系统信息（不安装、不启动）"
+        },
+        {
+          "name": "screenshot",
+          "flag": "--screenshot",
+          "type": "string",
+          "description": "截图保存到本地路径"
+        },
+        {
+          "name": "hilogFilter",
+          "flag": "--hilog-filter",
+          "type": "string",
+          "description": "在内置过滤之外追加 hilog 正则"
+        },
+        {
+          "name": "hdc",
+          "flag": "--hdc",
+          "type": "string",
+          "description": "hdc 可执行文件（默认 $HDC > SDK toolchains > PATH）"
+        },
+        {
+          "name": "log",
+          "flag": "--log",
+          "type": "string",
+          "description": "命令日志路径（默认 out/logs/device-test.log）"
+        },
+        {
+          "name": "timeout",
+          "flag": "--timeout",
+          "type": "number",
+          "description": "单条 hdc 命令超时 ms（默认 60000，0=不超时）"
+        },
+        {
+          "name": "json",
+          "flag": "--json",
+          "type": "boolean",
+          "description": "输出结构化 JSON"
+        },
+        {
+          "name": "report",
+          "flag": "--report",
+          "type": "string",
+          "description": "JSON 报告路径"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ]
+    },
+    {
+      "name": "port",
+      "cli": "cli/port.ts",
+      "description": "门禁编排器：一条命令按序跑流水线阶段，日志落盘 + 报告 JSON",
+      "args": [
+        {
+          "name": "project",
+          "flag": "--project",
+          "type": "string",
+          "description": "鸿蒙工程目录"
+        },
+        {
+          "name": "case",
+          "flag": "--case",
+          "type": "string",
+          "description": "案例目录（fidelity）"
+        },
+        {
+          "name": "src",
+          "flag": "--src",
+          "type": "string",
+          "description": "上游源码目录（analyze）"
+        },
+        {
+          "name": "adaptSrc",
+          "flag": "--adapt-src",
+          "type": "string",
+          "description": "adapt 输入目录（默认 --src）"
+        },
+        {
+          "name": "adapted",
+          "flag": "--adapted",
+          "type": "string",
+          "description": "adapt 输出目录"
+        },
+        {
+          "name": "actual",
+          "flag": "--actual",
+          "type": "string",
+          "description": "fidelity 的 actual JSON"
+        },
+        {
+          "name": "sdk",
+          "flag": "--sdk",
+          "type": "string",
+          "description": "OpenHarmony SDK 根"
+        },
+        {
+          "name": "hvigor",
+          "flag": "--hvigor",
+          "type": "string",
+          "description": "hvigor node_modules 目录"
+        },
+        {
+          "name": "stages",
+          "flag": "--stages",
+          "type": "string",
+          "description": "阶段子集（analyze,adapt,diff,fidelity,lint,reach,build|all）"
+        },
+        {
+          "name": "report",
+          "flag": "--report",
+          "type": "string",
+          "description": "JSON 报告路径"
+        },
+        {
+          "name": "logs",
+          "flag": "--logs",
+          "type": "string",
+          "description": "日志目录"
+        },
+        {
+          "name": "mode",
+          "flag": "--mode",
+          "type": "string",
+          "description": "build 模式 debug/release"
+        },
+        {
+          "name": "timeout",
+          "flag": "--timeout",
+          "type": "number",
+          "description": "单阶段超时 ms"
+        },
+        {
+          "name": "lang",
+          "flag": "--lang",
+          "type": "string",
+          "description": "analyze 的语言 id"
+        },
+        {
+          "name": "etsSrc",
+          "flag": "--ets-src",
+          "type": "string",
+          "description": "reach 的工程内 .ets 根"
+        },
+        {
+          "name": "entry",
+          "flag": "--entry",
+          "type": "string",
+          "description": "reach 的入口页"
+        },
+        {
+          "name": "json",
+          "flag": "--json",
+          "type": "boolean",
+          "description": "输出结构化 JSON"
+        },
+        {
+          "name": "continue",
+          "flag": "--continue",
+          "type": "boolean",
+          "description": "FAIL 后继续跑后续阶段"
+        },
+        {
+          "name": "strictDiff",
+          "flag": "--strict-diff",
+          "type": "boolean",
+          "description": "diff 阶段 WARN 视为 FAIL"
+        },
+        {
+          "name": "allowResiduals",
+          "flag": "--allow-residuals",
+          "type": "boolean",
+          "description": "adapt 允许 residual>0 仍 PASS"
+        },
+        {
+          "name": "noEts",
+          "flag": "--no-ets",
+          "type": "boolean",
+          "description": "adapt 输出保持 .ts"
+        },
+        {
+          "name": "noReplay",
+          "flag": "--no-replay",
+          "type": "boolean",
+          "description": "fidelity 不尝试 replay.ts 重放"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ]
+    },
+    {
+      "name": "docs-metrics",
+      "cli": "cli/docs-metrics.ts",
+      "description": "canonical metrics + 文档数字一致性检查",
+      "args": [
+        {
+          "name": "case",
+          "flag": "--case",
+          "type": "string",
+          "description": "案例目录",
+          "required": true
+        },
+        {
+          "name": "refs",
+          "flag": "--refs",
+          "type": "string",
+          "description": "外部证据根目录"
+        },
+        {
+          "name": "coverage",
+          "flag": "--coverage",
+          "type": "string",
+          "description": "analyze-coupling --json 输出"
+        },
+        {
+          "name": "check",
+          "flag": "--check",
+          "type": "string",
+          "description": "逗号分隔的文档列表"
+        },
+        {
+          "name": "json",
+          "flag": "--json",
+          "type": "boolean",
+          "description": "输出结构化 JSON"
+        },
+        {
+          "name": "report",
+          "flag": "--report",
+          "type": "string",
+          "description": "JSON 报告路径"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ]
+    },
+    {
+      "name": "stage-case",
+      "cli": "scripts/stage-case.mjs",
+      "description": "把外部证据（.refs 里的 TS 产物）复制进工作区并校验 sha256",
+      "args": [
+        {
+          "name": "refs",
+          "flag": "--refs",
+          "type": "string",
+          "description": "外部证据根目录"
+        },
+        {
+          "name": "case",
+          "flag": "--case",
+          "type": "string",
+          "description": "案例目录"
+        },
+        {
+          "name": "dest",
+          "flag": "--dest",
+          "type": "string",
+          "description": "复制目标（默认 <case>/ts）"
+        },
+        {
+          "name": "check",
+          "flag": "--check",
+          "type": "boolean",
+          "description": "只校验，不复制"
+        },
+        {
+          "name": "json",
+          "flag": "--json",
+          "type": "boolean",
+          "description": "输出结构化 JSON"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ]
+    },
+    {
+      "name": "acceptance",
+      "cli": "scripts/acceptance.mjs",
+      "description": "端到端验收：stage/golden/replay/adapt/arkts-gate 一条命令回归",
+      "args": [
+        {
+          "name": "refs",
+          "flag": "--refs",
+          "type": "string",
+          "description": "外部证据根目录"
+        },
+        {
+          "name": "sdk",
+          "flag": "--sdk",
+          "type": "string",
+          "description": "OpenHarmony SDK 根"
+        },
+        {
+          "name": "hvigor",
+          "flag": "--hvigor",
+          "type": "string",
+          "description": "hvigor node_modules 目录"
+        },
+        {
+          "name": "out",
+          "flag": "--out",
+          "type": "string",
+          "description": "输出目录（默认 out/acceptance）"
+        },
+        {
+          "name": "json",
+          "flag": "--json",
+          "type": "boolean",
+          "description": "输出结构化 JSON"
+        },
+        {
+          "name": "skipBuild",
+          "flag": "--skip-build",
+          "type": "boolean",
+          "description": "跳过 arkts-gate"
+        },
+        {
+          "name": "keep",
+          "flag": "--keep",
+          "type": "boolean",
+          "description": "保留工程副本"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ]
+    },
+    {
+      "name": "arkts_query",
+      "cli": "cli/arkts-query.ts",
+      "description": "本地查询 ArkTS/HarmonyOS API 声明、ArkTS 规则、Android 等价映射（版本化索引；不联网）",
+      "args": [
+        {
+          "name": "query",
+          "flag": "--query",
+          "type": "string",
+          "description": "关键词：exact > prefix > 子串（api 搜 name/module/signature/doc；rule 搜 id/title/meaning/fix；android 搜 android/harmony）"
+        },
+        {
+          "name": "kind",
+          "flag": "--kind",
+          "type": "string",
+          "description": "限定类型：api | rule | android | all（默认 all）"
+        },
+        {
+          "name": "module",
+          "flag": "--module",
+          "type": "string",
+          "description": "只查某个 module（如 @ohos.data.relationalStore，也接受子串）"
+        },
+        {
+          "name": "limit",
+          "flag": "--limit",
+          "type": "number",
+          "description": "最多返回条数（默认 20，上限 200）"
+        },
+        {
+          "name": "android",
+          "flag": "--android",
+          "type": "string",
+          "description": "Android → Harmony 等价映射查询（如 RoomDatabase）"
+        },
+        {
+          "name": "rule",
+          "flag": "--rule",
+          "type": "string",
+          "description": "ArkTS 规则查询（如 arkts-no-as-const）"
+        },
+        {
+          "name": "sdk",
+          "flag": "--sdk",
+          "type": "string",
+          "description": "OpenHarmony SDK 根（默认 $OHOS_BASE_SDK_HOME）"
+        },
+        {
+          "name": "index",
+          "flag": "--index",
+          "type": "string",
+          "description": "索引目录（默认 out/arkts-index；缺失时自动构建）"
+        },
+        {
+          "name": "project",
+          "flag": "--project",
+          "type": "string",
+          "description": "鸿蒙工程根：版本守卫（compileSdkVersion 必须与 SDK platformVersion 一致）"
+        },
+        {
+          "name": "json",
+          "flag": "--json",
+          "type": "boolean",
+          "description": "输出结构化 JSON"
+        },
+        {
+          "name": "help",
+          "flag": "--help",
+          "type": "boolean",
+          "description": "打印该 CLI 的帮助后退出"
+        }
+      ]
+    }
+  ]
+}

@@ -65,10 +65,11 @@ const DEFAULT_TIMEOUT_MS = 600000;
 // 工具清单：唯一真源
 // ---------------------------------------------------------------------------
 //
-// 工具定义（名字 / 描述 / 对应 CLI / 参数 / 参数联动规则）不再写在本文件里，而是读
-// apk2hap-plugin-kit/tools-spec.json —— DSH 插件（dsh-apk2hap/index.js）读的是同一份。
-// 本文件只保留「怎么把清单喂给 MCP 协议」。改工具面 = 改那份 JSON；两处是否漂移由
-// tests/spec-alignment.test.ts 断言：spec 的工具名集合 == tools/list 的名字集合。
+// 工具定义（名字 / 描述 / 对应 CLI / 参数 / 参数联动规则）不再写在本文件里，而是读同包
+// <包根>/tools-spec.json（唯一真源随 CLI 走）—— DSH 插件（dsh-apk2hap）通过进程边界
+// `apk2hap tools --spec` 读的是同一份。本文件只保留「怎么把清单喂给 MCP 协议」。
+// 改工具面 = 改那份 JSON；两处是否漂移由 tests/spec-alignment.test.ts 断言：
+// spec 的工具名集合 == tools/list 的名字集合。
 
 const SPEC_ENV = 'APK2HAP_TOOLS_SPEC';
 const ARG_TYPES = ['string', 'number', 'boolean', 'strings'];
@@ -85,13 +86,15 @@ function asStringField(value: unknown, what: string): string {
   return value;
 }
 
-/** 清单路径：APK2HAP_TOOLS_SPEC > 同级 workspace 包 apk2hap-plugin-kit/tools-spec.json。 */
+/**
+ * 清单路径：APK2HAP_TOOLS_SPEC（覆盖，测试注入口）> 同包 <包根>/tools-spec.json。
+ * 不再猜同级 workspace 包目录：清单真源随本包走，拆仓后兄弟目录不一定存在；
+ * 设了 APK2HAP_TOOLS_SPEC 就只读它（读不出直接报错，不静默回落）。
+ */
 function specCandidates(): string[] {
-  const candidates: string[] = [];
   const env = process.env[SPEC_ENV];
-  if (typeof env === 'string' && env.trim() !== '') candidates.push(resolve(env.trim()));
-  candidates.push(resolve(repoRoot, '..', 'apk2hap-plugin-kit', 'tools-spec.json'));
-  return candidates;
+  if (typeof env === 'string' && env.trim() !== '') return [resolve(env.trim())];
+  return [resolve(repoRoot, 'tools-spec.json')];
 }
 
 function readSpecFile(): RawSpecFile {
@@ -110,7 +113,7 @@ function readSpecFile(): RawSpecFile {
       failUsage('工具清单不是合法 JSON：' + candidate + '（' + (error instanceof Error ? error.message : String(error)) + '）');
     }
   }
-  failUsage('工具清单缺失（唯一真源 apk2hap-plugin-kit/tools-spec.json）；已尝试：' + tried.join(' → ') + '；可用 ' + SPEC_ENV + ' 显式指定');
+  failUsage('工具清单缺失（同包 tools-spec.json）；已尝试：' + tried.join(' → ') + '；可用 ' + SPEC_ENV + ' 显式指定');
 }
 
 function normalizeRule(raw: unknown, toolName: string, argNames: Set<string>): ValidateRule {

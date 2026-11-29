@@ -1,5 +1,5 @@
 /**
- * 工具清单（apk2hap-plugin-kit/tools-spec.json）与 MCP 服务器（cli/mcp-server.ts）的一致性门禁。
+ * 工具清单（apk2hap-cli/tools-spec.json，同包）与 MCP 服务器（cli/mcp-server.ts）的一致性门禁。
  *
  * 这是「唯一真源」的守护测试：清单改名/加参数/删工具而 mcp-server 没跟上，或反过来，
  * 这里必须红。断言三件事：
@@ -18,7 +18,7 @@ const cliRoot = fileURLToPath(new URL('..', import.meta.url));
 const serverScript = join(cliRoot, 'cli', 'mcp-server.ts');
 const specPath = process.env['APK2HAP_TOOLS_SPEC'] !== undefined && process.env['APK2HAP_TOOLS_SPEC'].trim() !== ''
   ? process.env['APK2HAP_TOOLS_SPEC'].trim()
-  : join(cliRoot, '..', 'apk2hap-plugin-kit', 'tools-spec.json');
+  : join(cliRoot, 'tools-spec.json');
 
 interface SpecArg {
   name: string;

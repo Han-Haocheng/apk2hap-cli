@@ -4,11 +4,11 @@
  * 背景（2026-11-26）：git 元数据、文档与仓库级公共文件（README.md / README.zh-CN.md /
  * AGENTS.md / HANDOFF.md / LICENSE / THIRD_PARTY_LICENSES / docs/）已提到项目根，
  * 代码留在 apk2hap/。原先「相对代码包写死 ../.. 」的路径在拆包（apk2hap-cli /
- * apk2hap-plugin-kit / dsh-apk2hap）后会全部失效，统一从这里取：
+ * dsh-apk2hap 两个包）后会全部失效，统一从这里取：
  *
  *   codeRoot()    代码包根：含 package.json，且同目录有 cli/ 或 src/，或 package.json
  *                 自带 harmonySupportRole 标记（插件包没有 cli//src/，见下）（当前 = apk2hap/；
- *                 拆包后 = apk2hap-cli / apk2hap-plugin-kit / dsh-apk2hap 各自的根）
+ *                 拆包后 = apk2hap-cli / dsh-apk2hap 各自的根）
  *   projectRoot() projectRoot = codeRoot() 的父目录（当前 = /mnt/d/Project/harmony-support）
  *   docRoot()     projectRoot()/docs
  *
@@ -32,7 +32,11 @@ function envOverride(name: string): string | null {
   return value === undefined || value.trim() === '' ? null : resolve(value.trim());
 }
 
-/** package.json 里的「本包是什么角色」标记字段（拆包后的插件包靠它被认出来）。 */
+/**
+ * package.json 里的「本包是什么角色」标记字段，是包根识别里唯一与「包身份」相关的依据：
+ * apk2hap-cli 声明 "cli"、dsh-apk2hap 声明 "dsh-plugin"。这里只认字段、不写死任何包目录名，
+ * 所以新增/改名/删减 workspace 包都不需要改本节代码。
+ */
 const ROLE_FIELD = 'harmonySupportRole';
 
 /** 读 package.json 里的角色标记：读不到/坏 JSON/空值一律当作「没有标记」，绝不抛。 */

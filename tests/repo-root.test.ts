@@ -1,9 +1,10 @@
 /**
  * src/repo-root.ts 的包根识别单测。
  *
- * 覆盖拆分后新出现的形态：插件包（apk2hap-plugin-kit / dsh-apk2hap）只有 package.json + index.js，
- * 既没有 cli/ 也没有 src/，靠 package.json 的 harmonySupportRole 被认成包根；
- * 同时守住旧行为（cli/ 或 src/ 优先、无 package.json 不算、坏 JSON 不抛）。
+ * 覆盖拆分后的两种包形态：CLI 包（apk2hap-cli，有 cli/ 与 src/）与插件包（dsh-apk2hap，有 src/，
+ * 并在 package.json 里声明 harmonySupportRole）；另用合成目录守住「既没有 cli/ 也没有 src/、
+ * 只靠 harmonySupportRole 被认成包根」的插件包形态，以及旧行为（cli/ 或 src/ 优先、无 package.json
+ * 不算、坏 JSON 不抛）。
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -46,7 +47,7 @@ test('只有 package.json（无 cli/src）不是包根', () => {
 });
 
 test('package.json 声明 harmonySupportRole 即认作包根（插件包形态）', () => {
-  const dir = fixture({ 'package.json': '{"name":"kit","harmonySupportRole":"plugin-kit"}', 'index.js': 'export {}' });
+  const dir = fixture({ 'package.json': '{"name":"dsh-plugin-demo","harmonySupportRole":"dsh-plugin"}', 'index.js': 'export {}' });
   try {
     assert.equal(isCodeRootDir(dir), true);
   } finally {
@@ -75,10 +76,9 @@ test('没有 package.json 时，即使有 cli/ 也不是包根', () => {
   }
 });
 
-test('真实仓库：三个包根都被认出，项目根与 docs 不是', () => {
+test('真实仓库：两个包根都被认出，项目根与 docs 不是', () => {
   assert.equal(isCodeRootDir(cliRoot), true, 'apk2hap-cli：有 cli/ 与 src/');
-  assert.equal(isCodeRootDir(join(projectRoot, 'apk2hap-plugin-kit')), true, 'apk2hap-plugin-kit：只有 src/ + 标记');
-  assert.equal(isCodeRootDir(join(projectRoot, 'dsh-apk2hap')), true, 'dsh-apk2hap：无 cli//src/，只有标记');
+  assert.equal(isCodeRootDir(join(projectRoot, 'dsh-apk2hap')), true, 'dsh-apk2hap：有 src/ 与 harmonySupportRole 标记');
   assert.equal(isCodeRootDir(projectRoot), false, '项目根只是容器，不是包根');
   assert.equal(isCodeRootDir(join(projectRoot, 'docs')), false);
 });
