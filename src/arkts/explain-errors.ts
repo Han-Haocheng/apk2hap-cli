@@ -3,7 +3,7 @@
  * ArkTS 错误解释器：把 lint / reachability-probe 的产物变成确定性可读清单。
  *
  * 用法：
- *   node cli/explain-errors.ts --log <hvigor.log|errors.json> --root <ets-root>
+ *   apk2hap explain-errors --log <hvigor.log|errors.json> --root <ets-root>
  *        [--max 20] [--rule arkts-*] [--json] [--report <path>]
  *
  * 两种输入（自动识别）：ArkTS 错误 JSON（[{code,file,line,col}]）或 hvigor 日志
@@ -30,8 +30,9 @@ const WARN_FILE = /ArkTS:WARN File:\s+(.+?):(\d+):(\d+)\s*$/;
 
 const USAGE = [
   '用法：',
-  '  node cli/explain-errors.ts --log <hvigor.log|errors.json> [--root <ets-root>]',
+  '  apk2hap explain-errors --log <hvigor.log|errors.json> [--root <ets-root>]',
   '       [--max 20] [--rule arkts-*] [--json] [--report <path>]',
+  '  源码树：node cli/explain-errors.ts …（参数同上）',
   '',
   '把 ArkTS 错误变成「规则 / file:line:col / 源码片段 / 修法锚点」清单。',
   '',
@@ -82,7 +83,7 @@ function errorMessage(error: unknown): string {
 
 function failUsage(message: string): never {
   console.error('explain-errors: ' + message);
-  console.error('用法见：node cli/explain-errors.ts --help');
+  console.error('用法见：apk2hap explain-errors --help');
   process.exit(2);
 }
 

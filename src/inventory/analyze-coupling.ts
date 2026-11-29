@@ -10,8 +10,8 @@
  * 分母仍是全部行数，所以「可自动转写 %」与旧口径可直接对比。
  *
  * 用法：
- *   node cli/analyze-coupling.ts --root <dir> [--lang jvm|js-ts|dart|c-cpp|swift] [--json] [--top 15]
- *   node cli/analyze-coupling.ts --list-langs
+ *   apk2hap analyze-coupling --root <dir> [--lang jvm|js-ts|dart|c-cpp|swift] [--json] [--top 15]
+ *   apk2hap analyze-coupling --list-langs
  *
  * 不给 --lang 时按扩展名自动识别（混合工程会按文件各自归属统计）。
  */
@@ -39,8 +39,9 @@ const LANGS = JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, Lan
 
 const USAGE = [
   '用法：',
-  '  node cli/analyze-coupling.ts --root <dir> [--lang <id>] [--json] [--top 15]',
-  '  node cli/analyze-coupling.ts --list-langs',
+  '  apk2hap analyze-coupling --root <dir> [--lang <id>] [--json] [--top 15]',
+  '  apk2hap analyze-coupling --list-langs',
+  '  源码树：node cli/analyze-coupling.ts …（参数同上）',
   '',
   '分诊：统计源码中「未耦合原平台」的代码占比，决定值不值得走自动转写流水线。',
   '不给 --lang 时按扩展名自动识别（混合工程按文件各自归属统计）。',
@@ -85,7 +86,7 @@ const BOOL_OPTS = new Set(['json', 'list-langs', 'help', 'scoped', 'ignore-gitig
 
 function failUsage(message: string): never {
   console.error('analyze-coupling: ' + message);
-  console.error('用法见：node cli/analyze-coupling.ts --help');
+  console.error('用法见：apk2hap analyze-coupling --help');
   process.exit(2);
 }
 

@@ -12,7 +12,7 @@
  * 许可证与风险。映射只来自内置离线表 + rules/android-equivalence.json，**不联网、不编造**。
  *
  * 用法：
- *   node cli/dependency-advisor.ts --root <android 工程> [--out <dir>] [--json] [--md] [--help]
+ *   apk2hap dependency-advisor --root <android 工程> [--out <dir>] [--json] [--md] [--help]
  *
  * 退出码：0 = 成功；1 = 扫描/写入失败；2 = 用法错误。
  * 确定性：依赖/证据/文件列表全部排序；无时间戳/随机数；源码只读不修改。
@@ -1727,7 +1727,8 @@ function renderHuman(worklist: Worklist): string {
 const USAGE = [
   'dependency-advisor —— Android 依赖/API 替换 advisor（离线、纯确定性、零 AI）',
   '',
-  '用法：node cli/dependency-advisor.ts --root <android 工程> [--out <dir>] [--json|--md] [--help]',
+  '用法：apk2hap dependency-advisor --root <android 工程> [--out <dir>] [--json|--md] [--help]',
+  '  源码树：node cli/dependency-advisor.ts …（参数同上）',
   '',
   '  --root <dir>   要扫描的 Android 工程根目录（build.gradle/.kts、gradle/libs.versions.toml、.kt/.java）',
   '  --out <dir>    输出目录，默认 out/dependency-advisor；写 dependency-worklist.json 与 .md',

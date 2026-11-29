@@ -4,9 +4,9 @@
  * 对应流水线 ② 之后的转写准备步骤（读数从「闭包源码」降到「索引 + 标记 + 规则」）。
  *
  * 用法：
- *   node cli/pack-context.ts --closure <dir> [--lang jvm] [--out out/context.md]
+ *   apk2hap pack-context --closure <dir> [--lang jvm] [--out out/context.md]
  *        [--max-bytes 200000] [--exclude <glob>]... [--json] [--report <path>]
- *   node cli/pack-context.ts --help
+ *   apk2hap pack-context --help
  *
  * 生成内容（Markdown）：
  *   文件清单 + 行数 / 顶层导出签名索引（class/interface/object/enum/data class/typealias/顶层 fun/val，不带函数体；
@@ -994,8 +994,9 @@ const USAGE = [
   'pack-context —— 生成「语义转写」阶段的确定性上下文包（流水线 ② 之后）',
   '',
   '用法：',
-  '  node cli/pack-context.ts --closure <dir> [--lang jvm] [--out out/context.md]',
+  '  apk2hap pack-context --closure <dir> [--lang jvm] [--out out/context.md]',
   '       [--max-bytes 200000] [--exclude <glob>]... [--json] [--report <path>]',
+  '  源码树：node cli/pack-context.ts …（参数同上）',
   '',
   '参数：',
   '  --closure <dir>    必填，闭包目录（通常是 extract-closure --out 的产物）',
@@ -1028,7 +1029,7 @@ const USAGE = [
   '确定性：同参数两次运行逐字节相同；内容不含时间戳、绝对路径、--out 路径。',
   '',
   '示例：',
-  '  node cli/pack-context.ts --closure out/closure/src --exclude Main.kt \\',
+  '  apk2hap pack-context --closure out/closure/src --exclude Main.kt \\',
   '       --out out/context.md --report out/context.json',
 ].join('\n');
 

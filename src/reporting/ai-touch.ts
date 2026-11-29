@@ -24,9 +24,10 @@ type SourceName = (typeof SOURCES)[number];
 
 const USAGE = [
   '用法：',
-  '  node cli/ai-touch.ts [--transcription <task.json>]... [--deps <worklist.json>]...',
+  '  apk2hap ai-touch [--transcription <task.json>]... [--deps <worklist.json>]...',
   '       [--resource <report.json>]... [--ui <mapping.json>]...',
   '       [--out <dir>] [--json] [--md] [--help]',
+  '  源码树：node cli/ai-touch.ts …（参数同上）',
   '',
   '从 transcribe-pack / dependency-advisor / resource-map / ui-mapping 报告计算：',
   '  deterministicLines（auto/自动生成）、agentLines（agentSlots+manualPoints+agentActions+manual deps usageLines）、',
@@ -76,7 +77,7 @@ function errorMessage(error: unknown): string {
 
 function failUsage(message: string): never {
   console.error('ai-touch: ' + message);
-  console.error('用法见：node cli/ai-touch.ts --help');
+  console.error('用法见：apk2hap ai-touch --help');
   process.exit(EXIT_USAGE);
 }
 

@@ -130,10 +130,11 @@ const PLACEHOLDER = /\$\{([a-z]+)\}/g;
 
 const USAGE = [
   '用法：',
-  '  node cli/case.ts --case <id|dir> [--stage all|<name>[,<name>...]]',
+  '  apk2hap case --case <id|dir> [--stage all|<name>[,<name>...]]',
   '                   [--cases-dir <dir>] [--list] [--digest] [--json] [--report <path.json>] [--update]',
   '                   [--refs <dir>] [--sdk <p>] [--hvigor <p>] [--device <ip:port>]',
   '                   [--continue] [--timeout <ms>] [--case-arg <arg>]... [--help]',
+  '  源码树：node cli/case.ts …（参数同上）',
   '',
   '  --case <id|dir>   案例 id（如 js-ts）或含 case.json 的目录；解析顺序：',
   '                    绝对路径 → --cases-dir/$APK2HAP_CASES_DIR → <cwd>/cases/ → <cwd>/ → 工具自带 cases/',
@@ -254,7 +255,7 @@ const BOOL_OPTS = new Set(['list', 'json', 'update', 'continue', 'help', 'digest
 
 function failUsage(message: string): never {
   console.error('case: ' + message);
-  console.error('用法见：node cli/case.ts --help');
+  console.error('用法见：apk2hap case --help');
   process.exit(EXIT_USAGE);
 }
 

@@ -13,7 +13,7 @@
  *                   只在一边存在的文件（新增/删除）也算 needs-review。
  *
  * 用法：
- *   node cli/diff-gate.ts --before <dir> --after <dir> [--json] [--report <path>] [--max 20] [--strict]
+ *   apk2hap diff-gate --before <dir> --after <dir> [--json] [--report <path>] [--max 20] [--strict]
  *
  *   --before <dir>   适配前目录（例如 .refs/arkts-adapt-baseline）
  *   --after <dir>    适配后目录（例如 out/adapt 或 .refs/pag-exp/ts）
@@ -67,8 +67,9 @@ const USAGE = [
   'diff-gate —— 适配「只动类型层」的告警门禁（自实现行级 diff，零依赖）',
   '',
   '用法：',
-  '  node cli/diff-gate.ts --before <dir> --after <dir> [--json] [--report <path>]',
+  '  apk2hap diff-gate --before <dir> --after <dir> [--json] [--report <path>]',
   '                       [--max 20] [--strict]',
+  '  源码树：node cli/diff-gate.ts …（参数同上）',
   '',
   '参数：',
   '  --before <dir>   适配前目录（如 .refs/arkts-adapt-baseline）',

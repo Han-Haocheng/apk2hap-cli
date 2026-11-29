@@ -16,7 +16,7 @@
  *     inline 对象类型 / 字面量推断 / 带方法的对象字面量不在这里做（见 cases/js-ts-yoga/arkts-fix.mjs 的案例专用做法）。
  *
  * 用法：
- *   node cli/arkts-fix.ts --src <adapt 产物目录> --out <修复后目录> [--json] [--report <path>]
+ *   apk2hap arkts-fix --src <adapt 产物目录> --out <修复后目录> [--json] [--report <path>]
  *        [--dry-run] [--no-obj-type-alias] [--help]
  *
  * 参数：
@@ -45,8 +45,9 @@ const BOOL_OPTS = new Set(['json', 'dry-run', 'no-obj-type-alias', 'help']);
 
 const USAGE = [
   '用法：',
-  '  node cli/arkts-fix.ts --src <adapt 产物目录> --out <修复后目录> [--json] [--report <path>]',
+  '  apk2hap arkts-fix --src <adapt 产物目录> --out <修复后目录> [--json] [--report <path>]',
   '       [--dry-run] [--no-obj-type-alias] [--help]',
+  '  源码树：node cli/arkts-fix.ts …（参数同上）',
   '',
   '对 adapt-arkts --ets 的产物做高置信机械修复（不接 port/adapt-arkts；只改输出副本）：',
   '  1) export const X = {...} as const + export type X = (typeof X)[keyof typeof X] → export enum X {...}',
@@ -62,7 +63,7 @@ interface RawCli {
 
 function failUsage(message: string): never {
   console.error('arkts-fix: ' + message);
-  console.error('用法见：node cli/arkts-fix.ts --help');
+  console.error('用法见：apk2hap arkts-fix --help');
   process.exit(2);
 }
 

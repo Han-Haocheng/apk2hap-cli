@@ -6,12 +6,12 @@
  * stratified 两遍；filter 单遍），不会一次性把大文件读进内存。.json（对象数组）需要整文件解析。
  *
  * 用法：
- *   node cli/corpus.ts sample --input <json|jsonl|tsv|txt> --n <n> [--seed <s>]
+ *   apk2hap corpus sample --input <json|jsonl|tsv|txt> --n <n> [--seed <s>]
  *        [--strategy random|head|tail|stratified] [--key <field>] [--out <path>]
  *        [--format jsonl|json] [--json|--md]
- *   node cli/corpus.ts filter --input <file> --where <field=value|field~substring> ...
+ *   apk2hap corpus filter --input <file> --where <field=value|field~substring> ...
  *        [--out <path>] [--format jsonl|json] [--json|--md]
- *   node cli/corpus.ts diff --a <jsonl> --b <jsonl> [--key <field>] [--fields a,b]
+ *   apk2hap corpus diff --a <jsonl> --b <jsonl> [--key <field>] [--fields a,b]
  *        [--out <path>] [--json|--md]
  *
  * 输出约定：
@@ -39,13 +39,14 @@ const RECORD_FORMATS = new Set(['jsonl', 'json']);
 
 const USAGE = [
   '用法：',
-  '  node cli/corpus.ts sample --input <json|jsonl|tsv|txt> --n <n> [--seed <s>]',
+  '  apk2hap corpus sample --input <json|jsonl|tsv|txt> --n <n> [--seed <s>]',
   '       [--strategy random|head|tail|stratified] [--key <field>] [--out <path>]',
   '       [--format jsonl|json] [--json|--md]',
-  '  node cli/corpus.ts filter --input <file> --where <field=value|field~substring> ...',
+  '  apk2hap corpus filter --input <file> --where <field=value|field~substring> ...',
   '       [--out <path>] [--format jsonl|json] [--json|--md]',
-  '  node cli/corpus.ts diff --a <jsonl> --b <jsonl> [--key <field>] [--fields a,b]',
+  '  apk2hap corpus diff --a <jsonl> --b <jsonl> [--key <field>] [--fields a,b]',
   '       [--out <path>] [--json|--md]',
+  '  源码树：node cli/corpus.ts …（参数同上）',
   '',
   'sample：确定性抽样。head/tail 取前/后 n 条；random 用 seed 做水库采样；stratified 按 --key',
   '        分层（先数每组大小，再按比例分配名额 + 余数按小数部分/组名分配，组内水库采样）。',

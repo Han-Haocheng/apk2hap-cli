@@ -3,7 +3,7 @@
  * 构建 HAP（Linux 无 DevEco）。
  *
  * 用法：
- *   node cli/build-hap.ts --project <harmony-project> [--mode debug|release]
+ *   apk2hap build-hap --project <harmony-project> [--mode debug|release]
  *        [--sdk <OHOS_BASE_SDK_HOME>] [--hvigor <node_modules 目录>] [--log <path>]
  *
  * 与原版差异（P0 复跑性修补）：
@@ -22,8 +22,9 @@ import { dirname, join, resolve } from 'node:path';
 
 const USAGE = [
   '用法：',
-  '  node cli/build-hap.ts --project <harmony-project> [--mode debug|release]',
+  '  apk2hap build-hap --project <harmony-project> [--mode debug|release]',
   '       [--sdk <path>] [--hvigor <path>] [--log <path>]',
+  '  源码树：node cli/build-hap.ts …（参数同上）',
   '',
   '构建 HAP（Linux 无 DevEco；hvigor 直出日志落盘，stdout 只留摘要）。',
   '',
@@ -53,7 +54,7 @@ function errorMessage(error: unknown): string {
 
 function failUsage(message: string): never {
   console.error('build-hap: ' + message);
-  console.error('用法见：node cli/build-hap.ts --help');
+  console.error('用法见：apk2hap build-hap --help');
   process.exit(2);
 }
 

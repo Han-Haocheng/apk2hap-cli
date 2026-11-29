@@ -8,9 +8,9 @@
  *   --lang js-ts  node --version 环境检查 → node 跑 harness 两次 → 逐字节比较 → 写 golden.json
  *
  * 用法：
- *   node cli/gen-golden.ts --lang jvm --src <dir> --main <Main.kt> [--package <pkg>]
+ *   apk2hap gen-golden --lang jvm --src <dir> --main <Main.kt> [--package <pkg>]
  *        [--out <dir>] [--json] [--report <path.json>]
- *   node cli/gen-golden.ts --lang js-ts --main <harness.mjs|.js>
+ *   apk2hap gen-golden --lang js-ts --main <harness.mjs|.js>
  *        [--out <dir>] [--json] [--report <path.json>] [--logs <dir>]
  *
  * 退出码：0 = 成功且两次一致；1 = 编译/运行失败；2 = 用法错误；
@@ -50,13 +50,14 @@ const NODE_HARNESS_SKELETON = [
 
 const USAGE = [
   '用法：',
-  '  JVM：   node cli/gen-golden.ts --lang jvm --src <dir> --main <Main.kt|Main.java> [--package <pkg>]',
+  '  JVM：   apk2hap gen-golden --lang jvm --src <dir> --main <Main.kt|Main.java> [--package <pkg>]',
   '          [--manual-extractions <json>] [--java <javac>] [--java-args <args>]',
   '          [--out <dir>] [--json] [--report <path.json>]',
   '          （--main 必须位于 --src 目录内；否则主类会落在编译目录之外，运行时报“找不到主类”）',
-  '  JS/TS： node cli/gen-golden.ts --lang js-ts --main <harness.mjs|.js>',
+  '  JS/TS： apk2hap gen-golden --lang js-ts --main <harness.mjs|.js>',
   '          [--out <dir>] [--json] [--report <path.json>] [--logs <dir>]',
   '          （.mjs 是 ESM；.js 按最近 package.json 的 type 判定，CommonJS/ESM 均可）',
+  '  源码树：node cli/gen-golden.ts …（参数同上）',
   '',
   '两种语言做同样的四件事：',
   '  jvm   ：校验参数/读 package；纯 Kotlin → kotlinc；纯 Java → javac；混合 → 两遍尝试',
@@ -92,9 +93,9 @@ const USAGE = [
   '  --help, -h        显示本帮助',
   '',
   '示例：',
-  '  node cli/gen-golden.ts --lang jvm --src /path/to/closure/src --main /path/to/closure/src/Main.kt \\',
+  '  apk2hap gen-golden --lang jvm --src /path/to/closure/src --main /path/to/closure/src/Main.kt \\',
   '       --out out/gen-golden --json --report out/gen-golden/report.json',
-  '  node cli/gen-golden.ts --lang js-ts --main out/harness/web.mjs --out out/gen-golden/web --json',
+  '  apk2hap gen-golden --lang js-ts --main out/harness/web.mjs --out out/gen-golden/web --json',
 ].join('\n');
 
 interface RawCli {
@@ -125,7 +126,7 @@ const BOOL_OPTS = new Set(['json', 'help', 'allow-text']);
 
 function failUsage(message: string): never {
   console.error('gen-golden: ' + message);
-  console.error('用法见：node cli/gen-golden.ts --help');
+  console.error('用法见：apk2hap gen-golden --help');
   process.exit(EXIT_USAGE);
 }
 

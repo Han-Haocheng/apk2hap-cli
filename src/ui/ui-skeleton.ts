@@ -3,7 +3,7 @@
  * cli/ui-skeleton.ts —— Compose 单页 → ArkUI 骨架（MVP，白名单启发式；不是 codemod）。
  *
  * 用法：
- *   node cli/ui-skeleton.ts --src <one .kt> --out <dir> [--json] [--md] [--dry-run]
+ *   apk2hap ui-skeleton --src <one .kt> --out <dir> [--json] [--md] [--dry-run]
  *
  * 做什么：
  *   - 识别单文件里的 @Composable 函数（选白名单节点最多的一个作为主页）；
@@ -30,7 +30,8 @@ const RULES_PATH = join(repoRoot, 'rules', 'ui-mapping.json');
 
 const USAGE = [
   '用法：',
-  '  node cli/ui-skeleton.ts --src <one .kt> --out <dir> [--json] [--md] [--dry-run]',
+  '  apk2hap ui-skeleton --src <one .kt> --out <dir> [--json] [--md] [--dry-run]',
+  '  源码树：node cli/ui-skeleton.ts …（参数同上）',
   '',
   '  --src <file>   单个 Compose .kt 文件（只读；不修改上游工程）',
   '  --out <dir>    输出目录（必须位于 --src 目录之外；写 <Name>.ets + mapping.md）',
@@ -142,7 +143,7 @@ const IGNORE_CALLS = new Set([
 
 function failUsage(message: string): never {
   console.error('ui-skeleton: ' + message);
-  console.error('用法见：node cli/ui-skeleton.ts --help');
+  console.error('用法见：apk2hap ui-skeleton --help');
   process.exit(EXIT_USAGE);
 }
 

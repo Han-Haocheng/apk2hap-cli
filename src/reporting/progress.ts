@@ -47,8 +47,9 @@ const TOP_PACKAGES = 20;
 
 const USAGE = [
   '用法：',
-  '  node cli/progress.ts [--project <dir>] [--analyze <report.json>] [--pack <transcription-task.json>]',
+  '  apk2hap progress [--project <dir>] [--analyze <report.json>] [--pack <transcription-task.json>]',
   '       [--case <dir>]... [--fidelity <report.json>] [--all-packages] [--json|--md] [--help]',
+  '  源码树：node cli/progress.ts …（参数同上）',
   '',
   '转换进度报告：只 join 已有产物，不扫源码、不联网、零 AI。',
   '',
@@ -106,7 +107,7 @@ const BOOL_OPTS = new Set(['json', 'md', 'all-packages', 'help']);
 
 function failUsage(message: string): never {
   console.error('progress: ' + message);
-  console.error('用法见：node cli/progress.ts --help');
+  console.error('用法见：apk2hap progress --help');
   process.exit(EXIT_USAGE);
 }
 

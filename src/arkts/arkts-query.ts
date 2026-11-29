@@ -12,7 +12,7 @@
  * 与 SDK platformVersion 不一致 → exit 2。
  *
  * 用法：
- *   node cli/arkts-query.ts [--sdk <sdk>] [--index <dir>] [--project <harmony工程>]
+ *   apk2hap arkts-query [--sdk <sdk>] [--index <dir>] [--project <harmony工程>]
  *        [--build|--refresh] [--query <text>] [--kind api|rule|android|platform|all] [--module <m>]
  *        [--android <api>] [--rule <id>] [--limit N] [--json] [--report <json>] [--rules-dir <dir>]
  *
@@ -37,9 +37,10 @@ const DEFAULT_LIMIT = 20;
 
 const USAGE = [
   '用法：',
-  '  node cli/arkts-query.ts [--sdk <sdk>] [--index <dir>] [--project <harmony工程>]',
+  '  apk2hap arkts-query [--sdk <sdk>] [--index <dir>] [--project <harmony工程>]',
   '       [--build|--refresh] [--query <text>] [--kind api|rule|android|platform|all] [--module <m>]',
   '       [--android <api>] [--rule <id>] [--limit N] [--json] [--report <json>] [--rules-dir <dir>]',
+  '  源码树：node cli/arkts-query.ts …（参数同上）',
   '',
   'SDK API / ArkTS 规则 / Android 等价映射的本地查询（零依赖、不联网、不拷 SDK 进仓库）。',
   '',
@@ -766,7 +767,7 @@ function verifyMappingSourceSha(rulesDir: string, mappingJson: string, mappingRa
   fail('android-mapping-stale：' + mappingJson + ':' + (sourceLine > 0 ? sourceLine : 1) +
     ' 的 sourceSha256=' + (declared === '' ? '<缺失>' : declared) + ' 与 ' + mappingMd +
     ':1 的实际哈希 ' + actual + ' 不一致：映射 JSON 已过期（md 改过但没有重新生成）。' +
-    '请重跑 node cli/arkts-query.ts --build（或 --refresh）重新生成 ' + mappingJson, 1);
+    '请重跑 apk2hap arkts-query --build（或 --refresh）重新生成 ' + mappingJson, 1);
 }
 
 function loadRules(rulesDir: string): RulesBundle {

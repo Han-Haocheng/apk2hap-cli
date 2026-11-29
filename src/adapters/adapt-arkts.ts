@@ -17,7 +17,7 @@
  *   4. 未配对的 as const                             -> 只报告，不猜类型。
  *
  * 用法：
- *   node cli/adapt-arkts.ts --src <dir> --out <dir> [--ets] [--exclude <glob>]... [--include-harness]
+ *   apk2hap adapt-arkts --src <dir> --out <dir> [--ets] [--exclude <glob>]... [--include-harness]
  *                           [--report <path.json>] [--json] [--fail-on-residual]
  *
  *   --src <dir>            输入目录：递归扫描 .ts/.ets（跳过 node_modules 与 .git）
@@ -109,9 +109,10 @@ const USAGE = [
   'adapt-arkts —— ArkTS 机械适配 codemod（确定性、幂等）',
   '',
   '用法：',
-  '  node cli/adapt-arkts.ts --src <dir> --out <dir> [--ets] [--report <path.json>]',
+  '  apk2hap adapt-arkts --src <dir> --out <dir> [--ets] [--report <path.json>]',
   '                          [--exclude <glob>]... [--include-harness]',
   '                          [--json] [--fail-on-residual]',
+  '  源码树：node cli/adapt-arkts.ts …（参数同上）',
   '',
   '参数：',
   '  --src <dir>            输入目录（递归扫描 .ts/.ets；跳过 node_modules 与 .git）',
@@ -138,8 +139,8 @@ const USAGE = [
   '                 不计入 summary.residuals / 退出码；--include-harness 关闭；--exclude 则直接不扫描不产出。',
   '',
   '示例：',
-  '  node cli/adapt-arkts.ts --src .refs/arkts-adapt-baseline --out out/ts --report out/report.json --json',
-  '  node cli/adapt-arkts.ts --src out/ts --out out/ets --ets',
+  '  apk2hap adapt-arkts --src .refs/arkts-adapt-baseline --out out/ts --report out/report.json --json',
+  '  apk2hap adapt-arkts --src out/ts --out out/ets --ets',
 ].join('\n');
 
 /* ------------------------------------------------------------------ 错误类型 */

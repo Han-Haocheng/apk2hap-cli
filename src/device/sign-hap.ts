@@ -3,7 +3,7 @@
  * HAP 签名 + 可选安装/启动/截图（Linux，无 DevEco）。
  *
  * 用法：
- *   node cli/sign-hap.ts --hap <unsigned.hap> --profile <signed.p7b>
+ *   apk2hap sign-hap --hap <unsigned.hap> --profile <signed.p7b>
  *        --keystore <key.p12> --keystore-password <env:VAR|value>
  *        --key-alias <alias> --key-password <env:VAR|value>
  *        --cert <app.cer> --out <signed.hap>
@@ -33,7 +33,7 @@ import { EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../exit-codes.ts';
 
 const USAGE = [
   '用法：',
-  '  node cli/sign-hap.ts --hap <unsigned.hap> --profile <signed.p7b>',
+  '  apk2hap sign-hap --hap <unsigned.hap> --profile <signed.p7b>',
   '       --keystore <key.p12> --keystore-password <env:VAR|value>',
   '       --key-alias <alias> --key-password <env:VAR|value>',
   '       --cert <app.cer> --out <signed.hap>',
@@ -42,6 +42,7 @@ const USAGE = [
   '       [--install --hdc <hdc> [--bundle <id>]]',
   '       [--launch --ability <EntryAbility>]',
   '       [--screenshot <path>] [--json] [--report <path>]',
+  '  源码树：node cli/sign-hap.ts …（参数同上）',
   '',
   '用 SDK 26 的 hap-sign-tool.jar 本地签名 HAP，校验产物后可选安装/启动/截图。',
   '签名材料由调用方提供；不自动化 AGC 登录、profile 创建与 UDID 注册，不绕过签名。',
@@ -178,7 +179,7 @@ function errorMessage(error: unknown): string {
 function failUsage(message: string, hint: string | null = null): never {
   console.error('sign-hap: ' + message);
   if (hint !== null) console.error('修法: ' + hint);
-  console.error('用法见：node cli/sign-hap.ts --help');
+  console.error('用法见：apk2hap sign-hap --help');
   process.exit(EXIT_USAGE);
 }
 

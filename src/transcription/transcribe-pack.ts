@@ -12,11 +12,11 @@
  *   - 一个切片一个 batch；agent 只填 agentSlots，不按文件逐个探索。
  *
  * 用法：
- *   node cli/transcribe-pack.ts --closure <dir> [--lang jvm] [--out <dir>]
+ *   apk2hap transcribe-pack --closure <dir> [--lang jvm] [--out <dir>]
  *        [--fidelity-key <key>] [--golden <json>] [--rules <dir>] [--sdk <dir>]
  *        [--harmony-project <dir>] [--json | --md]
- *   node cli/transcribe-pack.ts --root <dir> --entry <file> [...同上]
- *   node cli/transcribe-pack.ts --help
+ *   apk2hap transcribe-pack --root <dir> --entry <file> [...同上]
+ *   apk2hap transcribe-pack --help
  *
  * 退出码：0 = 成功；1 = 运行时失败（读源码/写文件/golden JSON 解析）；2 = 用法/参数错误。
  * 确定性：所有数组按 path/line/name/id 排序；内容不含时间戳/随机数；同输入两次逐字节相同。
@@ -39,11 +39,12 @@ const DEFAULT_OUT = join('out', 'transcription');
 
 const USAGE = [
   '用法：',
-  '  node cli/transcribe-pack.ts --closure <dir> [--lang jvm] [--out <dir>]',
+  '  apk2hap transcribe-pack --closure <dir> [--lang jvm] [--out <dir>]',
   '       [--fidelity-key <key>] [--golden <json>] [--rules <dir>] [--sdk <dir>]',
   '       [--harmony-project <dir>] [--json | --md]',
-  '  node cli/transcribe-pack.ts --root <dir> --entry <file> [...同上]',
-  '  node cli/transcribe-pack.ts --help',
+  '  apk2hap transcribe-pack --root <dir> --entry <file> [...同上]',
+  '  apk2hap transcribe-pack --help',
+  '  源码树：node cli/transcribe-pack.ts …（参数同上）',
   '',
   '  --closure <dir>     源码切片/closure 目录（extract-closure --out 的产物，或任意纯源码目录）',
   '  --root <dir>        工程根；与 --entry 一起用，内部跑 extract-closure 得到 include/coupled/test',
@@ -494,7 +495,7 @@ function mappingStaleWarning(rulesDir: string, declared: string): string | null 
   if (declared === actual) return null;
   return 'android-mapping-stale：' + mappingMd + ':1 的 sha256 与 ' + join(rulesDir, 'android-equivalence.json') +
     ' 的 sourceSha256 不一致（' + (declared === '' ? '缺失' : declared) + ' ≠ ' + actual +
-    '）：android 映射规则可能已过期，建议重跑 node cli/arkts-query.ts --refresh 重新生成';
+    '）：android 映射规则可能已过期，建议重跑 apk2hap arkts-query --refresh 重新生成';
 }
 
 function loadMappings(rulesDir: string): MappingCatalog {

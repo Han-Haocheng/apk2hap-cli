@@ -7,9 +7,9 @@
  * 本工具把当时的一次性脚本沉淀成确定性 CLI：扫 .kt → 分类 → 漏斗计数 → 候选 top N。
  *
  * 用法：
- *   node cli/triage-boundary.ts --root <dir> [--json | --md] [--out <path>]
+ *   apk2hap triage-boundary --root <dir> [--json | --md] [--out <path>]
  *                               [--min-lines 100] [--top 8]
- *   node cli/triage-boundary.ts --help
+ *   apk2hap triage-boundary --help
  *
  * 参数：
  *   --root <dir>     源码根目录（必填；路径都相对它；只读，不改仓库）
@@ -59,9 +59,10 @@ const DEFAULT_VERDICT = join('out', 'logs', 'stack', 'verdict.json');
 
 const USAGE = [
   '用法：',
-  '  node cli/triage-boundary.ts --root <dir> [--json | --md] [--out <path>]',
+  '  apk2hap triage-boundary --root <dir> [--json | --md] [--out <path>]',
   '                              [--min-lines 100] [--top 8]',
-  '  node cli/triage-boundary.ts --help',
+  '  apk2hap triage-boundary --help',
+  '  源码树：node cli/triage-boundary.ts …（参数同上）',
   '',
   '低 API 文件边界拆分分诊：扫 .kt，按平台耦合/依赖面/UI/行数分类，输出漏斗计数与候选 top N。',
   '',

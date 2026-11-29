@@ -3,9 +3,9 @@
  * 保真度门禁：比对「原实现产出的 golden」与「转写实现重放的结果」。
  *
  * 用法：
- *   node cli/verify-fidelity.ts --golden golden.json --actual actual.json [--json]
- *   node cli/verify-fidelity.ts ... --key scenario --items pages --field text
- *   node cli/verify-fidelity.ts --help
+ *   apk2hap verify-fidelity --golden golden.json --actual actual.json [--json]
+ *   apk2hap verify-fidelity ... --key scenario --items pages --field text
+ *   apk2hap verify-fidelity --help
  *
  * 默认形状（cases/legado 使用）：[{ scenario, pageCount, pages: [{ text, ... }] }]
  * 门禁口径：100% 逐项一致 **且** golden 里的场景在 actual 中全部存在。
@@ -19,9 +19,10 @@ import { readFileSync } from 'node:fs';
 
 const USAGE = [
   '用法：',
-  '  node cli/verify-fidelity.ts --golden <a.json> --actual <b.json> [--json]',
-  '  node cli/verify-fidelity.ts --golden <a.json> --actual <b.json>',
+  '  apk2hap verify-fidelity --golden <a.json> --actual <b.json> [--json]',
+  '  apk2hap verify-fidelity --golden <a.json> --actual <b.json>',
   '       [--key scenario] [--items pages] [--field text]',
+  '  源码树：node cli/verify-fidelity.ts …（参数同上）',
   '',
   '比对原实现 golden 与转写实现 actual。默认结构：',
   '  [{ "scenario": "s1", "pages": [{ "text": "..." }] }]',
@@ -53,7 +54,7 @@ const BOOL_OPTS = new Set(['json', 'help']);
 
 function failUsage(message: string): never {
   console.error('verify-fidelity: ' + message);
-  console.error('用法见：node cli/verify-fidelity.ts --help');
+  console.error('用法见：apk2hap verify-fidelity --help');
   process.exit(2);
 }
 

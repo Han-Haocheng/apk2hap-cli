@@ -9,9 +9,9 @@
  * js-ts platformPatterns（react-native / @tarojs / document.* / window.* / navigator.*）→ coupled boundary。
  *
  * 用法：
- *   node cli/extract-closure.ts --root <project> --entry <file.kt|.java> [--lang jvm]
+ *   apk2hap extract-closure --root <project> --entry <file.kt|.java> [--lang jvm]
  *        [--out <dir>] [--report <path.json>] [--json] [--closure-mode <mode>]
- *   node cli/extract-closure.ts --help
+ *   apk2hap extract-closure --help
  *
  * 退出码：0 成功（unresolved 非空仍为 0，但一定会报告）；1 entry 不存在/无法解析；2 参数错误。
  *
@@ -2048,9 +2048,10 @@ const USAGE = [
   '                   规模可能大一个数量级；full 会越过 coupled/test 边界继续展开（流水线 ②）',
   '',
   '用法：',
-  '  node cli/extract-closure.ts --root <project> --entry <file.kt|.java> [--lang jvm]',
+  '  apk2hap extract-closure --root <project> --entry <file.kt|.java> [--lang jvm]',
   '       [--out <dir>] [--report <path.json>] [--json] [--closure-mode <full|package-complete|minimal>]',
   '       [--inflation-report <json|md>] [--stub-large <n>]',
+  '  源码树：node cli/extract-closure.ts …（参数同上）',
   '',
   '参数：',
   '  --root <dir>       必填，工程根目录（全工程扫描一次，用于建 package/import/声明索引）',
@@ -2115,7 +2116,7 @@ const USAGE = [
   '限制：不做类型推断；不解析字符串字面量内的符号；Kotlin 只展开带花括号的模板表达式；不解析 inline FQN。',
   '',
   '示例：',
-  '  node cli/extract-closure.ts --root /path/to/android \\',
+  '  apk2hap extract-closure --root /path/to/android \\',
   '       --entry app/src/main/java/x/Reader.kt \\',
   '       --out out/closure/src --report out/closure/report.json',
 ].join('\n');

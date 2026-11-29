@@ -22,8 +22,9 @@ const TOOL_VERSION = '2.0.0';
 
 const USAGE = [
   '用法：',
-  '  node cli/resource-map.ts --project <android-project> [--manifest <file>] [--res <dir>]',
+  '  apk2hap resource-map --project <android-project> [--manifest <file>] [--res <dir>]',
   '       [--out <dir>] [--report <path.json>] [--json] [--help]',
+  '  源码树：node cli/resource-map.ts …（参数同上）',
   '',
   '输入 AndroidManifest.xml / res；输出 resource-map.json + REPORT.md（--out），可选 Harmony 片段。',
   '映射：application/activity/service/receiver/provider → abilities/extensionAbilities（service/provider 走 v2 类型表）；',
@@ -218,7 +219,7 @@ function errorMessage(error: unknown): string {
 
 function failUsage(message: string): never {
   console.error('resource-map: ' + message);
-  console.error('用法见：node cli/resource-map.ts --help');
+  console.error('用法见：apk2hap resource-map --help');
   process.exit(EXIT_USAGE);
 }
 

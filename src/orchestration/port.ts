@@ -55,13 +55,14 @@ const HVIGOR_BIN = '@ohos/hvigor/bin/hvigor.js';
 
 const USAGE = [
   '用法：',
-  '  node cli/port.ts [--project <harmony>] [--case <dir>] [--src <dir>] [--adapted <dir>]',
+  '  apk2hap port [--project <harmony>] [--case <dir>] [--src <dir>] [--adapted <dir>]',
   '       [--actual <a.json>] [--sdk <p>] [--hvigor <p>]',
   '       [--stages analyze,adapt,autofix,diff,fidelity,lint,reach,build,device|all] [--report <path.json>]',
   '       [--autofix] [--no-autofix] [--arkts-fix-out <dir>]',
   '       [--device <ip:port>] [--signed-hap <hap>] [--bundle <id>] [--ability <EntryAbility>]',
   '       [--hdc <p>] [--device-timeout <ms>]',
   '       [--json] [--continue] [--strict-diff]',
+  '  源码树：node cli/port.ts …（参数同上）',
   '',
   '阶段（固定按此顺序执行；--stages 只选子集，执行顺序不变；默认 all）：',
   '  analyze   对 --src 跑 analyze-coupling（无 --src → SKIP）；扫描范围 = detect scope',
@@ -135,8 +136,8 @@ const USAGE = [
   '  --help, -h            显示本帮助',
   '',
   '示例：',
-  '  node cli/port.ts --case cases/legado --stages fidelity',
-  '  node cli/port.ts --project out/harmony --src out/src --adapted out/adapted \\',
+  '  apk2hap port --case cases/legado --stages fidelity',
+  '  apk2hap port --project out/harmony --src out/src --adapted out/adapted \\',
   '       --case cases/legado --sdk $OHOS_BASE_SDK_HOME --hvigor $HVIGOR_HOME \\',
   '       --report out/report.json',
 ].join('\n');
@@ -264,7 +265,7 @@ const BOOL_OPTS = new Set([
 
 function failUsage(message: string): never {
   console.error('port: ' + message);
-  console.error('用法见：node cli/port.ts --help');
+  console.error('用法见：apk2hap port --help');
   process.exit(EXIT_USAGE);
 }
 

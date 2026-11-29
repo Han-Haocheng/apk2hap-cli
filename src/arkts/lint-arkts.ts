@@ -3,7 +3,7 @@
  * ArkTS 合规门禁：在项目里跑一次构建，把 ArkTS 错误按规则分类。
  *
  * 用法：
- *   node cli/lint-arkts.ts --project <harmony-project> [--sdk <path>] [--hvigor <path>]
+ *   apk2hap lint-arkts --project <harmony-project> [--sdk <path>] [--hvigor <path>]
  *        [--json] [--report <path>] [--log <path> | --log-in-project]
  *
  * 前置校验（对齐 build-hap）：--project 目录、SDK <sdk>/26.0.0/ets、hvigor bin。
@@ -24,8 +24,9 @@ import { dirname, join, resolve } from 'node:path';
 
 const USAGE = [
   '用法：',
-  '  node cli/lint-arkts.ts --project <harmony-project> [--sdk <path>] [--hvigor <path>]',
+  '  apk2hap lint-arkts --project <harmony-project> [--sdk <path>] [--hvigor <path>]',
   '       [--json] [--report <path>] [--log <path> | --log-in-project]',
+  '  源码树：node cli/lint-arkts.ts …（参数同上）',
   '',
   '在项目里跑一次 hvigor 构建，统计 ArkTS 错误数并按规则分类。',
   '门禁可靠性：每次构建前默认清理 .hvigor/cache 与各模块 build（只删构建产物），',
@@ -61,7 +62,7 @@ function errorMessage(error: unknown): string {
 
 function failUsage(message: string): never {
   console.error('lint-arkts: ' + message);
-  console.error('用法见：node cli/lint-arkts.ts --help');
+  console.error('用法见：apk2hap lint-arkts --help');
   process.exit(2);
 }
 

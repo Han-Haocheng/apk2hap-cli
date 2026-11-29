@@ -11,9 +11,9 @@
  *   docs/migration-routes.md §5        逐路线检测判据
  *
  * 用法：
- *   node cli/detect-stack.ts --root <dir> [--json] [--out <path>] [--include-vendor]
- *   node cli/detect-stack.ts --apk <file.zip> [--json] [--out <path>]
- *   node cli/detect-stack.ts --help
+ *   apk2hap detect-stack --root <dir> [--json] [--out <path>] [--include-vendor]
+ *   apk2hap detect-stack --apk <file.zip> [--json] [--out <path>]
+ *   apk2hap detect-stack --help
  *
  * 判定规则（全部机械可判；分值与阈值对齐 out/verify/report.md §3）：
  *   R0 指纹优先（apk）：libflutter.so / assets/index.android.bundle+libhermes /
@@ -2049,9 +2049,10 @@ export function humanSummary(verdict: Verdict, exitCode: number, handoff: Handof
 // ---------------------------------------------------------------------------
 const USAGE = [
   '用法：',
-  '  node cli/detect-stack.ts --root <dir> [--json] [--out <path>] [--include-vendor]',
-  '  node cli/detect-stack.ts --apk <file.apk> [--json] [--out <path>]',
-  '  node cli/detect-stack.ts --help',
+  '  apk2hap detect-stack --root <dir> [--json] [--out <path>] [--include-vendor]',
+  '  apk2hap detect-stack --apk <file.apk> [--json] [--out <path>]',
+  '  apk2hap detect-stack --help',
+  '  源码树：node cli/detect-stack.ts …（参数同上）',
   '',
   'L1 判定器：--root 源码树，或 --apk zip（只读条目名）→ stack-verdict/3 JSON。',
   '',

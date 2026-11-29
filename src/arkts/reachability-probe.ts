@@ -5,7 +5,7 @@
  * 把 src 下所有 .ets 拉进可达图再编译，因此不会污染原工程。
  *
  * 用法：
- *   node cli/reachability-probe.ts --project <harmony-project> [--src entry/src/main/ets]
+ *   apk2hap reachability-probe --project <harmony-project> [--src entry/src/main/ets]
  *        [--entry pages/Index.ets] [--sdk <path>] [--hvigor <path>]
  *        [--json] [--report <path>] [--keep]
  *
@@ -24,9 +24,10 @@ import { COPY_SKIP_NAMES, copyProjectTree, isSigningFailure, stripSigningConfigs
 
 const USAGE = [
   '用法：',
-  '  node cli/reachability-probe.ts --project <harmony-project> [--src entry/src/main/ets]',
+  '  apk2hap reachability-probe --project <harmony-project> [--src entry/src/main/ets]',
   '       [--entry pages/Index.ets] [--sdk <path>] [--hvigor <path>]',
   '       [--json] [--report <path>] [--keep]',
+  '  源码树：node cli/reachability-probe.ts …（参数同上）',
   '',
   '在工程临时副本里注入探针，把 src 下全部 .ets 拉进可达图后编译（不污染原工程）。',
   '',
@@ -80,7 +81,7 @@ function errorMessage(error: unknown): string {
 
 function failUsage(message: string): never {
   console.error('reachability-probe: ' + message);
-  console.error('用法见：node cli/reachability-probe.ts --help');
+  console.error('用法见：apk2hap reachability-probe --help');
   process.exit(2);
 }
 

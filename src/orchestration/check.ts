@@ -9,7 +9,7 @@
  *   3) 自己解析 --entry 的静态 import 图，列出 sourceFiles / entryReachable / unreachable。
  *
  * 用法：
- *   node cli/check.ts --project <harmony-project> --sdk <path> --hvigor <path>
+ *   apk2hap check --project <harmony-project> --sdk <path> --hvigor <path>
  *        [--src entry/src/main/ets] [--entry pages/Index.ets]
  *        [--json] [--report <path.json>] [--timeout <ms>]
  *
@@ -33,9 +33,10 @@ const DEFAULT_ENTRY = 'pages/Index.ets';
 
 const USAGE = [
   '用法：',
-  '  node cli/check.ts --project <harmony-project> --sdk <path> --hvigor <path>',
+  '  apk2hap check --project <harmony-project> --sdk <path> --hvigor <path>',
   '       [--src entry/src/main/ets] [--entry pages/Index.ets]',
   '       [--json] [--report <path.json>] [--timeout <ms>]',
+  '  源码树：node cli/check.ts …（参数同上）',
   '',
   '一条命令：正常 build-hap + reachability-probe（强制全图），输出 sourceFiles / entryReachable / unreachable。',
   '',
@@ -106,7 +107,7 @@ function errorMessage(error: unknown): string {
 
 function failUsage(message: string): never {
   console.error('check: ' + message);
-  console.error('用法见：node cli/check.ts --help');
+  console.error('用法见：apk2hap check --help');
   process.exit(2);
 }
 

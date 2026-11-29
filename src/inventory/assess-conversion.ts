@@ -3,7 +3,7 @@
  * 四类转换占比自动评估（只评估，不转换）。
  *
  * 用法：
- *   node cli/assess-conversion.ts --root <repo> --lang jvm [--profile broad|conservative] [--production-only] [--json] [--md] [--out <dir>]
+ *   apk2hap assess-conversion --root <repo> --lang jvm [--profile broad|conservative] [--production-only] [--json] [--md] [--out <dir>]
  *
  * 默认 conservative（独立子智能体严格口径，对齐 A/S/M/N 目标）；--profile broad 保留 v1.0 宽口径作对照。
  * 一条命令输出 automated / semi-automated / manual / non-convertible 四类的
@@ -53,7 +53,8 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 const USAGE = [
   '用法：',
-  '  node cli/assess-conversion.ts --root <repo> --lang jvm [--profile broad|conservative] [--production-only] [--json] [--md] [--out <dir>]',
+  '  apk2hap assess-conversion --root <repo> --lang jvm [--profile broad|conservative] [--production-only] [--json] [--md] [--out <dir>]',
+  '  源码树：node cli/assess-conversion.ts …（参数同上）',
   '',
   '四类转换占比自动评估（只评估，不转换）：automated / semi-automated / manual / non-convertible。',
   '默认 conservative；--profile broad 保留 v1.0 宽口径（B-10 旧表）作对照。',
@@ -240,7 +241,7 @@ function errorMessage(error: unknown): string {
 
 function failUsage(message: string): never {
   console.error('assess-conversion: ' + message);
-  console.error('用法见：node cli/assess-conversion.ts --help');
+  console.error('用法见：apk2hap assess-conversion --help');
   process.exit(2);
 }
 

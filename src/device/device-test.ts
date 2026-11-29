@@ -3,7 +3,7 @@
  * 真机操作链工具：device check → install（可选）→ launch → hilog → screenshot → JSON 报告。
  *
  * 用法：
- *   node cli/device-test.ts --target <ip:port> [--check]
+ *   apk2hap device-test --target <ip:port> [--check]
  *        [--hap <path> --install] [--bundle <name>] [--ability EntryAbility]
  *        [--screenshot <path>] [--hilog-filter <regex>]
  *        [--json] [--report <path>] [--log <path>] [--timeout <ms>] [--hdc <path>]
@@ -31,10 +31,11 @@ const REMOTE_SCREENSHOT_DIR = '/data/local/tmp';
 
 const USAGE = [
   '用法：',
-  '  node cli/device-test.ts --target <ip:port> [--check]',
+  '  apk2hap device-test --target <ip:port> [--check]',
   '       [--hap <path> --install] [--bundle <name>] [--ability EntryAbility]',
   '       [--screenshot <path>] [--hilog-filter <regex>]',
   '       [--json] [--report <path>] [--log <path>] [--timeout <ms>] [--hdc <path>]',
+  '  源码树：node cli/device-test.ts …（参数同上）',
   '',
   '一条命令完成：device check → install（可选）→ launch → hilog → screenshot → JSON 报告。',
   '',
@@ -92,7 +93,7 @@ function errorMessage(error: unknown): string {
 
 function failUsage(message: string): never {
   console.error('device-test: ' + message);
-  console.error('用法见：node cli/device-test.ts --help');
+  console.error('用法见：apk2hap device-test --help');
   process.exit(EXIT_USAGE);
 }
 

@@ -6,7 +6,7 @@
  * 本工具只做确定性检查：逐项 PASS/FAIL/WARN + 一句话修法 + rules/pitfalls.md 锚点。
  *
  * 用法：
- *   node cli/doctor.ts [--project <harmony>] [--sdk <p>] [--hvigor <p>] [--case <dir>]
+ *   apk2hap doctor [--project <harmony>] [--sdk <p>] [--hvigor <p>] [--case <dir>]
  *        [--json] [--report <path.json>]
  *
  * 退出码：0 = 无 FAIL（WARN 允许）；1 = 有 FAIL；2 = 用法错误。
@@ -54,8 +54,9 @@ const ANCHOR_CASE = 'cases/legado/README.md#复现步骤';
 
 const USAGE = [
   '用法：',
-  '  node cli/doctor.ts [--project <harmony>] [--sdk <p>] [--hvigor <p>] [--case <dir>]',
+  '  apk2hap doctor [--project <harmony>] [--sdk <p>] [--hvigor <p>] [--case <dir>]',
   '       [--json] [--report <path.json>]',
+  '  源码树：node cli/doctor.ts …（参数同上）',
   '',
   '检查项（逐项 PASS/FAIL/WARN + 修法 + rules/pitfalls.md 锚点）：',
   '  sdk           <sdk>/' + SDK_VERSION + '/{ets,js,native,toolchains,previewer} 是否齐全（缺哪个列哪个）',
@@ -77,8 +78,8 @@ const USAGE = [
   '退出码：0 = 无 FAIL（WARN 允许）；1 = 有 FAIL；2 = 用法错误',
   '',
   '示例：',
-  '  node cli/doctor.ts --project out/harmony --sdk $OHOS_BASE_SDK_HOME --hvigor $HVIGOR_HOME',
-  '  node cli/doctor.ts --project . --sdk $OHOS_BASE_SDK_HOME --hvigor $HVIGOR_HOME --case cases/legado --json',
+  '  apk2hap doctor --project out/harmony --sdk $OHOS_BASE_SDK_HOME --hvigor $HVIGOR_HOME',
+  '  apk2hap doctor --project . --sdk $OHOS_BASE_SDK_HOME --hvigor $HVIGOR_HOME --case cases/legado --json',
 ].join('\n');
 
 const VALUE_OPTS = new Set(['project', 'sdk', 'hvigor', 'case', 'report']);
@@ -90,7 +91,7 @@ const BOOL_OPTS = new Set(['json', 'help']);
 
 function failUsage(message: string): never {
   console.error('doctor: ' + message);
-  console.error('用法见：node cli/doctor.ts --help');
+  console.error('用法见：apk2hap doctor --help');
   process.exit(EXIT_USAGE);
 }
 

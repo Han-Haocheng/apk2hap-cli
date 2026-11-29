@@ -6,7 +6,7 @@
  * 重算 canonical 数字，并用 --check 扫描文档里的数字声明，把漂移变成可检测的 file:line。
  *
  * 用法：
- *   node cli/docs-metrics.ts --case cases/legado [--refs <dir>] [--coverage <json>]
+ *   apk2hap docs-metrics --case cases/legado [--refs <dir>] [--coverage <json>]
  *        [--check README.md,HANDOFF.md] [--json] [--report <path.json>]
  *
  * 退出码：0 = 计算成功（无 --check 或有 --check 且无 mismatch）；1 = --check 有 mismatch；
@@ -22,8 +22,9 @@ const ERRORS_JSON_PREFERRED = 'arkts-adapt-errors-with-full-reachability.json';
 
 const USAGE = [
   '用法：',
-  '  node cli/docs-metrics.ts --case cases/legado [--refs <dir>] [--coverage <json>]',
+  '  apk2hap docs-metrics --case cases/legado [--refs <dir>] [--coverage <json>]',
   '       [--check README.md,HANDOFF.md] [--json] [--report <path.json>]',
+  '  源码树：node cli/docs-metrics.ts …（参数同上）',
   '',
   '从真值文件重算 canonical 数字（无时间戳，同输入同输出）：',
   '  case（必算）       golden/actual 的场景数、页数、逐项保真度、actual md5',
@@ -45,7 +46,7 @@ const USAGE = [
   '        2 = 用法/读取失败',
   '',
   '示例：',
-  '  node cli/docs-metrics.ts --case cases/legado --refs /path/.refs \\',
+  '  apk2hap docs-metrics --case cases/legado --refs /path/.refs \\',
   '       --coverage out/coverage.json --check README.md,HANDOFF.md --json',
 ].join('\n');
 
@@ -153,7 +154,7 @@ interface Rule {
 
 function failUsage(message: string): never {
   console.error('docs-metrics: ' + message);
-  console.error('用法见：node cli/docs-metrics.ts --help');
+  console.error('用法见：apk2hap docs-metrics --help');
   process.exit(EXIT_USAGE);
 }
 
