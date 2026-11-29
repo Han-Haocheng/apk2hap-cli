@@ -23,7 +23,7 @@
 - 优先级 **2>1>5>0>6**；5 先于 6；6 的前提是无 external；SKIP 不算通过，`report.pass` 要求无 FAIL、无 SKIP、至少一个 PASS/WARN。
 - **0 不等于无阻塞**：部分模块 blocked 仍取 0，必须读 `blockers` 与 `out/logs/stack/verdict.json`，逐条登记并交代后续处置；5/6 的 blockers 也必须人工可见（`../docs/contracts/gate-exit-codes.md` §2.3）。
 - 2：补 `--src` / `--stack-input` 或人工确认候选路线；打印含 requiresHuman 与 candidates，不得绕过。
-- 5：按打印的 route 与 handoff 包路径交接，执行前读完 `handoff.json` 全部 limits（port 摘要只打印前 3 条，见 `../docs/contracts/handoff-pack.md` §2.4）；不要在 `port` 里硬转。
+- 5：按打印的 route 与 handoff 包路径交接，执行前读完 `handoff.json` 全部 limits（port 摘要只打印前 3 条，见 `apk2hap-cli/docs/contracts/handoff-pack.md` §2.4）；不要在 `port` 里硬转。
 - 6：明确终止，不写代码、不试图绕过。
 - `--skip-stack-gate` 仅调试（stderr 与摘要提示已跳过），常规流程不得使用。
 - **`case` / 编排器的 0/1/2/3 四档**（`src/exit-codes.ts`；`EXIT_NOT_READY = 3`）：0 = 全 PASS/WARN（只允许 optional stage SKIP）；1 = 有 FAIL；2 = 用法或环境错误（未知 case、未知 stage、参数不合法，以及 `APK2HAP_CODE_ROOT` 之类环境配错——stderr 给完整原因 + 「已尝试」路径清单）；3 = 无 FAIL 但**非 optional** stage 因外部前置缺失 SKIP（缺 refs/sdk/hvigor、占位符未解析等）。

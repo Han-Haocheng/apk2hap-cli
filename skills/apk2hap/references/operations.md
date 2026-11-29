@@ -13,7 +13,7 @@
 
 ## 第 0 步：判栈与交接
 - `port` 内置 fail-closed 栈判定：默认 `--src`，`--stack-input <dir|apk>` 覆盖；只有 0 进入九阶段；1/2/5/6 原样透出，后续阶段不跑。
-- 判定 5：不要在 `port` 里硬转，按打印的 route 与 handoff 包路径去用对应工具链；执行前读完 `handoff.json` 全部 limits（port 摘要只打印前 3 条，见 `../docs/contracts/handoff-pack.md` §2.4）。
+- 判定 5：不要在 `port` 里硬转，按打印的 route 与 handoff 包路径去用对应工具链；执行前读完 `handoff.json` 全部 limits（port 摘要只打印前 3 条，见 `apk2hap-cli/docs/contracts/handoff-pack.md` §2.4）。
 - 判定 6：明确终止，不写代码、不试图绕过。
 - 判定 2：补 `--src` / `--stack-input` 或人工确认候选路线；打印含 requiresHuman 与 candidates，不得绕过。
 - 放行时 stdout 摘要打印「栈判定通过：route=…（kind=…，confidence=…）」；报告 JSON 的 `stackGate` 字段与 `out/logs/stack-gate.{log,json}` 是判定证据。
