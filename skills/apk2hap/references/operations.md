@@ -95,6 +95,8 @@
 | 门禁判绿/判红但跑的是工具自带案例 | `--case` 落到 `codeRoot` 兜底 | 看报告 `casesSource`；用 `--cases-dir <dir>` 或 `--case <绝对路径>`，并把 `casesSource !== 'codeRoot'` 写进门禁 |
 | stage 报「stage 路径无法解析」 | argv 里的 `cases/…` 在语料根与 `codeRoot` 下都不存在 | 看 `summary` 的四候选；补 `--cases-dir`，或把案例放进 `<cwd>/cases/<id>` |
 | reach 报签名 / profile 类失败 | 探针副本用不了产品树的签名材料（临时目录里 `.p7b` 不可用） | 加 `--strip-signing` 剥副本 `signingConfigs`；未开时这类失败进 `signingErrors`（不进 `arktsErrors`，但 `pass` 仍 false），`errors[]` 全量保留 |
+| `ui-check --cold` 报「实例不存在」或直接 exit 3 | `--cold` 只 `Emulator -start` 既有实例，**不创建** | 先在 SDK 根下建实例：`Emulator -create <name> -deviceType phone -osVersion "HarmonyOS 7.0.0(26.0.0)" -imageRoot /opt/deveco-sdk`；实例目录必须在 `<SDK 根>/<name>`，见「`ui-check --cold` 的边界」 |
+| `ui-check --cold` 空转约 180s 才报超时 | `-start` 立即失败（实例不在默认实例根），轮询不检查子进程退出码 | 先手工 `Emulator -start <name> -noWindow -hdcPort <port>` 确认能起，再跑 `--cold` |
 
 ## 新案例落盘清单
 0. 判栈与环境：`apk2hap port --src <project> --stages analyze` 必须 exit 0（摘要含「栈判定通过」）；`doctor --json` 无 FAIL（doctor 物理属 L5c，仅作环境预检）；2 / 5 / 6 按「第 0 步」处置，其余步骤只在判定为 0 后执行；入口清单以 `ls cli` 实测为准。
@@ -117,3 +119,24 @@
 - 证据与审计：`explain-errors`、`docs-metrics`、`ai-touch`、`case`、`corpus`、`check`。
 - 发布回归：`node scripts/acceptance.mjs --refs <refs> [--sdk <p> --hvigor <p>]` 对阶段产物与 sha256 做硬断言；外部证据用 `node scripts/stage-case.mjs --check` 校验 sha256。
 - 集成器：`port` 只跑九阶段（`STAGE_ORDER` 见 `src/orchestration/port.ts:23`）；prepare 链（triage / boundary / assess / closure / context / golden）在它外面；`case.ts` 按 stage 复跑。
+
+## `ui-check --cold` 的边界（issue #10）
+- 只做一件事：`Emulator -start <name> -noWindow -hdcPort <port>`（`src/device/ui-check.ts:729` 的 `coldStart`），**不创建实例**；实例不存在时 `-start` 立刻失败，而轮询只看 `spawn` 事件、不看子进程退出码，所以会把 `COLD_BOOT_TIMEOUT_MS = 180000` 走满才报超时（实测 182929ms 返回、rc=3，报告 `cold.message` 为「等待实例可 dump 超时」）。
+- `ui-check --help` 的措辞「先以 `Emulator -start <name> -noWindow -hdcPort <port>` 建实例」与实现不符：它**不建实例**，只启动已存在的实例；实例缺失时唯一的信号是 180s 后的超时。
+- 实例必须在模拟器默认实例根：本机是 `/opt/deveco-sdk/<name>`（与 `Emulator` 二进制同在 SDK 根，且把二进制复制到别处后默认根仍是它）。用 `-instancePath <dir>` 建到别处后，`-start <name>` 找不到，报 `"<name>" is not found. Please create the device(folder): "/opt/deveco-sdk/<name>"`。
+- `-imageRoot` 是「含 `system-image/` 的 SDK 根」，不是实例目录；指到没有镜像的目录报 `Cannot find image`。默认实例根不可写时 `-create` 报 `Failed to create device directory`。
+- 冷启动到首次可 dump 实测约 72s；找不到 `Emulator` 时设 `$DEVECO_EMULATOR` 指向它（`resolveEmulatorPath` 也试 `$OHOS_BASE_SDK_HOME/emulator` 与 `/opt/deveco-sdk/emulator`）。
+- 端到端未闭环：agent 沙箱里 `/opt/deveco-sdk` 与 `~/.Huawei` 都是只读（`mkdir` 报「只读文件系统」），`/tmp` 的写在命令之间不保留，`-instancePath` 迁到别处也解不掉默认实例根，因此实例建不出来，只能验到失败路径。需在有写权限的宿主上跑一次并回填结论。
+- 手工验收序列（实例名与端口都和在跑的 `Pura 90 Pro` / `127.0.0.1:5555` 错开）：
+
+```bash
+Emulator -create ui_cold_verify -deviceType phone -osVersion "HarmonyOS 7.0.0(26.0.0)" -imageRoot /opt/deveco-sdk
+apk2hap ui-check --cold --emulator-instance ui_cold_verify --target 127.0.0.1:12778 \
+  --bundle com.huawei.hmos.settings --snapshots /tmp/uicold --json
+Emulator -stop ui_cold_verify
+Emulator -delete ui_cold_verify -force
+hdc list targets                      # 只应剩 127.0.0.1:5555
+Emulator -list                        # 只应剩 "Pura 90 Pro"
+```
+
+预期（**未实测，待回填**）：rc=0，报告 `cold.ok=true`、`instance=ui_cold_verify`、`port=12778`、`health.ok=true`，routes 全 PASS，快照落在 `--snapshots` 目录，`out/logs/ui-check.log` 有完整命令表。
