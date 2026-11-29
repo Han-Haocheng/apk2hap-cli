@@ -23,9 +23,9 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Han-Haocheng/apk2hap.git"
+    "url": "git+https://github.com/Han-Haocheng/apk2hap-cli.git"
   },
-  "homepage": "https://github.com/Han-Haocheng/apk2hap#readme",
+  "homepage": "https://github.com/Han-Haocheng/apk2hap-cli#readme",
   "keywords": [
     "apk",
     "hap",
