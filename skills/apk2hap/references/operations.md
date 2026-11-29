@@ -1,5 +1,7 @@
 # 操作细节与失败处置（按需加载）
 
+> **两种运行形态**：发布态 `apk2hap <cmd> …`（npm 安装；`--version` 第二行是构建 sha，可对提交）；源码树开发态等价 `node cli/<cmd>.ts …`（参数不变）。本页命令默认给发布态写法。
+
 本文件放正文放不下的判层、门禁、人工介入与失败处置；命令参数以各 CLI `--help` 与 [../docs/workflow.md](../../docs/workflow.md) 为准。
 
 ## Token 纪律
@@ -77,23 +79,23 @@
 | `--signed-hap` 无 `--bundle` | 安装/启动输入不全 | 补 `--bundle`，且需同时给 `--device` |
 
 ## 新案例落盘清单
-0. 判栈与环境：`node cli/port.ts --src <project> --stages analyze` 必须 exit 0（摘要含「栈判定通过」）；`doctor --json` 无 FAIL（doctor 物理属 L5c，仅作环境预检）；2 / 5 / 6 按「第 0 步」处置，其余步骤只在判定为 0 后执行；入口清单以 `ls cli` 实测为准。
-1. 分诊：`node cli/analyze-coupling.ts --root <project> --lang <id> --scoped --json`；低 API 再跑 `triage-boundary`。
-2. 闭包：`node cli/extract-closure.ts --root <project> --entry <file> --lang <id> --out out/<case>/closure --report out/<case>/closure.json --closure-mode minimal --json`（`--out` 在 `--root` 外，或落在 `--root` 内的安全子目录）。
-3. 上下文：`node cli/pack-context.ts --closure out/<case>/closure --out out/<case>/context.md --json`。
-4. harness 与 golden：`node cli/gen-golden.ts --lang <id> --main cases/<case>/harness/<name>.mjs --out out/<case>/golden`（jvm 加 `--src`）。
-5. 任务包与转写：`node cli/transcribe-pack.ts --closure out/<case>/closure --out out/<case>/transcription --golden out/<case>/golden/golden.json --json`，按 `agentSlots` 写 TS。
+0. 判栈与环境：`apk2hap port --src <project> --stages analyze` 必须 exit 0（摘要含「栈判定通过」）；`doctor --json` 无 FAIL（doctor 物理属 L5c，仅作环境预检）；2 / 5 / 6 按「第 0 步」处置，其余步骤只在判定为 0 后执行；入口清单以 `ls cli` 实测为准。
+1. 分诊：`apk2hap analyze-coupling --root <project> --lang <id> --scoped --json`；低 API 再跑 `triage-boundary`。
+2. 闭包：`apk2hap extract-closure --root <project> --entry <file> --lang <id> --out out/<case>/closure --report out/<case>/closure.json --closure-mode minimal --json`（`--out` 在 `--root` 外，或落在 `--root` 内的安全子目录）。
+3. 上下文：`apk2hap pack-context --closure out/<case>/closure --out out/<case>/context.md --json`。
+4. harness 与 golden：`apk2hap gen-golden --lang <id> --main cases/<case>/harness/<name>.mjs --out out/<case>/golden`（jvm 加 `--src`）。
+5. 任务包与转写：`apk2hap transcribe-pack --closure out/<case>/closure --out out/<case>/transcription --golden out/<case>/golden/golden.json --json`，按 `agentSlots` 写 TS。
 6. replay 与保真：`cases/<case>/replay.ts > out/<case>/actual.json`，`verify-fidelity` 必须 100%。
-7. adapt 与 diff：`node cli/adapt-arkts.ts --src <L2c 产出的 TS 目录> --out out/<case>/adapt --ets --report out/logs/adapt-report.json --fail-on-residual`；`node cli/diff-gate.ts --before <同一 TS 目录> --after out/<case>/adapt --json`；`residuals` 归零。
+7. adapt 与 diff：`apk2hap adapt-arkts --src <L2c 产出的 TS 目录> --out out/<case>/adapt --ets --report out/logs/adapt-report.json --fail-on-residual`；`apk2hap diff-gate --before <同一 TS 目录> --after out/<case>/adapt --json`；`residuals` 归零。
 8. 工程门禁：`lint-arkts` + `reachability-probe`（或 `check`）0 ERROR / 0 WARN，`build-hap` 成功。
 9. 落盘：`cases/<case>/README.md` 写范围 / 命令 / 期望数字 / sha256 + `harness/` + `replay.*` + `golden.json`；外部证据用 `stage-case`，日志进 `out/`（gitignored）。
 
 ## 其余 CLI 入口
-- API 查询：`node cli/arkts-query.ts --android <api>`、`--query <text>`、`--rule <id>`、`--build` / `--refresh`、`--index <dir>`。
+- API 查询：`apk2hap arkts-query --android <api>`、`--query <text>`、`--rule <id>`、`--build` / `--refresh`、`--index <dir>`。
 - 边界与占比：`triage-boundary`、`assess-conversion`；语言支持用 `analyze-coupling --list-langs`，适配器契约见 `adapters/README.md`。
 - UI：整页走 9 模式模板（覆盖 96.1%），顺序是先按 `rules/ui-component-contracts.md` 重写 Top50 组件、再按 `rules/ui-arkui-patterns.md` 套页面模板、最后补逻辑行；`ui-skeleton` 只做单文件结构骨架与 `manualPoints`；主题 / 资源 / 图标 / Sheet / Dialog / 动画 / 手势仍零实现，需人工补。
 - 依赖与资源：`dependency-advisor` 四档工作单（auto / partial / manual / none）；`resource-map` 出 manifest 片段与 string/color JSON。
-- 构建签名装机：`doctor` → `build-hap` → `sign-hap` → `device-test`；签名参数见 `node cli/sign-hap.ts --help`，`--install` / `--launch` 可直连设备；release 与 debug 不共用一个 HAP。
+- 构建签名装机：`doctor` → `build-hap` → `sign-hap` → `device-test`；签名参数见 `apk2hap sign-hap --help`，`--install` / `--launch` 可直连设备；release 与 debug 不共用一个 HAP。
 - 证据与审计：`explain-errors`、`docs-metrics`、`ai-touch`、`case`、`corpus`、`check`。
 - 发布回归：`node scripts/acceptance.mjs --refs <refs> [--sdk <p> --hvigor <p>]` 对阶段产物与 sha256 做硬断言；外部证据用 `node scripts/stage-case.mjs --check` 校验 sha256。
 - 集成器：`port` 只跑九阶段（`STAGE_ORDER` 见 `src/orchestration/port.ts:23`）；prepare 链（triage / boundary / assess / closure / context / golden）在它外面；`case.ts` 按 stage 复跑。

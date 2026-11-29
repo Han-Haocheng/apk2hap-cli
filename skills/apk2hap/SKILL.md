@@ -5,6 +5,8 @@ description: apk2hap 用于源码树到鸿蒙 ArkTS 的 HAP 迁移编排：输�
 
 # apk2hap
 
+> **两种运行形态**：发布态 `apk2hap <cmd> …`（npm 安装；`--version` 第二行是构建 sha，可对提交）；源码树开发态等价 `node cli/<cmd>.ts …`（参数不变）。本页命令默认给发布态写法。
+
 [文档索引](../../docs/README.md) · [English](SKILL.en.md)
 
 源码树到 HAP 的执行技能：先判栈，再按五步推进；APK 只做指纹判定与交接（反编译走外部 REA MCP，不产出源码）。机械动作交给 CLI，agent 只做判断与例外。
@@ -18,11 +20,11 @@ description: apk2hap 用于源码树到鸿蒙 ArkTS 的 HAP 迁移编排：输�
 - 不用：只改签名/配置/打包、不迁移代码。
 
 ## 核心循环（5 步）
-1. **判栈**：`node cli/port.ts --src <project> --stages analyze`，读 `out/logs/stack-gate.json`。0 才继续；1/2/5/6 按退出码处置；0 也要读 `blockers` 与 `verdict.json`；`--skip-stack-gate` 仅调试。
-2. **定范围**：`node cli/analyze-coupling.ts --root <src> --lang <id> --scoped`（与 port analyze 同源）；门线单位、分母范围与冲突处置见 [references/decision-rules.md](references/decision-rules.md)；未带 scope 的分母不作门线依据。
-3. **抽闭包与 golden**：`node cli/extract-closure.ts --root <project> --entry <file> --lang <id> --out out/<case>/closure --report out/<case>/closure.json --closure-mode minimal` → `node cli/pack-context.ts --closure out/<case>/closure --out out/<case>/context.md`（在 gen-golden 之前）→ `node cli/gen-golden.ts`；报告记 `closureMode` 与 `closureSha256`；`package-complete` / `full` 只作可选/慎用；无 golden 不采信，已有 golden 先重跑到临时 `--out` 比 sha256。
-4. **转写**：`node cli/transcribe-pack.ts --closure <dir> --out out/transcription --golden <golden.json>` → 按 `agentSlots` 写 TS → `node cli/adapt-arkts.ts --src <ts> --out <ets> --ets --fail-on-residual`，残差归零；`blocked` 槽不写，`manual` 槽登记处置；映射命中不等于完成。
-5. **验证与构建**：L6a 行为对拍 `node cli/verify-fidelity.ts --golden <g> --actual <a>`（100%，无 MISSING）先做；L6b 可编译可装 `node cli/diff-gate.ts` / `node cli/lint-arkts.ts` / `node cli/reachability-probe.ts`；L5c 出包 `node cli/build-hap.ts`。L6b 全绿不代表转对了，两者不可互替。
+1. **判栈**：`apk2hap port --src <project> --stages analyze`，读 `out/logs/stack-gate.json`。0 才继续；1/2/5/6 按退出码处置；0 也要读 `blockers` 与 `verdict.json`；`--skip-stack-gate` 仅调试。
+2. **定范围**：`apk2hap analyze-coupling --root <src> --lang <id> --scoped`（与 port analyze 同源）；门线单位、分母范围与冲突处置见 [references/decision-rules.md](references/decision-rules.md)；未带 scope 的分母不作门线依据。
+3. **抽闭包与 golden**：`apk2hap extract-closure --root <project> --entry <file> --lang <id> --out out/<case>/closure --report out/<case>/closure.json --closure-mode minimal` → `apk2hap pack-context --closure out/<case>/closure --out out/<case>/context.md`（在 gen-golden 之前）→ `apk2hap gen-golden`；报告记 `closureMode` 与 `closureSha256`；`package-complete` / `full` 只作可选/慎用；无 golden 不采信，已有 golden 先重跑到临时 `--out` 比 sha256。
+4. **转写**：`apk2hap transcribe-pack --closure <dir> --out out/transcription --golden <golden.json>` → 按 `agentSlots` 写 TS → `apk2hap adapt-arkts --src <ts> --out <ets> --ets --fail-on-residual`，残差归零；`blocked` 槽不写，`manual` 槽登记处置；映射命中不等于完成。
+5. **验证与构建**：L6a 行为对拍 `apk2hap verify-fidelity --golden <g> --actual <a>`（100%，无 MISSING）先做；L6b 可编译可装 `apk2hap diff-gate` / `apk2hap lint-arkts` / `apk2hap reachability-probe`；L5c 出包 `apk2hap build-hap`。L6b 全绿不代表转对了，两者不可互替。
 
 ## 退出码与信号
 - 0 可继续（仍读 `blockers` / `verdict.json`）；1 执行/产物失败；2 判不了补 `--src`/`--stack-input`；5 external 走 handoff（读全部 limits）；6 终止。
@@ -40,7 +42,7 @@ description: apk2hap 用于源码树到鸿蒙 ArkTS 的 HAP 迁移编排：输�
 - 实测 231 页聚成 **9 个实测模式**（7 机械可套、2 专用不可生成），覆盖 96.1%；未覆盖 9 页逐页定制。
 - 页面代码行 56.9% 是自定义组件调用；模板最多覆盖 43.1%，真正由模板生成约 25.6%，其余 17.2% 逻辑行仍需人写。
 - 顺序：① 按 `rules/ui-component-contracts.md` 重写 Top50 组件 → ② 按 `rules/ui-arkui-patterns.md` 的 9 模式套页面模板 → ③ 补齐 17.2% 逻辑行；模板只给页面骨架与组件调用点，**不生成组件内部实现**。
-- 先套模板会把组件调用内联进骨架、返工放大；生成物必须过 L5c build/lint/reach 门禁；`node cli/ui-skeleton.ts` 只对单个 Compose `.kt` 生成结构骨架与 `manualPoints`，并在 `mapping.md` 的 `## 人工点` 逐条登记处置。
+- 先套模板会把组件调用内联进骨架、返工放大；生成物必须过 L5c build/lint/reach 门禁；`apk2hap ui-skeleton` 只对单个 Compose `.kt` 生成结构骨架与 `manualPoints`，并在 `mapping.md` 的 `## 人工点` 逐条登记处置。
 
 ## 细节点这里
 - 分层契约与命令全集：只经 [../docs/modules.md](../../docs/modules.md) 与 [../docs/workflow.md](../../docs/workflow.md)（参数以各 CLI `--help` 为准），正文不展开 L1–L6。

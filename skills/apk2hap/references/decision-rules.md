@@ -1,5 +1,7 @@
 # 判定与门线细则
 
+> **两种运行形态**：发布态 `apk2hap <cmd> …`（npm 安装；`--version` 第二行是构建 sha，可对提交）；源码树开发态等价 `node cli/<cmd>.ts …`（参数不变）。本页命令默认给发布态写法。
+
 适用范围：判断「能不能自动转、要不要继续、门禁是否通过」时先读本文件；命令参数见 [commands.md](commands.md)，分层契约见 [../docs/modules.md](../../docs/modules.md)。
 
 ## 自动转写准入（切片级 ROI）

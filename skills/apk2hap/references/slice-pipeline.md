@@ -1,5 +1,7 @@
 # 子代理切片流水线（内联派工模板）
 
+> **两种运行形态**：发布态 `apk2hap <cmd> …`（npm 安装；`--version` 第二行是构建 sha，可对提交）；源码树开发态等价 `node cli/<cmd>.ts …`（参数不变）。本页命令默认给发布态写法。
+
 给子代理只给技能名或要点时，它既不加载技能也会跳步；本文件把「逐步骤循环表」固化成可直接内联的派工单。判据必须替换成该切片的具体数字，回退必须落到具体动作。
 
 ## 1. 适用与不适用
@@ -28,16 +30,16 @@ setupCost：<setupCost>
 ## 3. 十步循环表
 | 步 | 命令 | 判据 | 回退 |
 |---|---|---|---|
-| ① 判栈 | `node cli/port.ts --src <root> --stages analyze` | exit 0；读 `out/logs/stack-gate.json` 的 `blockers` 与 `out/logs/stack/verdict.json` | exit 2/5/6 按 `references/decision-rules.md` 处置（补输入 / 交接 / 终止）；不得 `--skip-stack-gate` |
-| ② 选切片 | `node cli/triage-boundary.ts --root <root> --closure-size --verdict out/logs/stack/verdict.json` | 按 `closureLoc` 升序取首个 ROI 达标（`autoLines ≥ setupCost` 且 `closureFiles ≤ 20`） | 无达标 → 该域转人工，不硬选低 ROI 切片 |
-| ③ 抽闭包 | `node cli/extract-closure.ts --root <root> --entry <entry> --closure-mode minimal --out out/<slice>/closure --report out/<slice>/closure.json` | 报告 `closureMode=minimal`、`closureFiles ≤ 20`；blocked 以 ② 的 verdict 与 ⑥ 任务包为准 | 超限或含 blocked → 换入口或拆切片；不改 closure-mode 逃避 |
+| ① 判栈 | `apk2hap port --src <root> --stages analyze` | exit 0；读 `out/logs/stack-gate.json` 的 `blockers` 与 `out/logs/stack/verdict.json` | exit 2/5/6 按 `references/decision-rules.md` 处置（补输入 / 交接 / 终止）；不得 `--skip-stack-gate` |
+| ② 选切片 | `apk2hap triage-boundary --root <root> --closure-size --verdict out/logs/stack/verdict.json` | 按 `closureLoc` 升序取首个 ROI 达标（`autoLines ≥ setupCost` 且 `closureFiles ≤ 20`） | 无达标 → 该域转人工，不硬选低 ROI 切片 |
+| ③ 抽闭包 | `apk2hap extract-closure --root <root> --entry <entry> --closure-mode minimal --out out/<slice>/closure --report out/<slice>/closure.json` | 报告 `closureMode=minimal`、`closureFiles ≤ 20`；blocked 以 ② 的 verdict 与 ⑥ 任务包为准 | 超限或含 blocked → 换入口或拆切片；不改 closure-mode 逃避 |
 | ④ 写 harness | 从 `templates/kotlin-harness/Main.example.kt` 复制到 `out/<slice>/closure/Main.kt` 并补 TODO | `kotlinc` 编译通过，且 stdout 形状合 golden 契约 | 编译失败 → 只改 harness，不动闭包文件 |
-| ⑤ 生成 golden | `node cli/gen-golden.ts --lang jvm --src out/<slice>/closure --main out/<slice>/closure/Main.kt --out out/<slice>/golden --json` | `golden.json` 为 `[{scenario,pages:[{text}]}]`，两次运行逐字节一致（exit 0） | 契约不符 → 改 harness 输出 JSON；不许用 `--allow-text` 蒙混 |
-| ⑥ 转写 | `node cli/transcribe-pack.ts --closure out/<slice>/closure --out out/<slice>/transcription --golden out/<slice>/golden/golden.json --exclude 'Main.kt' --exclude '*Harness*' --exclude '*replay*' --json` | 报告 `harnessFiles` 已排除，`agentSlots` 与预期同量级（±20%） | 槽位膨胀 → 先查 harness 是否漏排（`--include-harness` 才会纳入） |
-| ⑦ 适配 | `node cli/adapt-arkts.ts --src <ts-dir> --out out/<slice>/ets --ets --report out/<slice>/adapt-report.json --fail-on-residual` | exit 0，`summary.residuals=0`（harness 残留单列、不计主体） | exit 3 → 按 `residuals` 分类手修后回⑥或④；不改阈值 |
-| ⑧ 行为对拍 | 先生成 `out/<slice>/actual.json`（`<case>/replay.ts` 重放），再跑 `node cli/verify-fidelity.ts --golden out/<slice>/golden/golden.json --actual out/<slice>/actual.json --json` | fidelity 100% 且无 MISSING（不是「大部分通过」） | 任一不一致 → 回④改 harness 或回⑥改转写；不许改 expected / golden |
-| ⑨ 可编译 | `node cli/lint-arkts.ts --project <harmony>` / `node cli/reachability-probe.ts --project <harmony> --include-oh-modules`（必要时 `node cli/build-hap.ts --project <harmony>`） | 0 ERROR（含 WARN 级 `arkts-*`） | CMake 报 `was not found` → reach 加 `--include-oh-modules`；仍失败按 L5 依赖缺失处理，不改探针 |
-| ⑩ 收口 | `node cli/case.ts --case <case-id> --stage all --json`；把 ③ 的 `out/<slice>/closure.json` 复制到案例目录并命名 `closure.json` | 证据齐全且可复算（见第 5 节）；**案例目录必须有 `closure.json`（含 `closureMode` 与 `closureSha256`）**——progress 靠它与 `pack.source` 的闭包 sha 配对，缺了只能判 unpaired、进度统计里看不到该案例 | 缺任一证据（尤其缺 `closure.json`）→ 不许宣称完成 |
+| ⑤ 生成 golden | `apk2hap gen-golden --lang jvm --src out/<slice>/closure --main out/<slice>/closure/Main.kt --out out/<slice>/golden --json` | `golden.json` 为 `[{scenario,pages:[{text}]}]`，两次运行逐字节一致（exit 0） | 契约不符 → 改 harness 输出 JSON；不许用 `--allow-text` 蒙混 |
+| ⑥ 转写 | `apk2hap transcribe-pack --closure out/<slice>/closure --out out/<slice>/transcription --golden out/<slice>/golden/golden.json --exclude 'Main.kt' --exclude '*Harness*' --exclude '*replay*' --json` | 报告 `harnessFiles` 已排除，`agentSlots` 与预期同量级（±20%） | 槽位膨胀 → 先查 harness 是否漏排（`--include-harness` 才会纳入） |
+| ⑦ 适配 | `apk2hap adapt-arkts --src <ts-dir> --out out/<slice>/ets --ets --report out/<slice>/adapt-report.json --fail-on-residual` | exit 0，`summary.residuals=0`（harness 残留单列、不计主体） | exit 3 → 按 `residuals` 分类手修后回⑥或④；不改阈值 |
+| ⑧ 行为对拍 | 先生成 `out/<slice>/actual.json`（`<case>/replay.ts` 重放），再跑 `apk2hap verify-fidelity --golden out/<slice>/golden/golden.json --actual out/<slice>/actual.json --json` | fidelity 100% 且无 MISSING（不是「大部分通过」） | 任一不一致 → 回④改 harness 或回⑥改转写；不许改 expected / golden |
+| ⑨ 可编译 | `apk2hap lint-arkts --project <harmony>` / `apk2hap reachability-probe --project <harmony> --include-oh-modules`（必要时 `apk2hap build-hap --project <harmony>`） | 0 ERROR（含 WARN 级 `arkts-*`） | CMake 报 `was not found` → reach 加 `--include-oh-modules`；仍失败按 L5 依赖缺失处理，不改探针 |
+| ⑩ 收口 | `apk2hap case --case <case-id> --stage all --json`；把 ③ 的 `out/<slice>/closure.json` 复制到案例目录并命名 `closure.json` | 证据齐全且可复算（见第 5 节）；**案例目录必须有 `closure.json`（含 `closureMode` 与 `closureSha256`）**——progress 靠它与 `pack.source` 的闭包 sha 配对，缺了只能判 unpaired、进度统计里看不到该案例 | 缺任一证据（尤其缺 `closure.json`）→ 不许宣称完成 |
 
 ## 4. 停止条件（fail-closed）
 任一触发即停并回报，不许「先跑通再说」：

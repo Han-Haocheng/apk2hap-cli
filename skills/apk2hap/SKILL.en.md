@@ -1,5 +1,7 @@
 # apk2hap
 
+> **Two run forms**: published `apk2hap <cmd> …` (npm install; the second `--version` line is the build sha, traceable to a commit) and source-tree dev `node cli/<cmd>.ts …` with identical flags. Commands below use the published form.
+
 [Documentation index](../../docs/README.md) · [Chinese](SKILL.md)
 
 A short skill for source-tree to HAP execution: judge the stack first, then follow five steps; an APK is only fingerprinted and handed off (decompilation belongs to the external REA MCP). The CLI does the mechanical work; the agent only judges and handles exceptions.
@@ -13,11 +15,11 @@ A short skill for source-tree to HAP execution: judge the stack first, then foll
 - Do not use for signing/config/packaging-only work that does not migrate code.
 
 ## Core loop (5 steps)
-1. **Stack verdict**: `node cli/port.ts --src <project> --stages analyze`, then read `out/logs/stack-gate.json`. Only 0 continues; handle 1/2/5/6 by exit code; on 0 still read `blockers` and `verdict.json`; `--skip-stack-gate` is debug-only.
-2. **Scope**: `node cli/analyze-coupling.ts --root <src> --lang <id> --scoped` (same source as port analyze); gate units, denominator scope and conflict handling are in [references/decision-rules.md](references/decision-rules.md); an unscoped denominator is not gate evidence.
-3. **Closure and golden**: `node cli/extract-closure.ts --root <project> --entry <file> --lang <id> --out out/<case>/closure --report out/<case>/closure.json --closure-mode minimal` -> `node cli/pack-context.ts --closure out/<case>/closure --out out/<case>/context.md` (before gen-golden) -> `node cli/gen-golden.ts`; record `closureMode` and `closureSha256`; `package-complete` / `full` are optional/risky only; no golden, no acceptance, and rerun an existing golden into a temporary `--out` to compare sha256.
-4. **Transcription**: `node cli/transcribe-pack.ts --closure <dir> --out out/transcription --golden <golden.json>` -> write TS from `agentSlots` -> `node cli/adapt-arkts.ts --src <ts> --out <ets> --ets --fail-on-residual` until residuals are zero; never write `blocked` slots, record dispositions for `manual` slots; a mapping hit is not completion.
-5. **Verify and build**: L6a behavioral comparison `node cli/verify-fidelity.ts` first (100%, no MISSING); L6b compile/install acceptance `node cli/diff-gate.ts` / `node cli/lint-arkts.ts` / `node cli/reachability-probe.ts`; L5c packaging `node cli/build-hap.ts`. A green L6b does not prove equivalence, and neither substitutes for the other.
+1. **Stack verdict**: `apk2hap port --src <project> --stages analyze`, then read `out/logs/stack-gate.json`. Only 0 continues; handle 1/2/5/6 by exit code; on 0 still read `blockers` and `verdict.json`; `--skip-stack-gate` is debug-only.
+2. **Scope**: `apk2hap analyze-coupling --root <src> --lang <id> --scoped` (same source as port analyze); gate units, denominator scope and conflict handling are in [references/decision-rules.md](references/decision-rules.md); an unscoped denominator is not gate evidence.
+3. **Closure and golden**: `apk2hap extract-closure --root <project> --entry <file> --lang <id> --out out/<case>/closure --report out/<case>/closure.json --closure-mode minimal` -> `apk2hap pack-context --closure out/<case>/closure --out out/<case>/context.md` (before gen-golden) -> `apk2hap gen-golden`; record `closureMode` and `closureSha256`; `package-complete` / `full` are optional/risky only; no golden, no acceptance, and rerun an existing golden into a temporary `--out` to compare sha256.
+4. **Transcription**: `apk2hap transcribe-pack --closure <dir> --out out/transcription --golden <golden.json>` -> write TS from `agentSlots` -> `apk2hap adapt-arkts --src <ts> --out <ets> --ets --fail-on-residual` until residuals are zero; never write `blocked` slots, record dispositions for `manual` slots; a mapping hit is not completion.
+5. **Verify and build**: L6a behavioral comparison `apk2hap verify-fidelity` first (100%, no MISSING); L6b compile/install acceptance `apk2hap diff-gate` / `apk2hap lint-arkts` / `apk2hap reachability-probe`; L5c packaging `apk2hap build-hap`. A green L6b does not prove equivalence, and neither substitutes for the other.
 
 ## Exit codes and signals
 - 0 continues (still read `blockers` / `verdict.json`); 1 execution/artifact failure; 2 unjudgeable, supply `--src`/`--stack-input`; 5 external route, hand off and read all limits; 6 terminates.
@@ -35,7 +37,7 @@ A short skill for source-tree to HAP execution: judge the stack first, then foll
 - 231 measured pages cluster into **9 measured patterns** (7 mechanically reusable, 2 specialized and non-generatable), covering 96.1%; the remaining 9 pages are page-by-page custom work.
 - Custom component calls account for 56.9% of page code lines; templates cover at most 43.1%, actually generate about 25.6%, and 17.2% logic lines still need humans.
 - Order: (1) rewrite Top50 components against `rules/ui-component-contracts.md`; (2) apply the 9 page templates from `rules/ui-arkui-patterns.md`; (3) fill the 17.2% logic lines. Templates provide page skeletons and component call sites only, never component internals.
-- Templates first inline component calls into the skeleton and multiply rework; output must pass L5c build/lint/reach; `node cli/ui-skeleton.ts` only turns a single Compose `.kt` into a structural skeleton with `manualPoints`, and every disposition is registered in the generated human-points section of `mapping.md`.
+- Templates first inline component calls into the skeleton and multiply rework; output must pass L5c build/lint/reach; `apk2hap ui-skeleton` only turns a single Compose `.kt` into a structural skeleton with `manualPoints`, and every disposition is registered in the generated human-points section of `mapping.md`.
 
 ## Where the details live
 - Layer contracts and the full command set: [../docs/modules.md](../../docs/modules.md) and [../docs/workflow.md](../../docs/workflow.md) only (parameters via each CLI `--help`); the body does not expand L1–L6.
