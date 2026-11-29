@@ -19,7 +19,8 @@
     "adapters/",
     "skills/",
     "tools-spec.json",
-    "README.md"
+    "README.md",
+    "README.zh-CN.md"
   ],
   "repository": {
     "type": "git",
