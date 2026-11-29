@@ -44,6 +44,24 @@ function triageJson(root: string, extra: string[] = [], cwd = root) {
   return JSON.parse(result.stdout) as TriageReport;
 }
 
+/** issue #8 回归：产物内嵌命令必须是发布态 `apk2hap <cmd>`；源码树写法只允许 1 行且措辞固定。 */
+const LISTED_COMMANDS = new Set<string>(
+  (JSON.parse(spawnSync(process.execPath, [join(repoRoot, 'bin', 'apk2hap.mjs'), '--list'], { encoding: 'utf8' }).stdout) as { name: string }[])
+    .map((command) => command.name),
+);
+const SOURCE_TREE_LINE = /^源码树：node cli\/(?:<cmd>|[a-z0-9-]+)\.ts …（参数同上）$/;
+
+function assertEmbeddedCommands(text: string, label: string, requireCommands = false): void {
+  const sourceLines = text.split('\n').filter((row) => row.includes('node cli/'));
+  assert.ok(sourceLines.length <= 1, label + ' 的源码树写法应 ≤1 行，实际 ' + sourceLines.length + ' 行：\n' + sourceLines.join('\n'));
+  for (const row of sourceLines) assert.match(row, SOURCE_TREE_LINE, label + ' 的源码树行措辞不合规：' + row);
+  const commands = [...text.matchAll(/(?:^|[\s"'])apk2hap ([a-z0-9][a-z0-9-]*)/g)].map((match) => match[1]);
+  if (requireCommands) assert.ok(commands.length > 0, label + ' 未出现任何发布态 apk2hap <cmd> 命令');
+  for (const command of commands) {
+    assert.ok(LISTED_COMMANDS.has(command), label + ' 内嵌命令不在 --list 名单内：apk2hap ' + command);
+  }
+}
+
 interface TriageFile {
   file: string;
   loc: number;
@@ -240,6 +258,7 @@ test('triage-boundary：--md 输出漏斗与候选表', (t) => {
   assert.ok(result.stdout.includes('| splittable-candidate | 4 |'));
   assert.ok(result.stdout.includes('src/commenty.kt'));
   assert.ok(result.stdout.includes('旧口径对照'));
+  assertEmbeddedCommands(result.stdout, 'triage.md', true);
 });
 
 test('triage-boundary：--out 写文件、stdout 为空、内容与 stdout 一致', (t) => {
@@ -250,6 +269,7 @@ test('triage-boundary：--out 写文件、stdout 为空、内容与 stdout 一�
   assert.equal(viaFile.code, 0, viaFile.stderr);
   assert.equal(viaFile.stdout, '');
   assert.equal(readFileSync(join(dir, 'triage.json'), 'utf8'), viaStdout.stdout);
+  assertEmbeddedCommands(viaStdout.stdout, 'triage.json');
   const nested = runTriage(['--root', dir, '--md', '--out', join('reports', 'triage.md')], dir);
   assert.equal(nested.code, 0, nested.stderr);
   assert.ok(readFileSync(join(dir, 'reports', 'triage.md'), 'utf8').includes('## 漏斗'));

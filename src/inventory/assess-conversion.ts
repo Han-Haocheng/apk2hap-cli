@@ -1401,8 +1401,10 @@ function buildMarkdown(report: Record<string, any>): string {
   lines.push('');
   lines.push('## 复跑');
   lines.push('');
-  lines.push('    node cli/assess-conversion.ts --root ' + report.root + ' --lang ' + report.lang +
+  lines.push('    apk2hap assess-conversion --root ' + report.root + ' --lang ' + report.lang +
     ' --profile ' + report.profile + (report.productionOnly ? ' --production-only' : '') + ' --out <dir>');
+  lines.push('');
+  lines.push('源码树：node cli/assess-conversion.ts …（参数同上）');
   lines.push('');
   lines.push('规则版本 ' + report.ruleVersion + '；同输入两次输出逐字节一致（无时间戳；输入指纹 ' + report.inputFingerprint + '）。');
   lines.push('');
