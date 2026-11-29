@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -49,6 +50,15 @@ function ruleCount(path: string, startTitle: string, endTitle: string): number {
 function cmds(path: string): string[] {
   const found = readFileSync(path, 'utf8').match(/cli\/[a-z0-9-]+\.ts/g) ?? [];
   return [...new Set(found)].sort();
+}
+
+const listPath = join(repoRoot, 'bin', 'apk2hap.mjs');
+/** `apk2hap --list` 是命令清单唯一真源：测试不维护第二份名单，只断言文档与它一致。 */
+function subcommands(): string[] {
+  const res = spawnSync(process.execPath, [listPath, '--list'], { encoding: 'utf8' });
+  assert.equal(res.status, 0, '--list 必须 rc=0：' + (res.stderr ?? ''));
+  const rows = JSON.parse(res.stdout) as Array<{ name: string }>;
+  return rows.map((row) => row.name).sort();
 }
 
 test('1 frontmatter 存在且 name: apk2hap', () => {
@@ -104,11 +114,20 @@ test('8 references 存在且 layers 覆盖 L1-L6 与 X', () => {
   }
 });
 
-test('9 commands.md 覆盖 15 个命令', () => {
+test('9 commands.md 覆盖 --list 全部子命令', () => {
   const text = readFileSync(commandsPath, 'utf8');
-  const tools = ['port', 'detect-stack', 'analyze-coupling', 'extract-closure', 'gen-golden', 'transcribe-pack', 'adapt-arkts', 'ui-skeleton', 'dependency-advisor', 'build-hap', 'verify-fidelity', 'diff-gate', 'lint-arkts', 'reachability-probe', 'doctor'];
-  for (const tool of tools) {
-    assert.ok(text.includes('cli/' + tool + '.ts'), 'commands.md 缺少 ' + tool);
+  const names = subcommands();
+  assert.equal(names.length, 32, '--list 子命令数应为 32，实际 ' + names.length);
+  const missing = names.filter((name) => !text.includes('`apk2hap ' + name + '`'));
+  assert.deepEqual(missing, [], 'commands.md 缺 `apk2hap <cmd>` 行：' + missing.join(', '));
+});
+
+test('28 commands.md / SKILL.md 不得出现裸源码态命令（blockquote 说明行除外）', () => {
+  for (const path of [commandsPath, zhPath]) {
+    const offenders = linesOf(path)
+      .filter((row) => !row.trimStart().startsWith('>'))
+      .filter((row) => /node\s+cli\/[^\s`]+\.ts/.test(row));
+    assert.deepEqual(offenders, [], path + ' 出现裸 `node cli/<cmd>.ts`：' + offenders.join(' | '));
   }
 });
 
@@ -239,8 +258,8 @@ test('20 golden 契约写入 layers 与 commands', () => {
 test('21 转写/适配参数行覆盖 --exclude 与 --include-harness', () => {
   const text = readFileSync(commandsPath, 'utf8');
   assert.ok(text.includes('--allow-text'), 'commands.md 应说明 --allow-text');
-  const tp = linesOf(commandsPath).find((row) => row.includes('cli/transcribe-pack.ts'));
-  const ad = linesOf(commandsPath).find((row) => row.includes('cli/adapt-arkts.ts'));
+  const tp = linesOf(commandsPath).find((row) => row.includes('`apk2hap transcribe-pack`'));
+  const ad = linesOf(commandsPath).find((row) => row.includes('`apk2hap adapt-arkts`'));
   assert.ok(tp !== undefined && tp.includes('--exclude') && tp.includes('--include-harness'), 'transcribe-pack 行缺参数');
   assert.ok(ad !== undefined && ad.includes('--exclude') && ad.includes('--include-harness'), 'adapt-arkts 行缺参数');
   assert.ok(tp.includes('slots 5→11'), 'transcribe-pack 行应注明默认排除 harness 的实测影响');

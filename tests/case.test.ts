@@ -13,6 +13,16 @@ import { spawnSync } from 'node:child_process';
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const casePath = join(repoRoot, 'cli', 'case.ts');
 const LEGADO_REFS = '/mnt/d/Project/legado-with-MD3/.refs';
+// stage/replay/fidelity 只吃 arkts-adapt-baseline：stage-case 要求该目录下的 layout/model/style 三个子目录，
+// replay 读 stage 复制出的 cases/legado/ts，fidelity 只比静态 golden。.refs/pag-exp/src 只喂可选的
+// golden/acceptance，且 src/orchestration/case.ts 的 upstreamReady 是「任一存在即继续」，所以守卫只钉
+// 真正要用的路径：缺任一就 skip（含 rc=3 EXIT_NOT_READY 的情形），而不是让外侧断言变成假红。
+const LEGADO_STAGE_DEPS = [
+  join(LEGADO_REFS, 'arkts-adapt-baseline'),
+  join(LEGADO_REFS, 'arkts-adapt-baseline', 'layout'),
+  join(LEGADO_REFS, 'arkts-adapt-baseline', 'model'),
+  join(LEGADO_REFS, 'arkts-adapt-baseline', 'style'),
+];
 const JS_TS_SOURCES = [
   '/mnt/d/Project/legado-with-MD3/.refs/js-ts/src/utils/chapterProgress.ts',
   '/mnt/d/Project/legado-with-MD3/modules/web/src/utils/chapterProgress.ts',
@@ -440,8 +450,9 @@ test('runner 不支持 --update → exit 2', (t) => {
 // ---------------------------------------------------------------------------
 
 test('真实 smoke：legado stages（stage,replay,fidelity）', (t) => {
-  if (!existsSync(LEGADO_REFS)) {
-    t.skip('缺少 ' + LEGADO_REFS);
+  const missingRefs = LEGADO_STAGE_DEPS.filter((path) => !existsSync(path));
+  if (missingRefs.length > 0) {
+    t.skip('缺少上游证据：' + missingRefs.join(', '));
     return;
   }
   const reportPath = join(makeTmp(t), 'legado.json');
