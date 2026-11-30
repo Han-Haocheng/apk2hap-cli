@@ -1,6 +1,6 @@
 # 操作细节与失败处置（按需加载）
 
-> **两种运行形态**：发布态 `apk2hap <cmd> …`（npm 安装；`--version` 第二行是构建 sha，可对提交）；源码树开发态等价 `node cli/<cmd>.ts …`（参数不变）。本页命令默认给发布态写法。
+> **两种运行形态**：发布态 `apk2hap <cmd> …`（npm 安装；`--version` 第二行是构建 sha；能否对到上游看 `--version --json` 的 `build.pushed`——本地/未推送提交可能查无此提交）；源码树开发态等价 `node cli/<cmd>.ts …`（参数不变）。本页命令默认给发布态写法。
 
 本文件放正文放不下的判层、门禁、人工介入与失败处置；命令参数以各 CLI `--help` 与 [../docs/workflow.md](../../docs/workflow.md) 为准。
 

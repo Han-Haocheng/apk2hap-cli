@@ -5,7 +5,7 @@ description: apk2hap 用于源码树到鸿蒙 ArkTS 的 HAP 迁移编排：输�
 
 # apk2hap
 
-> **两种运行形态**：发布态 `apk2hap <cmd> …`（npm 安装；`--version` 第二行是构建 sha，可对提交）；源码树开发态等价 `node cli/<cmd>.ts …`（参数不变）。本页命令默认给发布态写法。
+> **两种运行形态**：发布态 `apk2hap <cmd> …`（npm 安装；`--version` 第二行是构建 sha；能否对到上游看 `--version --json` 的 `build.pushed`——本地/未推送提交可能查无此提交）；源码树开发态等价 `node cli/<cmd>.ts …`（参数不变）。本页命令默认给发布态写法。
 
 [仓库 README](https://github.com/Han-Haocheng/apk2hap-cli/blob/main/README.md) · [English](SKILL.en.md)
 
