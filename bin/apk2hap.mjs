@@ -16,7 +16,8 @@
  *   1. 同包 tools-spec.json（<包根>/tools-spec.json，唯一真源随本包走）的 description
  *      （APK2HAP_TOOLS_SPEC 设了就只用它：该路径读不出也不回落包内文件，避免环境变量静默改掉 --list 输出）
  *   2. cli/<cmd>.ts 头部注释的第一条说明（前提是它不是拆包留下的 wrapper 标记）
- *   3. wrapper 头注释 `实现位于 src/...` 指向的真实实现文件头部注释
+ *   3. wrapper 头注释 `实现位于 src/...` 指向的真实实现文件头部注释（同名 .ts 读不到时按 .js 读，
+ *      安装形态只有 dist/*.js，认死 .ts 会让这一层在 dist 里整层失效）
  *   4. 明确兜底文案：说明用途尚未登记并指向 `apk2hap <cmd> --help`
  * 拆包时 30/32 个 cli 文件头被改写成「兼容 wrapper：实现位于 src/...」，
  * 这类文本是路径而不是用途，describe() 一律拒绝；三层（含 spec）走同一判定，任何层命中都继续往下落。
@@ -112,6 +113,17 @@ function implementationOf(note) {
   return matched ? matched[0] : ''
 }
 
+/**
+ * 读实现文件头注释。源码树里是 .ts，dist 产物里是 .js（build-dist 只擦类型并改名，注释原样保留）。
+ * 头注释里写的永远是 .ts，所以先按原路径读，读不到再换成同名 .js；只认 .ts 会让安装形态这一层必然落空，
+ * 30 个 wrapper 子命令就退化成兜底文案（issue #34）。
+ */
+function implementationNote(relativePath) {
+  const note = headerNote(join(pkgRoot, relativePath))
+  if (note) return note
+  return headerNote(join(pkgRoot, relativePath.replace(/\.ts$/, '.js')))
+}
+
 /** 去掉「（CLI 契约保持不变）」尾巴与「cli/x.ts —— 」标题前缀。 */
 function purpose(text) {
   return text
@@ -175,7 +187,7 @@ function describe(name, file, spec) {
 
   const implementation = implementationOf(note)
   if (implementation) {
-    const text = purpose(headerNote(join(pkgRoot, implementation)))
+    const text = purpose(implementationNote(implementation))
     if (text && !isDegraded(text)) return text
   }
 
@@ -211,6 +223,13 @@ function printHelp(list) {
   return lines.join('\n')
 }
 
+/**
+ * 「外部工具域」→ 替代命令：这些名字不属于本工具，而由别处的 CLI 管理。
+ * 只登记确实存在的一条（gate 归 project-flow），不为将来可能出现的域写空壳。
+ * 提示只写命令形态，不写本机绝对路径——绝对路径会把作者机器路径焊进 bin/（#26/#28）。
+ */
+const EXTERNAL_TOOL_COMMANDS = new Map([['gate', 'flow gate run precommit']])
+
 const [first, ...rest] = process.argv.slice(2)
 
 // --version 在分发器里显式处理：不处理就会被当成未知子命令 exit 2。
@@ -237,7 +256,9 @@ if (first === '--help' || first === '-h' || first === undefined) {
 
 const target = list.find((c) => c.name === first)
 if (!target) {
-  process.stderr.write('apk2hap: 未知子命令 "' + first + '"\n\n' + printHelp(list) + '\n')
+  const external = EXTERNAL_TOOL_COMMANDS.get(first)
+  const hint = external ? '外部工具域：' + first + ' 由 project-flow 管理，替代命令：' + external + '\n' : ''
+  process.stderr.write('apk2hap: 未知子命令 "' + first + '"\n' + hint + '\n' + printHelp(list) + '\n')
   process.exit(2)
 }
 

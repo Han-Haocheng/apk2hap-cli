@@ -325,3 +325,83 @@ test('P0-3 兜底 cases/ 项全不存在：fail-closed，报错列 cwd/--case �
   }
 });
 
+test('--list 多根发现：<cwd>/cases 被识别，条目与 sources 回显来源根', (t) => {
+  const root = makeSandbox(t);
+  const cwd = makeCwdCorpus(t);
+
+  const res = runCase(root, cwd, ['--list', '--json']);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  const payload = JSON.parse(res.stdout) as {
+    schemaVersion: number;
+    sources: Array<{ dir: string; source: string; cases: number }>;
+    cases: Array<{ id: string; dir: string; casesSource: string }>;
+    shadowed: Array<{ id: string; dir: string; casesSource: string }>;
+  };
+  assert.equal(payload.schemaVersion, 1);
+  const byId = new Map(payload.cases.map((entry) => [entry.id, entry]));
+  assert.deepEqual([...byId.keys()].sort(), ['cwd-only', 'dup-case', 'tool-only'], 'cwd 语料与工具自带语料都要在清单里：' + res.stdout);
+
+  const cwdOnly = byId.get('cwd-only');
+  assert.equal(cwdOnly?.dir, join(cwd, 'cases', 'cwd-only'), 'cwd 语料条目必须带绝对 dir');
+  assert.equal(cwdOnly?.casesSource, 'cwd');
+  const toolOnly = byId.get('tool-only');
+  assert.equal(toolOnly?.dir, join(root, 'cases', 'tool-only'));
+  assert.equal(toolOnly?.casesSource, 'codeRoot');
+
+  assert.deepEqual(payload.sources, [
+    { dir: join(cwd, 'cases'), source: 'cwd', cases: 2 },
+    { dir: join(root, 'cases'), source: 'codeRoot', cases: 2 },
+  ], 'sources 必须按优先级列出每个根与条数');
+
+  // 同 id 冲突：cwd 根（优先级更高）胜出，工具自带那份进 shadowed，不静默丢弃
+  assert.equal(byId.get('dup-case')?.dir, join(cwd, 'cases', 'dup-case'));
+  assert.equal(byId.get('dup-case')?.casesSource, 'cwd');
+  assert.deepEqual(payload.shadowed, [
+    { id: 'dup-case', dir: join(root, 'cases', 'dup-case'), casesSource: 'codeRoot' },
+  ], '落败的同名 case 必须出现在 shadowed');
+});
+
+test('--list 纯文本回显来源根与条数，并标出被覆盖的同名 case', (t) => {
+  const root = makeSandbox(t);
+  const cwd = makeCwdCorpus(t);
+
+  const res = runCase(root, cwd, ['--list']);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  const lines = res.stdout.trim().split(String.fromCharCode(10));
+  assert.equal(lines[0], '# source: ' + join(cwd, 'cases') + ' (2 cases, source=cwd)', '首行应回显 cwd 语料根与条数：' + res.stdout);
+  assert.ok(res.stdout.includes('# source: ' + join(root, 'cases') + ' (2 cases, source=codeRoot)'), '工具自带根也要回显：' + res.stdout);
+  assert.match(res.stdout, /^cwd-only\s/m, '清单里必须有 cwd 语料条目：' + res.stdout);
+  assert.match(res.stdout, /# shadowed: dup-case 在 .+（被更高优先级的同名 case 覆盖）/, '被覆盖的同名 case 必须可见：' + res.stdout);
+});
+
+test('--list --cases-dir：来源钉为 cases-dir，不被 cwd/工具自带语料稀释', (t) => {
+  const root = makeSandbox(t);
+  const external = makeExternalCorpus(t);
+  const cwd = makeCwdCorpus(t);
+
+  const res = runCase(root, cwd, ['--list', '--json', '--cases-dir', external]);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  const payload = JSON.parse(res.stdout) as {
+    sources: Array<{ dir: string; source: string; cases: number }>;
+    cases: Array<{ id: string; casesSource: string }>;
+    shadowed: unknown[];
+  };
+  assert.deepEqual(payload.sources, [{ dir: external, source: 'cases-dir', cases: 2 }], '--cases-dir 独占发现根');
+  assert.deepEqual(payload.cases.map((entry) => entry.id), ['dup-case', 'ext-only']);
+  for (const entry of payload.cases) {
+    assert.equal(entry.casesSource, 'cases-dir', '--cases-dir 命中的条目来源必须是 cases-dir：' + entry.id);
+  }
+  assert.deepEqual(payload.shadowed, [], '--cases-dir 独占时不会产生冲突');
+});
+
+test('--list --cases-dir 指向不存在的目录：exit 2 且点名该目录', (t) => {
+  const root = makeSandbox(t);
+  const missing = join(madeTmp(t, 'apk2hap-missing-list-'), 'not-here');
+
+  const res = runCase(root, root, ['--list', '--cases-dir', missing]);
+  assert.equal(res.code, 2, res.stdout + res.stderr);
+  assert.match(res.stderr, /cases 目录不存在/, res.stderr);
+  assert.ok(res.stderr.includes(missing), '报错要点名该目录：' + res.stderr);
+});
+
+
