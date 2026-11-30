@@ -37,6 +37,18 @@ interface ReportRecord {
   infos: Array<{ id: string; title: string; level: string; message: string }>;
   inputs: Record<string, unknown>;
   env: Record<string, unknown>;
+  /** 构建/版本段（issue #35）：与 build-info.json、`--version --json` 同源。 */
+  build: {
+    name: string;
+    version: string;
+    prefix: string;
+    source: 'dist' | 'source';
+    gitSha: string;
+    dirty: boolean;
+    gitBranch: string | null;
+    commitDate: string | null;
+    pushed: boolean | null;
+  };
 }
 
 /**
@@ -257,7 +269,29 @@ function scriptOf(...lines: string[]): string {
 // 全 PASS / JSON / 报告字段
 // ---------------------------------------------------------------------------
 
-test('假环境下全 PASS：exit 0，人类输出 ≤16 行（含 INFO），最终行说明环境 OK', (t) => {
+test('报告含 build 段：版本与 package.json 一致，git 字段类型稳定（与 --version --json 同源）', (t) => {
+  const env = makeEnv(t);
+  const report = JSON.parse(runDoctor([...fullArgs(env), '--json'], env.root).stdout) as ReportRecord;
+  const pkg = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')) as { name: string; version: string };
+  assert.equal(report.build.name, pkg.name, 'build.name 应来自 package.json');
+  assert.equal(report.build.version, pkg.version, 'build.version 应与 package.json 一致（doctor 与 --version 同源）');
+  assert.ok(report.build.source === 'source' || report.build.source === 'dist', 'source 只能是 source/dist：' + report.build.source);
+  assert.equal(typeof report.build.gitSha, 'string', 'build.gitSha 必须是字符串（读不到写 unknown，不许缺字段）');
+  assert.equal(typeof report.build.dirty, 'boolean');
+  assert.ok(report.build.gitBranch === null || typeof report.build.gitBranch === 'string');
+  assert.ok(report.build.commitDate === null || typeof report.build.commitDate === 'string');
+  assert.ok(report.build.pushed === null || typeof report.build.pushed === 'boolean', 'pushed 必须是布尔或 null');
+  if (report.build.source === 'source') {
+    assert.equal(report.build.gitSha, 'unknown', '未构建时不能报一个像提交号的 sha');
+    assert.equal(report.build.pushed, null, '未构建时不能声称已推送/未推送');
+    assert.equal(report.build.prefix.replace(/\/+$/, ''), repoRoot.replace(/\/+$/, ''), '源码树的构建标识目录就是包根');
+  } else {
+    assert.match(report.build.gitSha, /^(?:[0-9a-f]{9,40}|unknown)$/, 'dist 形态的 sha 应是 git 短 sha：' + report.build.gitSha);
+    assert.equal(report.build.prefix.replace(/\/+$/, ''), join(repoRoot, 'dist').replace(/\/+$/, ''), '源码树里的构建标识在 dist/ 下');
+  }
+});
+
+test('假环境下全 PASS：exit 0，人类输出 = 构建行 + 各项 + INFO + 汇总，最终行说明环境 OK', (t) => {
   const env = makeEnv(t);
   const report = JSON.parse(runDoctor([...fullArgs(env), '--json'], env.root).stdout) as ReportRecord;
   assertItemSet(report);
@@ -266,13 +300,19 @@ test('假环境下全 PASS：exit 0，人类输出 ≤16 行（含 INFO），最
   const res = runDoctor(fullArgs(env), env.root);
   assert.equal(res.code, 0, res.stdout + res.stderr);
   const lines = humanLines(res.stdout);
-  assert.ok(lines.length <= 16, '人类输出应 ≤16 行（' + report.checks.length + ' 项检查 + 1 行 INFO + 汇总），实际 ' + lines.length + ' 行');
+  // 行数由 item 集精确推导（比原来的 ≤16 更有约束力）：14 项检查 + 1 行构建 + 1 行 INFO + 1 行汇总。
+  assert.equal(lines.length, report.checks.length + 3,
+    '人类输出应为「构建 1 行 + ' + report.checks.length + ' 项检查 + 1 行 INFO + 汇总」，实际 ' + lines.length + ' 行');
+  assert.match(lines[0], /^构建: apk2hap-cli \d+\.\d+\.\d+  build (?:[0-9a-f]{9,40}|unknown)（/,
+    '首行应给版本与构建 sha：' + lines[0]);
+  assert.equal(lines[0].includes(report.build.gitSha), true, '首行 sha 必须与报告 build.gitSha 一致：' + lines[0]);
+  assert.equal(lines[0].includes(report.build.version), true, '首行必须带版本：' + lines[0]);
   assert.equal(
     lines[lines.length - 1],
     '环境: OK（PASS ' + report.counts.pass + ' / WARN ' + report.counts.warn + ' / SKIP ' + report.counts.skip + '）',
   );
   assert.ok(lines.some((line) => /^INFO  未检测到 devecocli（不影响本工具；默认路径为 hvigor）$/.test(line)), '应有 devecocli INFO 行：' + lines.join(' | '));
-  for (const line of lines.slice(0, -1)) {
+  for (const line of lines.slice(1, -1)) {
     assert.match(line, /^(PASS|WARN|FAIL|SKIP|INFO)\s{2}/, '每项一行且以状态开头（INFO 也是）：' + line);
   }
 });

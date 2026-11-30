@@ -6,6 +6,7 @@
  *   apk2hap --list              以 JSON 列出全部子命令（name / description / file）
  *   apk2hap --version           打印版本、安装路径与构建标识
  *                               （首行 apk2hap-cli <version> (<path>)，次行 build <gitSha>）
+ *   apk2hap --version --json    机器可读版本/构建载荷（脚本与 CI 对账用）
  *   apk2hap --help              打印可用子命令表
  *   apk2hap <cmd> [...args]     转发到同包 cli/<cmd>.ts，透传参数与退出码
  *
@@ -16,7 +17,8 @@
  *   1. 同包 tools-spec.json（<包根>/tools-spec.json，唯一真源随本包走）的 description
  *      （APK2HAP_TOOLS_SPEC 设了就只用它：该路径读不出也不回落包内文件，避免环境变量静默改掉 --list 输出）
  *   2. cli/<cmd>.ts 头部注释的第一条说明（前提是它不是拆包留下的 wrapper 标记）
- *   3. wrapper 头注释 `实现位于 src/...` 指向的真实实现文件头部注释
+ *   3. wrapper 头注释 `实现位于 src/...` 指向的真实实现文件头部注释（同名 .ts 读不到时按 .js 读，
+ *      安装形态只有 dist/*.js，认死 .ts 会让这一层在 dist 里整层失效）
  *   4. 明确兜底文案：说明用途尚未登记并指向 `apk2hap <cmd> --help`
  * 拆包时 30/32 个 cli 文件头被改写成「兼容 wrapper：实现位于 src/...」，
  * 这类文本是路径而不是用途，describe() 一律拒绝；三层（含 spec）走同一判定，任何层命中都继续往下落。
@@ -43,7 +45,8 @@ function version(fallback) {
 }
 
 /**
- * 构建标识：scripts/build-dist.mjs 写出的 build-info.json（{ name, version, gitSha, dirty }）。
+ * 构建标识：scripts/build-dist.mjs 写出的 build-info.json
+ * （{ name, version, gitSha, dirty, gitBranch, commitDate, pushed }，与 src/build/build-info.ts 同一契约）。
  * 两处布局都认：源码树的 <pkgRoot>/dist/build-info.json 与 dist 形态的 <pkgRoot>/build-info.json
  * （dist/bin 的上一级就是 dist）。读不到返回 null，不报错、不影响退出码。
  */
@@ -65,6 +68,34 @@ function buildLine(info) {
   if (info === null) return 'build source（未构建）'
   const sha = typeof info.gitSha === 'string' && info.gitSha.trim() !== '' ? info.gitSha.trim() : 'unknown'
   return 'build ' + sha + (info.dirty === true ? '（工作树有改动）' : '')
+}
+
+/**
+ * 第三行提示：只在「能判定该提交不在任何远端分支上」时说。
+ * pushed=false 的包在仓历史里很可能查无此提交（本地/未推送提交；合流时被 squash 也会改写 sha），
+ * 这正是 issue #35 的现场：sha 打出来了，但没人能拿它对到上游提交。
+ */
+function buildHint(info) {
+  if (info === null || info.pushed !== false) return ''
+  return '提示：该 build 的提交不在任何远端分支上（本地或未推送提交），合流后 SHA 可能改写，在仓历史里可能查无此提交；要可追溯请从远端提交构建\n'
+}
+
+/** --version --json 的载荷：脚本/CI 对账用，字段与 doctor 的 build 段同源（build-info.json）。 */
+function versionReport(info) {
+  const declared = info !== null && typeof info.version === 'string' ? info.version : ''
+  const name = info !== null && typeof info.name === 'string' && info.name !== '' ? info.name : 'apk2hap-cli'
+  const build =
+    info === null
+      ? { source: 'source', gitSha: 'unknown', dirty: false, gitBranch: null, commitDate: null, pushed: null }
+      : {
+          source: 'dist',
+          gitSha: typeof info.gitSha === 'string' && info.gitSha.trim() !== '' ? info.gitSha.trim() : 'unknown',
+          dirty: info.dirty === true,
+          gitBranch: typeof info.gitBranch === 'string' && info.gitBranch !== '' ? info.gitBranch : null,
+          commitDate: typeof info.commitDate === 'string' && info.commitDate !== '' ? info.commitDate : null,
+          pushed: typeof info.pushed === 'boolean' ? info.pushed : null,
+        }
+  return { name, version: version(declared), prefix: pkgRoot, build }
 }
 
 const SPEC_ENV = 'APK2HAP_TOOLS_SPEC'
@@ -110,6 +141,17 @@ function headerNote(file) {
 function implementationOf(note) {
   const matched = /(?:src\/)[A-Za-z0-9_./-]+\.ts/.exec(note)
   return matched ? matched[0] : ''
+}
+
+/**
+ * 读实现文件头注释。源码树里是 .ts，dist 产物里是 .js（build-dist 只擦类型并改名，注释原样保留）。
+ * 头注释里写的永远是 .ts，所以先按原路径读，读不到再换成同名 .js；只认 .ts 会让安装形态这一层必然落空，
+ * 30 个 wrapper 子命令就退化成兜底文案（issue #34）。
+ */
+function implementationNote(relativePath) {
+  const note = headerNote(join(pkgRoot, relativePath))
+  if (note) return note
+  return headerNote(join(pkgRoot, relativePath.replace(/\.ts$/, '.js')))
 }
 
 /** 去掉「（CLI 契约保持不变）」尾巴与「cli/x.ts —— 」标题前缀。 */
@@ -175,7 +217,7 @@ function describe(name, file, spec) {
 
   const implementation = implementationOf(note)
   if (implementation) {
-    const text = purpose(headerNote(join(pkgRoot, implementation)))
+    const text = purpose(implementationNote(implementation))
     if (text && !isDegraded(text)) return text
   }
 
@@ -204,12 +246,20 @@ function printHelp(list) {
     '  apk2hap --list            以 JSON 列出全部子命令',
     '  apk2hap --help            打印本帮助',
     '  apk2hap --version         打印版本、安装路径与构建标识（次行 build <gitSha>）',
+    '  apk2hap --version --json  同上，机器可读 JSON（含 gitSha/dirty/gitBranch/commitDate/pushed）',
     '',
     '子命令（' + list.length + '）：',
   ]
   for (const c of list) lines.push('  ' + c.name.padEnd(width) + '  ' + (c.description || '（无说明）'))
   return lines.join('\n')
 }
+
+/**
+ * 「外部工具域」→ 替代命令：这些名字不属于本工具，而由别处的 CLI 管理。
+ * 只登记确实存在的一条（gate 归 project-flow），不为将来可能出现的域写空壳。
+ * 提示只写命令形态，不写本机绝对路径——绝对路径会把作者机器路径焊进 bin/（#26/#28）。
+ */
+const EXTERNAL_TOOL_COMMANDS = new Map([['gate', 'flow gate run precommit']])
 
 const [first, ...rest] = process.argv.slice(2)
 
@@ -218,8 +268,14 @@ const [first, ...rest] = process.argv.slice(2)
 // 第二行是构建标识：dist 装出来的包靠它自报「哪一版」，源码树直跑则是 build source（未构建）。
 if (first === '--version' || first === '-v') {
   const info = buildInfo()
+  if (rest.includes('--json')) {
+    process.stdout.write(JSON.stringify(versionReport(info), null, 2) + '\n')
+    process.exit(0)
+  }
   const declared = info !== null && typeof info.version === 'string' ? info.version : ''
-  process.stdout.write('apk2hap-cli ' + version(declared) + ' (' + pkgRoot + ')\n' + buildLine(info) + '\n')
+  process.stdout.write(
+    'apk2hap-cli ' + version(declared) + ' (' + pkgRoot + ')\n' + buildLine(info) + '\n' + buildHint(info),
+  )
   process.exit(0)
 }
 
@@ -237,7 +293,9 @@ if (first === '--help' || first === '-h' || first === undefined) {
 
 const target = list.find((c) => c.name === first)
 if (!target) {
-  process.stderr.write('apk2hap: 未知子命令 "' + first + '"\n\n' + printHelp(list) + '\n')
+  const external = EXTERNAL_TOOL_COMMANDS.get(first)
+  const hint = external ? '外部工具域：' + first + ' 由 project-flow 管理，替代命令：' + external + '\n' : ''
+  process.stderr.write('apk2hap: 未知子命令 "' + first + '"\n' + hint + '\n' + printHelp(list) + '\n')
   process.exit(2)
 }
 

@@ -5,16 +5,13 @@
   "lang": "jvm",
   "mode": "stages",
   "upstream": {
-    "paths": [
-      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/domain/usecase/CheckBookContentQualityUseCase.kt"
-    ],
     "license": "GPL-3.0",
     "inRepo": false,
     "note": "闭包由 extract-closure 抽到 ${refs}/b2/check-book-content-quality-usecase/closure-min（--root 限定为 app/）"
   },
   "external": {
     "refsEnv": "ARKTS_PORT_CASE_REFS",
-    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+    "requires": true
   },
   "defaults": {
     "sdkEnv": "OHOS_BASE_SDK_HOME",

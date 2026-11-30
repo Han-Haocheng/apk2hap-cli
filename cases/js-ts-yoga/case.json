@@ -5,16 +5,13 @@
   "lang": "js-ts",
   "mode": "runner",
   "upstream": {
-    "paths": [
-      "/mnt/d/Project/dsh-TUI/src/native-ts/yoga-layout"
-    ],
     "license": "MIT",
     "inRepo": false,
     "note": "上游外部依赖；缺失时所有 gate SKIP → exit 3（或 $ARKTS_PORT_YOGA_SRC 覆盖）"
   },
   "external": {
     "refsEnv": "ARKTS_PORT_CASE_REFS",
-    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+    "requires": true
   },
   "defaults": {
     "sdkEnv": "OHOS_BASE_SDK_HOME",

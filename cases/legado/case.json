@@ -6,8 +6,8 @@
   "mode": "stages",
   "upstream": {
     "paths": [
-      "/mnt/d/Project/legado-with-MD3/.refs/arkts-adapt-baseline",
-      "/mnt/d/Project/legado-with-MD3/.refs/pag-exp/src"
+      "${refs}/arkts-adapt-baseline",
+      "${refs}/pag-exp/src"
     ],
     "license": "GPL-3.0",
     "inRepo": false,
@@ -15,7 +15,7 @@
   },
   "external": {
     "refsEnv": "ARKTS_PORT_CASE_REFS",
-    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+    "requires": true
   },
   "defaults": {
     "sdkEnv": "OHOS_BASE_SDK_HOME",

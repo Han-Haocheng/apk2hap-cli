@@ -15,9 +15,9 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
@@ -324,4 +324,169 @@ test('P0-3 兜底 cases/ 项全不存在：fail-closed，报错列 cwd/--case �
     assert.ok(log.includes(path), '日志应列出候选 ' + label + '：' + path + String.fromCharCode(10) + log);
   }
 });
+
+test('--list 多根发现：<cwd>/cases 被识别，条目与 sources 回显来源根', (t) => {
+  const root = makeSandbox(t);
+  const cwd = makeCwdCorpus(t);
+
+  const res = runCase(root, cwd, ['--list', '--json']);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  const payload = JSON.parse(res.stdout) as {
+    schemaVersion: number;
+    sources: Array<{ dir: string; source: string; cases: number }>;
+    cases: Array<{ id: string; dir: string; casesSource: string }>;
+    shadowed: Array<{ id: string; dir: string; casesSource: string }>;
+  };
+  assert.equal(payload.schemaVersion, 1);
+  const byId = new Map(payload.cases.map((entry) => [entry.id, entry]));
+  assert.deepEqual([...byId.keys()].sort(), ['cwd-only', 'dup-case', 'tool-only'], 'cwd 语料与工具自带语料都要在清单里：' + res.stdout);
+
+  const cwdOnly = byId.get('cwd-only');
+  assert.equal(cwdOnly?.dir, join(cwd, 'cases', 'cwd-only'), 'cwd 语料条目必须带绝对 dir');
+  assert.equal(cwdOnly?.casesSource, 'cwd');
+  const toolOnly = byId.get('tool-only');
+  assert.equal(toolOnly?.dir, join(root, 'cases', 'tool-only'));
+  assert.equal(toolOnly?.casesSource, 'codeRoot');
+
+  assert.deepEqual(payload.sources, [
+    { dir: join(cwd, 'cases'), source: 'cwd', cases: 2 },
+    { dir: join(root, 'cases'), source: 'codeRoot', cases: 2 },
+  ], 'sources 必须按优先级列出每个根与条数');
+
+  // 同 id 冲突：cwd 根（优先级更高）胜出，工具自带那份进 shadowed，不静默丢弃
+  assert.equal(byId.get('dup-case')?.dir, join(cwd, 'cases', 'dup-case'));
+  assert.equal(byId.get('dup-case')?.casesSource, 'cwd');
+  assert.deepEqual(payload.shadowed, [
+    { id: 'dup-case', dir: join(root, 'cases', 'dup-case'), casesSource: 'codeRoot' },
+  ], '落败的同名 case 必须出现在 shadowed');
+});
+
+test('--list 纯文本回显来源根与条数，并标出被覆盖的同名 case', (t) => {
+  const root = makeSandbox(t);
+  const cwd = makeCwdCorpus(t);
+
+  const res = runCase(root, cwd, ['--list']);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  const lines = res.stdout.trim().split(String.fromCharCode(10));
+  assert.equal(lines[0], '# source: ' + join(cwd, 'cases') + ' (2 cases, source=cwd)', '首行应回显 cwd 语料根与条数：' + res.stdout);
+  assert.ok(res.stdout.includes('# source: ' + join(root, 'cases') + ' (2 cases, source=codeRoot)'), '工具自带根也要回显：' + res.stdout);
+  assert.match(res.stdout, /^cwd-only\s/m, '清单里必须有 cwd 语料条目：' + res.stdout);
+  assert.match(res.stdout, /# shadowed: dup-case 在 .+（被更高优先级的同名 case 覆盖）/, '被覆盖的同名 case 必须可见：' + res.stdout);
+});
+
+test('--list --cases-dir：来源钉为 cases-dir，不被 cwd/工具自带语料稀释', (t) => {
+  const root = makeSandbox(t);
+  const external = makeExternalCorpus(t);
+  const cwd = makeCwdCorpus(t);
+
+  const res = runCase(root, cwd, ['--list', '--json', '--cases-dir', external]);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  const payload = JSON.parse(res.stdout) as {
+    sources: Array<{ dir: string; source: string; cases: number }>;
+    cases: Array<{ id: string; casesSource: string }>;
+    shadowed: unknown[];
+  };
+  assert.deepEqual(payload.sources, [{ dir: external, source: 'cases-dir', cases: 2 }], '--cases-dir 独占发现根');
+  assert.deepEqual(payload.cases.map((entry) => entry.id), ['dup-case', 'ext-only']);
+  for (const entry of payload.cases) {
+    assert.equal(entry.casesSource, 'cases-dir', '--cases-dir 命中的条目来源必须是 cases-dir：' + entry.id);
+  }
+  assert.deepEqual(payload.shadowed, [], '--cases-dir 独占时不会产生冲突');
+});
+
+test('--list --cases-dir 指向不存在的目录：exit 2 且点名该目录', (t) => {
+  const root = makeSandbox(t);
+  const missing = join(madeTmp(t, 'apk2hap-missing-list-'), 'not-here');
+
+  const res = runCase(root, root, ['--list', '--cases-dir', missing]);
+  assert.equal(res.code, 2, res.stdout + res.stderr);
+  assert.match(res.stderr, /cases 目录不存在/, res.stderr);
+  assert.ok(res.stderr.includes(missing), '报错要点名该目录：' + res.stderr);
+});
+
+test('内置案例数据不含作者机器路径（issue #28 回归护栏）', () => {
+  const casesDir = join(repoRoot, 'cases');
+  // 只查入库的案例数据：ts/（外部证据）、out/（产物）、隐藏目录都不入库
+  const offenders: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === 'ts' || entry.name === 'out' || entry.name.startsWith('.')) continue;
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(path);
+        continue;
+      }
+      if (!path.endsWith('.json') && !path.endsWith('.mjs')) continue;
+      if (readFileSync(path, 'utf8').includes('/mnt/d/Project')) offenders.push(relative(repoRoot, path));
+    }
+  };
+  walk(casesDir);
+  assert.deepEqual(offenders, [], '案例数据不得写死作者机器路径（用 --refs/env 或 <工作根> 下的兄弟检出约定）：' + offenders.join(', '));
+});
+
+test('--list：上游不可达的 case 标 needsExternal，且不标 ready（issue #28）', (t) => {
+  const root = makeSandbox(t);
+  const corpus = madeTmp(t, 'apk2hap-needs-ext-');
+  put(join(corpus, 'ghost-upstream', 'case.json'), JSON.stringify({
+    schemaVersion: 1, id: 'ghost-upstream', title: '上游不可达', lang: 'jvm', mode: 'stages',
+    upstream: { paths: [join(corpus, 'no-such-source')], license: 'GPL-3.0', inRepo: false },
+    stages: [{ name: 'run', title: '跑', argv: ['node', '-e', OK_FIXTURE], optional: false }],
+  }, null, 2) + String.fromCharCode(10));
+
+  const res = runCase(root, root, ['--list', '--json', '--cases-dir', corpus]);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  const payload = JSON.parse(res.stdout) as { cases: Array<{ id: string; ready: boolean; needsExternal: boolean; reason: string | null }> };
+  const row = payload.cases.find((entry) => entry.id === 'ghost-upstream');
+  assert.ok(row, '合成 case 必须在清单里：' + res.stdout);
+  assert.equal(row?.ready, false, '上游不可达不能标 ready');
+  assert.equal(row?.needsExternal, true, '依赖外部语料的 case 必须标 needsExternal');
+  assert.match(String(row?.reason), /上游源码缺失/, '原因要点明上游缺失：' + String(row?.reason));
+});
+
+test('--list：authorLocal 的 case 回显出处，且不计入可直接跑（issue #28）', (t) => {
+  const root = makeSandbox(t);
+  const corpus = madeTmp(t, 'apk2hap-author-local-');
+  const note = 'author-local: 依赖作者机器上的 legado-with-MD3 检出';
+  put(join(corpus, 'author-only', 'case.json'), JSON.stringify({
+    schemaVersion: 1, id: 'author-only', title: '只跑作者机器', lang: 'jvm', mode: 'stages',
+    authorLocal: true, authorLocalNote: note,
+    stages: [{ name: 'run', title: '跑', argv: ['node', '-e', OK_FIXTURE], optional: false }],
+  }, null, 2) + String.fromCharCode(10));
+
+  const human = runCase(root, root, ['--list', '--cases-dir', corpus]);
+  assert.equal(human.code, 0, human.stdout + human.stderr);
+  assert.ok(human.stdout.includes(note), '纯文本必须带出处：' + human.stdout);
+  assert.match(human.stdout, /LOCAL/, '纯文本要标 LOCAL：' + human.stdout);
+
+  const res = runCase(root, root, ['--list', '--json', '--cases-dir', corpus]);
+  const payload = JSON.parse(res.stdout) as {
+    cases: Array<{ id: string; ready: boolean; needsExternal: boolean; authorLocal: boolean; reason: string | null }>;
+  };
+  const row = payload.cases.find((entry) => entry.id === 'author-only');
+  assert.equal(row?.ready, false, 'authorLocal 不能算可直接跑');
+  assert.equal(row?.authorLocal, true);
+  assert.equal(row?.needsExternal, true);
+  assert.equal(row?.reason, note, 'JSON reason 也要是那句出处');
+});
+
+test('refsDefault 按代码包根解析，不按 cwd（issue #28 的 cwd 陷阱）', (t) => {
+  const root = makeSandbox(t);
+  const corpus = madeTmp(t, 'apk2hap-refs-default-');
+  const refsDir = join(root, 'relRefs');
+  mkdirSync(refsDir, { recursive: true });
+  put(join(corpus, 'rel-refs', 'case.json'), JSON.stringify({
+    schemaVersion: 1, id: 'rel-refs', title: '相对 refsDefault', lang: 'jvm', mode: 'stages',
+    external: { refsEnv: 'CASE_REL_REFS', refsDefault: 'relRefs' },
+    stages: [{ name: 'run', title: '用 refs', argv: ['node', '-e', OK_FIXTURE], optional: false }],
+  }, null, 2) + String.fromCharCode(10));
+  const elsewhere = madeTmp(t, 'apk2hap-elsewhere-refs-');
+
+  const res = runCase(root, elsewhere, ['--case', 'rel-refs', '--cases-dir', corpus, '--dry-run', '--json']);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  const payload = JSON.parse(res.stdout) as { external: { refs: { path: string | null; source: string | null } } };
+  assert.equal(payload.external.refs.path, refsDir, 'refsDefault 必须相对 codeRoot 解析，而不是相对 cwd 的 relRefs');
+  assert.equal(payload.external.refs.source, 'case.json refsDefault');
+});
+
+
 

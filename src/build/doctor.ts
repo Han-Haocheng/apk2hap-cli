@@ -15,6 +15,15 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../exit-codes.ts';
+import { fileURLToPath } from 'node:url';
+import { describeBuild } from './build-info.ts';
+import type { BuildReport } from './build-info.ts';
+
+/** doctor 自身位置反推包根：源码树 <pkg>/src/build/doctor.ts → <pkg>；dist 形态 → <pkg>/dist。 */
+const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/** 构建/版本段：与 `--version --json` 同源（build-info.json）；doctor 只读，不改写构建标识。 */
+const BUILD = describeBuild(PKG_ROOT);
 
 type CheckStatus = 'PASS' | 'WARN' | 'FAIL' | 'SKIP';
 
@@ -72,7 +81,8 @@ const USAGE = [
   '  devecocli     INFO 信息项（只探测 --version）：存在与否都只提示，不影响 PASS/WARN/FAIL/SKIP 计数与退出码；默认路径仍是 hvigor',
   '  case-golden / case-actual   --case 下 golden.json / actual.json 是否存在（缺失只 WARN）；未提供 --case → SKIP',
   '',
-  '输出：固定 14 项每项一行 + 1 行 devecocli INFO + 最终「环境: OK / 有 N 项 FAIL」（≤16 行）；SKIP 不计入 FAIL；--json 输出结构化报告；',
+  '输出：首行构建/版本（版本 + build <sha> + 分支/提交时间/dirty/pushed，与 --version 同源）+ 固定 14 项每项一行 +',
+  '      1 行 devecocli INFO + 最终「环境: OK / 有 N 项 FAIL」（≤17 行）；SKIP 不计入 FAIL；--json 报告含 build 段；',
   '      --report 把同一份 JSON 写到文件。',
   '',
   '退出码：0 = 无 FAIL（WARN 允许）；1 = 有 FAIL；2 = 用法错误',
@@ -1281,6 +1291,19 @@ function checkDevecocli(): InfoItem {
   return { id, title, level: 'INFO', message: 'devecocli ' + match[0] + '（非默认构建路径；若使用请自行确认离线与账号行为）' };
 }
 
+/**
+ * 首行构建信息（issue #35）：以前 doctor 一个字都不提版本/构建，手上这份包是哪个提交只能靠人工
+ * grep dist。这一行与 --version / build-info.json 同源，把「能不能对到上游」也直接写出来。
+ */
+function formatBuildLine(build: BuildReport): string {
+  const notes = [build.source === 'dist' ? 'dist' : '源码树未构建'];
+  if (build.gitBranch !== null) notes.push('分支 ' + build.gitBranch);
+  if (build.commitDate !== null) notes.push('提交时间 ' + build.commitDate);
+  if (build.dirty) notes.push('工作树有改动');
+  if (build.pushed === false) notes.push('提交不在任何远端分支上，仓历史里可能查无此提交');
+  return '构建: ' + build.name + ' ' + build.version + '  build ' + build.gitSha + '（' + notes.join('；') + '）';
+}
+
 function formatInfoLine(info: InfoItem): string {
   return 'INFO  ' + info.message;
 }
@@ -1291,7 +1314,7 @@ function formatLine(check: Check): string {
   return head + '  → 修法：' + check.fix + '（' + check.anchor + '）';
 }
 
-function buildReport(checks: Check[], ctx: Context, infos: InfoItem[]) {
+function buildReport(checks: Check[], ctx: Context, infos: InfoItem[], build: BuildReport) {
   const counts = {
     pass: checks.filter((check) => check.status === 'PASS').length,
     warn: checks.filter((check) => check.status === 'WARN').length,
@@ -1303,6 +1326,7 @@ function buildReport(checks: Check[], ctx: Context, infos: InfoItem[]) {
     counts,
     checks,
     infos,
+    build,
     inputs: {
       project: ctx.project,
       sdk: ctx.sdk,
@@ -1395,13 +1419,13 @@ function main(): void {
   ];
 
   const infos: InfoItem[] = [checkDevecocli()];
-  const report = buildReport(checks, ctx, infos);
+  const report = buildReport(checks, ctx, infos, BUILD);
   if (reportPath !== null) writeReport(resolve(cwd, reportPath), report);
 
   if (raw.json === true) {
     console.log(JSON.stringify(report, null, 2));
   } else {
-    const lines = checks.map((check) => formatLine(check));
+    const lines = [formatBuildLine(BUILD), ...checks.map((check) => formatLine(check))];
     for (const info of infos) lines.push(formatInfoLine(info));
     const tally = 'PASS ' + report.counts.pass + ' / WARN ' + report.counts.warn +
       ' / SKIP ' + report.counts.skip;
