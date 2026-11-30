@@ -10,16 +10,18 @@
  *   node cases/js-ts-yoga/stage.mjs [--src <dir>] [--out <dir>] [--out-root <dir>] [--json]
  *   node cases/js-ts-yoga/stage.mjs --check [--out-root <dir>] [--json]   # 校验已 staged 文件（sha256 + 预处理）
  *
- * --src 默认 /mnt/d/Project/dsh-TUI/src/native-ts/yoga-layout（或 ARKTS_PORT_YOGA_SRC）。
+ * --src 默认 $ARKTS_PORT_YOGA_SRC，或从仓库根向上探测 <工作根>/dsh-TUI/src/native-ts/yoga-layout。
  * 退出码：0 成功；1 --check 不一致；2 用法错误；3 上游缺失（SKIP，不算失败）。
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { findYoga } from '../_shared/external-paths.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
-const DEFAULT_SRC = '/mnt/d/Project/dsh-TUI/src/native-ts/yoga-layout';
+// 上游 yoga 源：--src / $ARKTS_PORT_YOGA_SRC 之外，从仓库根向上按兄弟检出约定探测；null = 未找到
+const DEFAULT_SRC = findYoga(repoRoot);
 const FILES = ['index.ts', 'enums.ts'];
 const REWRITE = { path: 'index.ts', from: "from './enums.js'", to: "from './enums.ts'" };
 
@@ -33,7 +35,7 @@ const USAGE = [
   '--out-root 是运行产物根（默认仓库根）：stage.json 与 src/yoga 都落在它下面，缺省行为不变。',
   '--check 按 <out-root>/out/js-ts-yoga/stage.json 校验 sha256 与预处理是否与 staged 文件一致。',
   '',
-  '上游：/mnt/d/Project/dsh-TUI/src/native-ts/yoga-layout（MIT；或 ARKTS_PORT_YOGA_SRC）',
+  '上游：$ARKTS_PORT_YOGA_SRC，或工作根下的 dsh-TUI/src/native-ts/yoga-layout（MIT）',
   '退出码：0 成功；1 --check 不一致；2 用法错误；3 上游缺失（SKIP）',
 ].join('\n');
 
@@ -74,12 +76,18 @@ if (args.help) {
 // 产物根：缺省保持仓库根（开发直跑行为不变）；runner 模式由 run.mjs 透传调用者 cwd
 const outRoot = args.outRoot === null ? repoRoot : args.outRoot;
 const OUT_ROOT = resolve(outRoot, 'out', 'js-ts-yoga');
-const sourceDir = args.src === null ? resolve(process.env.ARKTS_PORT_YOGA_SRC || DEFAULT_SRC) : args.src;
+const envSrc = process.env.ARKTS_PORT_YOGA_SRC;
+// null = 未探测到上游：readUpstream() 记为 missing → exit 3（SKIP），绝不拿 cwd 去拼
+const sourceDir = args.src !== null ? args.src : (envSrc ? resolve(envSrc) : DEFAULT_SRC);
 const stagedDir = args.out === null ? join(OUT_ROOT, 'src', 'yoga') : args.out;
 const manifestPath = join(OUT_ROOT, 'stage.json');
 
 function readUpstream() {
   const result = { missing: [], files: [], texts: {} };
+  if (sourceDir === null) {
+    result.missing.push('(未探测到 yoga 源：用 --src <dir> 或设 ARKTS_PORT_YOGA_SRC=<dir>)');
+    return result;
+  }
   for (const name of FILES) {
     const path = join(sourceDir, name);
     if (!existsSync(path)) {
