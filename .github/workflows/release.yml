@@ -144,28 +144,27 @@ jobs:
           npm test --silent -- --test-timeout=60000
 
       # 打包：prepack 会自动跑 scripts/build-dist.mjs，dist/ 不进库但必须进包。
-      # 用 --json 取 filename，不用 `ls *.tgz | head -1`（RUNNER_TEMP 有残留时会取错）。
+      # 不解析 `npm pack --json` 的 stdout：prepack 会往 stdout 打状态行（build-dist: ...），
+      # 把 JSON 冲成非 JSON（2026-11-30 排演 46371523922 的红点，issue #54）。
+      # 目标目录是本次新建的，打完取唯一的 *.tgz 即可；零个或多个都显式报错。
       - name: pack
         id: pack
         run: |
           set -euo pipefail
-          mkdir -p "${RUNNER_TEMP}/release"
-          npm pack --json --pack-destination "${RUNNER_TEMP}/release" > "${RUNNER_TEMP}/pack.json"
-          cat > "${RUNNER_TEMP}/pack-name.mjs" <<'NODE'
-          import { readFileSync } from 'node:fs';
-          const raw = JSON.parse(readFileSync(process.argv[2], 'utf8'));
-          const entries = Array.isArray(raw) ? raw : Object.values(raw);
-          if (entries.length !== 1 || typeof entries[0].filename !== 'string') {
-            console.error('unexpected npm pack --json shape: ' + JSON.stringify(raw).slice(0, 200));
-            process.exit(1);
-          }
-          process.stdout.write(entries[0].filename);
-          NODE
-          name="$(node "${RUNNER_TEMP}/pack-name.mjs" "${RUNNER_TEMP}/pack.json")"
-          ( cd "${RUNNER_TEMP}/release" && sha256sum "${name}" > "${name}.sha256" )
+          release_dir="${RUNNER_TEMP}/release"
+          rm -rf "${release_dir}"
+          mkdir -p "${release_dir}"
+          npm pack --pack-destination "${release_dir}"
+          mapfile -t tarballs < <(find "${release_dir}" -maxdepth 1 -type f -name '*.tgz' | sort)
+          if [[ ${#tarballs[@]} -ne 1 ]]; then
+            echo "::error::expected exactly one *.tgz in ${release_dir}, got ${#tarballs[@]}: ${tarballs[*]:-none}"
+            exit 1
+          fi
+          name="$(basename "${tarballs[0]}")"
+          ( cd "${release_dir}" && sha256sum "${name}" > "${name}.sha256" )
           echo "name=${name}" >> "$GITHUB_OUTPUT"
           echo "--- packed: ${name}"
-          cat "${RUNNER_TEMP}/release/${name}.sha256"
+          cat "${release_dir}/${name}.sha256"
 
       # 发布形态自检：pack → 装临时前缀 → --list / --help / --version / 安装目录不被写脏。
       - name: install-form self check
