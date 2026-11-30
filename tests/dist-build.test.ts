@@ -14,7 +14,8 @@ import { spawnSync } from 'node:child_process';
  * （ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING），所以 npm 安装形态必须带 .js 产物。
  * 这里钉死六件事：产物齐全、没有 .ts 说明符残留、build-info.json 的 gitSha 与 `git rev-parse` 一致
  * （读不到时允许 'unknown'）、两次构建逐字节一致（build-info.json 也不得混入时间戳/随机值）、
- * 临时 dist/bin 的 --list 与源码树 --list 条目数相同且 exit 0、本文件自身不写仓内 dist/。
+ * 临时 dist/bin 的 --list 与源码树 --list 条目数相同且 exit 0、dist 形态 --help 无兜底文案且
+ * 每条用途与源码树逐条一致（issue #34：dist 只有 *.js，解析链认死 .ts 会让 30 条退化）、本文件自身不写仓内 dist/。
  *
  * 一律用 `--out <临时目录>` 构建并断言临时目录：仓内 dist/ 是共享可变状态，构建脚本「先删再重建」，
  * 与读仓内 dist/ 的用例并发时会把对方复制成半成品（tests/cases-runner-outroot.test.ts 安装形态
@@ -79,6 +80,24 @@ function runList(bin: string): { code: number | null; count: number } {
     count = -1;
   }
   return { code: result.status, count };
+}
+
+/** 读 --list 的 name→description 表：dist 形态与源码树逐条比对用（缺字段按空串，解析失败按空表）。 */
+function runDescriptions(bin: string): { code: number | null; pairs: string[] } {
+  const result = spawnSync(process.execPath, [bin, '--list'], { cwd: repoRoot, encoding: 'utf8' });
+  let pairs: string[] = [];
+  try {
+    const parsed: unknown = JSON.parse(result.stdout);
+    if (Array.isArray(parsed)) {
+      pairs = parsed.map((item) => {
+        const record = item as { name?: unknown; description?: unknown };
+        return String(record.name ?? '') + '\t' + String(record.description ?? '');
+      });
+    }
+  } catch {
+    pairs = [];
+  }
+  return { code: result.status, pairs };
 }
 
 /** git 只读探测：HEAD 的 12 位短 sha；git 不可用或不在仓库里返回 null。 */
@@ -159,6 +178,32 @@ test('<out>/bin/apk2hap.mjs --list：exit 0 且条目数与源码树一致', (t)
   assert.equal(fromDist.code, 0, '<out>/bin --list 应 exit 0');
   assert.ok(fromSource.count > 0, '源码树 --list 条目数为 0，测试前提不成立');
   assert.equal(fromDist.count, fromSource.count, '临时 out 与源码树的子命令条目数必须相同');
+});
+
+test('<out>/bin/apk2hap.mjs --help：无「用途说明尚未登记」，且用途逐条与源码树一致', (t) => {
+  const out = makeOut(t);
+  runBuild(out);
+  const distBin = join(out, 'bin', 'apk2hap.mjs');
+
+  const help = spawnSync(process.execPath, [distBin, '--help'], { cwd: repoRoot, encoding: 'utf8' });
+  assert.equal(help.status, 0, '<out>/bin --help 应 exit 0');
+  assert.doesNotMatch(
+    help.stdout,
+    /用途说明尚未登记/,
+    '安装形态 --help 出现兜底文案：dist 里只有 *.js，用途解析链必须跟着认 .js（issue #34）',
+  );
+
+  const fromSource = runDescriptions(sourceBin);
+  const fromDist = runDescriptions(distBin);
+  assert.equal(fromSource.code, 0, '源码树 bin --list 应 exit 0');
+  assert.equal(fromDist.code, 0, '<out>/bin --list 应 exit 0');
+  assert.ok(fromSource.pairs.length > 0, '源码树 --list 条目数为 0，测试前提不成立');
+  assert.equal(fromDist.pairs.length, fromSource.pairs.length, '临时 out 与源码树的子命令条目数必须相同');
+  assert.deepEqual(
+    fromDist.pairs,
+    fromSource.pairs,
+    '每条 description 必须与源码树一致（dist 形态不得退化成路径或兜底文案）',
+  );
 });
 
 test('本文件不写仓内 dist/：构建只落 --out 临时目录', (t) => {
