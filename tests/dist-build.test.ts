@@ -120,13 +120,22 @@ test('dist/build-info.json：字段齐全，gitSha 匹配 git rev-parse（或 un
   const buildInfoFile = join(out, 'build-info.json');
   assert.ok(existsSync(buildInfoFile), '缺少 <out>/build-info.json');
   const info = JSON.parse(readFileSync(buildInfoFile, 'utf8')) as Record<string, unknown>;
-  assert.deepEqual(Object.keys(info).sort(), ['dirty', 'gitSha', 'name', 'version'],
-    '字段集合固定为 name/version/gitSha/dirty（时间戳或随机值会让 build-info.json 每次不同）');
+  // 白名单是封闭的：多一个字段就红（时间戳/随机值会让 build-info.json 每次不同），
+  // 四个必需字段缺一个也红。issue #35 新增的 gitBranch/commitDate/pushed 只能取构建时 git 已有的事实。
+  const required = ['dirty', 'gitSha', 'name', 'version'];
+  const allowed = [...required, 'gitBranch', 'commitDate', 'pushed'].sort();
+  const keys = Object.keys(info).sort();
+  assert.deepEqual(keys.filter((key) => !allowed.includes(key)), [],
+    '只允许字段 ' + allowed.join('/') + '，实际 ' + keys.join('/'));
+  for (const key of required) assert.ok(keys.includes(key), '缺少必需字段：' + key);
 
   const pkg = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')) as { name: string; version: string };
   assert.equal(info.name, pkg.name, 'name 应来自 package.json');
   assert.equal(info.version, pkg.version, 'version 应来自 package.json');
   assert.equal(typeof info.dirty, 'boolean', 'dirty 必须是布尔');
+  assert.ok(info.gitBranch === null || typeof info.gitBranch === 'string', 'gitBranch 必须是字符串或 null');
+  assert.ok(info.commitDate === null || typeof info.commitDate === 'string', 'commitDate 必须是字符串或 null');
+  assert.ok(info.pushed === null || typeof info.pushed === 'boolean', 'pushed 必须是布尔或 null（判不了就不猜）');
 
   const sha = gitShortSha();
   if (sha !== null) {
