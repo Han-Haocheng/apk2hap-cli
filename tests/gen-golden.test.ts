@@ -11,6 +11,22 @@ import { spawnSync } from 'node:child_process';
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const genGoldenPath = join(repoRoot, 'cli', 'gen-golden.ts');
 
+/**
+ * 子进程上限。两个 spawnSync 原来都没有 timeout：同步阻塞期间事件循环被钉死，
+ * node:test 的 --test-timeout 是同一线程里的定时器，根本不会触发（实测 500ms 限时下
+ * 3.1s 同步阻塞仍报 PASS），于是任何一次 kotlinc/kotlin 卡住都变成无限挂起。
+ * 这里给显式上限，把「无限挂起」换成「有诊断的失败」。可用环境变量压低，便于测试。
+ */
+const RUN_GEN_TIMEOUT_MS = msFromEnv('APK2HAP_GEN_GOLDEN_TIMEOUT_MS', 180_000);
+const KOTLINC_PROBE_TIMEOUT_MS = msFromEnv('APK2HAP_KOTLINC_PROBE_TIMEOUT_MS', 15_000);
+
+function msFromEnv(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 interface TestHooks {
   after(fn: () => void): void;
 }
@@ -120,8 +136,27 @@ function runGen(
     cwd,
     encoding: 'utf8',
     env: { ...process.env, ...envOverride },
+    timeout: RUN_GEN_TIMEOUT_MS,
+    killSignal: 'SIGKILL',
   });
-  return { code: res.status, stdout: res.stdout ?? '', stderr: res.stderr ?? '' };
+  return {
+    code: res.status,
+    stdout: res.stdout ?? '',
+    // 超时/被信号杀掉时补一行诊断：既有断言都拼 res.stdout + res.stderr，红的时候直接看得见原因，
+    // 而不是 code=null + 空 stderr。
+    stderr: (res.stderr ?? '') + spawnFailureNote(res, RUN_GEN_TIMEOUT_MS),
+  };
+}
+
+/** 把 spawnSync 的超时/信号终止翻译成一行可读诊断；正常结束返回空串。 */
+function spawnFailureNote(res: { error?: { code?: string } | null; signal?: string | null }, limitMs: number): string {
+  if (res.error !== undefined && res.error !== null && res.error.code === 'ETIMEDOUT') {
+    return '\n[runGen] 超过 ' + limitMs + 'ms 未结束，已用 ' + String(res.signal ?? 'SIGKILL') + ' 终止（工具链挂起或在等 IO）\n';
+  }
+  if (res.signal !== undefined && res.signal !== null) {
+    return '\n[runGen] 被信号 ' + res.signal + ' 终止（未触发超时）\n';
+  }
+  return '';
 }
 
 function fakeEnv(toolchainBin: string, extra: Record<string, string> = {}): Record<string, string> {
@@ -592,7 +627,18 @@ test('输出含时间戳特征：WARN 但不失败（exit 0）', (t) => {
 // ---------------------------------------------------------------------------
 
 test('真实 kotlinc：小 fixture 编译跑两次并产出 golden', (t) => {
-  const probe = spawnSync('kotlinc', ['-version'], { encoding: 'utf8' });
+  const probe = spawnSync('kotlinc', ['-version'], {
+    encoding: 'utf8',
+    timeout: KOTLINC_PROBE_TIMEOUT_MS,
+    killSignal: 'SIGKILL',
+  });
+  if (probe.error !== undefined && probe.error !== null && (probe.error as { code?: string }).code === 'ETIMEDOUT') {
+    // 「探活都超时」说明工具链挂起，不是「没装」：判红并写明，不能静默 skip 掉真实编译覆盖。
+    assert.fail(
+      'kotlinc -version 超过 ' + KOTLINC_PROBE_TIMEOUT_MS + 'ms 未返回（已用 '
+      + String(probe.signal ?? 'SIGKILL') + ' 终止）：工具链挂起，不当成「没装 kotlinc」跳过',
+    );
+  }
   if (probe.error || probe.status !== 0) {
     t.skip('环境里没有 kotlinc，跳过真实编译用例');
     return;
@@ -614,6 +660,32 @@ test('真实 kotlinc：小 fixture 编译跑两次并产出 golden', (t) => {
   assert.match(String(report.goldenPath), /golden\.txt$/);
   assert.equal(readFileSync(join(fixture.out, 'golden.txt'), 'utf8'), 'hello\n');
   assert.equal(existsSync(join(fixture.out, 'golden.json')), false);
+});
+
+test('工具链挂起时子套件快速失败并给出超时诊断（不再无限等待）', (t) => {
+  // 用一个「探活就挂住」的 kotlinc 模拟真实故障（JVM 冷启动卡死 / 守护进程锁 / IO 停摆）。
+  // 子进程跑本套件、只挑真实 kotlinc 那条用例，断言它在探测超时后立刻判红并写明原因：
+  // 这是「可见的失败优于无限挂起」的回归钉子——若有人再去掉 timeout，这条会挂到 60s 上限并红。
+  const bin = join(makeTmp(t), 'bin');
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, 'kotlinc'), '#!/bin/sh\nsleep 30\n', { mode: 0o755 });
+  const childEnv: Record<string, string> = {
+    ...(process.env as Record<string, string>),
+    PATH: bin + ':' + (process.env.PATH ?? ''),
+    APK2HAP_KOTLINC_PROBE_TIMEOUT_MS: '300',
+  };
+  delete childEnv.NODE_TEST_CONTEXT;
+  const startedAt = Date.now();
+  const res = spawnSync(
+    process.execPath,
+    ['--test', '--test-name-pattern=真实 kotlinc', 'tests/gen-golden.test.ts'],
+    { cwd: repoRoot, encoding: 'utf8', env: childEnv, timeout: 60_000, killSignal: 'SIGKILL' },
+  );
+  const elapsedMs = Date.now() - startedAt;
+  const out = (res.stdout ?? '') + (res.stderr ?? '');
+  assert.notEqual(res.status, 0, '挂起的 kotlinc 必须让子套件判红，而不是挂住：\n' + out.slice(0, 3000));
+  assert.match(out, /超过 300ms 未返回/, '红的原因必须是可见的超时诊断：\n' + out.slice(0, 3000));
+  assert.ok(elapsedMs < 30_000, '子套件应在探测超时后立刻结束，实际 ' + elapsedMs + 'ms');
 });
 
 
