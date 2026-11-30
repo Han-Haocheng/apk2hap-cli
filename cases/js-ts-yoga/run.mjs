@@ -16,11 +16,11 @@
  *       interface、带方法的对象字面量→类、unknown→具体类型）后放进 arkts-check 副本 → reachability-probe；
  *       **0 ERROR + 0 WARN 才 PASS**；--no-fix/--g3-record 退化为基线记录（INFO，用于对比 136 ERROR）
  *
- * 外部依赖（均不入库）：
- *   yoga 源：/mnt/d/Project/dsh-TUI/src/native-ts/yoga-layout（MIT；或 ARKTS_PORT_YOGA_SRC）
- *   --sdk / OHOS_BASE_SDK_HOME     默认 /mnt/d/Project/legado-with-MD3/.ohos-sdk/linux
- *   --hvigor / HVIGOR_HOME         默认 /mnt/d/Project/legado-with-MD3/.ohos-tools/node_modules
- *   arkts-check 参照工程：$ARKTS_PORT_CASE_REFS/arkts-check（默认 legado .refs）
+ * 外部依赖（均不入库；缺了按 SKIP 处理，绝不回落到写死的绝对路径）：
+ *   yoga 源：$ARKTS_PORT_YOGA_SRC，或从仓库根向上探测 <工作根>/dsh-TUI/src/native-ts/yoga-layout（MIT）
+ *   --sdk / OHOS_BASE_SDK_HOME     默认从仓库根向上探测 <工作根>/legado-with-MD3/.ohos-sdk/linux
+ *   --hvigor / HVIGOR_HOME         默认从仓库根向上探测 <工作根>/legado-with-MD3/.ohos-tools/node_modules
+ *   arkts-check 参照工程：$ARKTS_PORT_CASE_REFS/arkts-check（refs 默认同上按兄弟检出探测）
  *
  * 产物：<out-root>/out/js-ts-yoga/（默认 out-root = 仓库根，gitignored）；
  * 退出码：0 = G1-G4 全 PASS（G3 默认 0/0）、1 = 有 FAIL、2 = 用法。
@@ -31,12 +31,14 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { cliScript } from '../_shared/tool-script.mjs';
+import { findRefs, findSdk, findHvigor } from '../_shared/external-paths.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const CASE = join(repoRoot, 'cases', 'js-ts-yoga');
-const DEFAULT_SDK = '/mnt/d/Project/legado-with-MD3/.ohos-sdk/linux';
-const DEFAULT_HVIGOR = '/mnt/d/Project/legado-with-MD3/.ohos-tools/node_modules';
-const REFS_ROOT = process.env.ARKTS_PORT_CASE_REFS || '/mnt/d/Project/legado-with-MD3/.refs';
+// 外部工具链 / refs：从仓库根向上按「兄弟检出」约定探测（issue #28）；'' = 未找到，按 SKIP 处理
+const DEFAULT_SDK = findSdk(repoRoot) || '';
+const DEFAULT_HVIGOR = findHvigor(repoRoot) || '';
+const REFS_ROOT = process.env.ARKTS_PORT_CASE_REFS || findRefs(repoRoot) || '';
 const GATES = ['g1', 'g2', 'g3', 'g4'];
 const YOGA_DIR_SUFFIX = '/src/native-ts/yoga-layout';
 

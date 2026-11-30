@@ -6,8 +6,8 @@
   "mode": "runner",
   "upstream": {
     "paths": [
-      "/mnt/d/Project/legado-with-MD3/.refs/js-ts/src/utils/chapterProgress.ts",
-      "/mnt/d/Project/legado-with-MD3/modules/web/src/utils/chapterProgress.ts"
+      "${refs}/js-ts/src/utils/chapterProgress.ts",
+      "${refs}/../modules/web/src/utils/chapterProgress.ts"
     ],
     "license": "GPL-3.0",
     "inRepo": false,
@@ -15,7 +15,7 @@
   },
   "external": {
     "refsEnv": "ARKTS_PORT_CASE_REFS",
-    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+    "requires": true
   },
   "defaults": {
     "sdkEnv": "OHOS_BASE_SDK_HOME",

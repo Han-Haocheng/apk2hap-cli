@@ -5,16 +5,24 @@
  *   <ARKTS_PORT_CASE_REFS>/js-ts/src/utils/chapterProgress.ts
  * 读取；不存在时回退到 refs 的兄弟目录（legado 检出）：
  *   <ARKTS_PORT_CASE_REFS>/../modules/web/src/utils/chapterProgress.ts
+ *
+ * refs 根本身不再写死：$ARKTS_PORT_CASE_REFS 之外，从仓库根向上按「兄弟检出」约定探测
+ * （<工作根>/legado-with-MD3/.refs，issue #28）；探测不到就 SKIP，不回落到任何绝对路径。
  */
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { findRefs } from '../../_shared/external-paths.mjs';
 
-export const DEFAULT_REFS = '/mnt/d/Project/legado-with-MD3/.refs';
+/** 仓库根：cases/js-ts/lib 上三级（探测基准，不依赖 cwd）。 */
+const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+
+/** 探测到的 refs 根；null = 没找到（调用方按 SKIP 处理，绝不回落到写死路径）。 */
+export const DEFAULT_REFS = findRefs(REPO_ROOT);
 export const SOURCE_REL = 'src/utils/chapterProgress.ts';
 
 export function refsRoot() {
-  return process.env.ARKTS_PORT_CASE_REFS || DEFAULT_REFS;
+  return process.env.ARKTS_PORT_CASE_REFS || DEFAULT_REFS || '';
 }
 
 /** 规格 §2.1 的固定场景：空数组 + 边界 0/2/7/11/12/99。 */
@@ -31,7 +39,10 @@ export const SCENARIOS = [
 ];
 
 export function sourceCandidates() {
-  const refs = resolve(refsRoot());
+  const root = refsRoot();
+  // 没有 refs 根就没有候选：调用方据此 SKIP，而不是把空串 resolve 成 cwd 去找一份不存在的源码
+  if (root === '') return [];
+  const refs = resolve(root);
   return [
     join(refs, 'js-ts', SOURCE_REL),
     join(refs, '..', 'modules', 'web', SOURCE_REL),
