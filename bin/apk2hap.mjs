@@ -6,6 +6,7 @@
  *   apk2hap --list              以 JSON 列出全部子命令（name / description / file）
  *   apk2hap --version           打印版本、安装路径与构建标识
  *                               （首行 apk2hap-cli <version> (<path>)，次行 build <gitSha>）
+ *   apk2hap --version --json    机器可读版本/构建载荷（脚本与 CI 对账用）
  *   apk2hap --help              打印可用子命令表
  *   apk2hap <cmd> [...args]     转发到同包 cli/<cmd>.ts，透传参数与退出码
  *
@@ -44,7 +45,8 @@ function version(fallback) {
 }
 
 /**
- * 构建标识：scripts/build-dist.mjs 写出的 build-info.json（{ name, version, gitSha, dirty }）。
+ * 构建标识：scripts/build-dist.mjs 写出的 build-info.json
+ * （{ name, version, gitSha, dirty, gitBranch, commitDate, pushed }，与 src/build/build-info.ts 同一契约）。
  * 两处布局都认：源码树的 <pkgRoot>/dist/build-info.json 与 dist 形态的 <pkgRoot>/build-info.json
  * （dist/bin 的上一级就是 dist）。读不到返回 null，不报错、不影响退出码。
  */
@@ -66,6 +68,34 @@ function buildLine(info) {
   if (info === null) return 'build source（未构建）'
   const sha = typeof info.gitSha === 'string' && info.gitSha.trim() !== '' ? info.gitSha.trim() : 'unknown'
   return 'build ' + sha + (info.dirty === true ? '（工作树有改动）' : '')
+}
+
+/**
+ * 第三行提示：只在「能判定该提交不在任何远端分支上」时说。
+ * pushed=false 的包在仓历史里很可能查无此提交（本地/未推送提交；合流时被 squash 也会改写 sha），
+ * 这正是 issue #35 的现场：sha 打出来了，但没人能拿它对到上游提交。
+ */
+function buildHint(info) {
+  if (info === null || info.pushed !== false) return ''
+  return '提示：该 build 的提交不在任何远端分支上（本地或未推送提交），合流后 SHA 可能改写，在仓历史里可能查无此提交；要可追溯请从远端提交构建\n'
+}
+
+/** --version --json 的载荷：脚本/CI 对账用，字段与 doctor 的 build 段同源（build-info.json）。 */
+function versionReport(info) {
+  const declared = info !== null && typeof info.version === 'string' ? info.version : ''
+  const name = info !== null && typeof info.name === 'string' && info.name !== '' ? info.name : 'apk2hap-cli'
+  const build =
+    info === null
+      ? { source: 'source', gitSha: 'unknown', dirty: false, gitBranch: null, commitDate: null, pushed: null }
+      : {
+          source: 'dist',
+          gitSha: typeof info.gitSha === 'string' && info.gitSha.trim() !== '' ? info.gitSha.trim() : 'unknown',
+          dirty: info.dirty === true,
+          gitBranch: typeof info.gitBranch === 'string' && info.gitBranch !== '' ? info.gitBranch : null,
+          commitDate: typeof info.commitDate === 'string' && info.commitDate !== '' ? info.commitDate : null,
+          pushed: typeof info.pushed === 'boolean' ? info.pushed : null,
+        }
+  return { name, version: version(declared), prefix: pkgRoot, build }
 }
 
 const SPEC_ENV = 'APK2HAP_TOOLS_SPEC'
@@ -216,6 +246,7 @@ function printHelp(list) {
     '  apk2hap --list            以 JSON 列出全部子命令',
     '  apk2hap --help            打印本帮助',
     '  apk2hap --version         打印版本、安装路径与构建标识（次行 build <gitSha>）',
+    '  apk2hap --version --json  同上，机器可读 JSON（含 gitSha/dirty/gitBranch/commitDate/pushed）',
     '',
     '子命令（' + list.length + '）：',
   ]
@@ -237,8 +268,14 @@ const [first, ...rest] = process.argv.slice(2)
 // 第二行是构建标识：dist 装出来的包靠它自报「哪一版」，源码树直跑则是 build source（未构建）。
 if (first === '--version' || first === '-v') {
   const info = buildInfo()
+  if (rest.includes('--json')) {
+    process.stdout.write(JSON.stringify(versionReport(info), null, 2) + '\n')
+    process.exit(0)
+  }
   const declared = info !== null && typeof info.version === 'string' ? info.version : ''
-  process.stdout.write('apk2hap-cli ' + version(declared) + ' (' + pkgRoot + ')\n' + buildLine(info) + '\n')
+  process.stdout.write(
+    'apk2hap-cli ' + version(declared) + ' (' + pkgRoot + ')\n' + buildLine(info) + '\n' + buildHint(info),
+  )
   process.exit(0)
 }
 

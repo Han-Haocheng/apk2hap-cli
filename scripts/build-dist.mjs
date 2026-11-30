@@ -15,8 +15,9 @@
  *   3. bin/apk2hap.mjs 复制到 dist/bin，并把「只认 .ts 入口」的两处字面量改成 .js，
  *      使 dist/bin 从 dist/cli 扫描 .js 子命令；找不到预期片段就报错，不静默产出坏包；
  *   4. 每次先删 dist/ 再写，写入顺序固定（目录项排序），产物确定性：同输入两次构建逐字节一致；
- *   5. 最后写 dist/build-info.json = { name, version, gitSha, dirty }（不含时间戳/随机值），
- *      让 npm 装出来的包能自报「哪一次构建」，`apk2hap --version` 第二行直接显示。
+ *   5. 最后写 dist/build-info.json = { name, version, gitSha, dirty, gitBranch, commitDate, pushed }
+ *      （只记构建时 git 已有的事实，不含时钟与随机值），让 npm 装出来的包能自报「哪一次构建、
+ *      哪个提交、脏不脏、能不能对到上游」；`apk2hap --version` / `--version --json` / doctor 都读它。
  *
  * 用法：node scripts/build-dist.mjs [--out <dir>]（npm pack / npm publish 前由 prepack 自动调用）
  *
@@ -140,21 +141,36 @@ function git(args) {
 }
 
 /**
- * 构建标识 { name, version, gitSha, dirty }：
- *   gitSha = git rev-parse --short=12 HEAD（读不到写 'unknown'）；
- *   dirty  = 包根是否有未提交改动（git status --porcelain 有输出即 true）。
- * 刻意不写时间戳/随机值：tests/dist-build.test.ts 钉死「同输入两次构建逐字节一致」，
- * 树状态不变时本文件也必须字节不变（若要时间，只能走 SOURCE_DATE_EPOCH 且默认不写）。
+ * 构建标识 { name, version, gitSha, dirty, gitBranch, commitDate, pushed }：
+ *   gitSha     = git rev-parse --short=12 HEAD（读不到写 'unknown'）；
+ *   dirty      = 包根是否有未提交改动（git status --porcelain 有输出即 true）；
+ *   gitBranch  = 构建时所在分支，detached HEAD 为 null；
+ *   commitDate = HEAD 提交的 committer 时间（ISO 8601），不是打包时间；
+ *   pushed     = HEAD 是否落在任一远端跟踪分支上；仓里没有任何远端引用（浅克隆/离线拷贝）时为 null。
+ * 为什么要有后三个（issue #35）：gitSha 只是构建机 HEAD 的短 sha，若该提交是本地/未推送提交
+ * （或合流时被 squash 改写），它在仓历史里就查无此提交；有了 branch / commitDate / pushed，
+ * 使用者不必联网也能判断「这份包是哪个提交、脏不脏、能不能对到上游」。
+ * 刻意不写打包时间：tests/dist-build.test.ts 钉死「同输入两次构建逐字节一致」，树状态不变时
+ * 本文件也必须字节不变（要可复现的时间只能走 SOURCE_DATE_EPOCH，且默认不写）。
  */
 function buildInfo() {
   const pkg = JSON.parse(readFileSync(join(PKG_ROOT, 'package.json'), 'utf8'));
   const sha = (git(['rev-parse', '--short=12', 'HEAD']) ?? '').trim();
   const status = git(['status', '--porcelain', '--', PKG_ROOT]);
+  const branchRef = (git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? '').trim();
+  const commitDate = (git(['log', '-1', '--format=%cI', 'HEAD']) ?? '').trim();
+  const remoteRefs = (git(['for-each-ref', '--count=1', '--format=%(refname)', 'refs/remotes/']) ?? '').trim();
+  const contains = git(['branch', '-r', '--contains', 'HEAD']);
   return {
     name: typeof pkg.name === 'string' ? pkg.name : '',
     version: typeof pkg.version === 'string' ? pkg.version : '',
     gitSha: /^[0-9a-f]{12,40}$/.test(sha) ? sha : 'unknown',
     dirty: status === null ? false : status.trim() !== '',
+    gitBranch: branchRef === '' || branchRef === 'HEAD' ? null : branchRef,
+    commitDate: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(commitDate) ? commitDate : null,
+    // pushed：HEAD 是否落在某个远端跟踪分支上。仓里连远端引用都没有时（浅克隆/离线拷贝）
+    // 判不了就写 null —— 不猜；猜错会让 --version 发出假告警。
+    pushed: remoteRefs === '' || contains === null ? null : contains.trim() !== '',
   };
 }
 
