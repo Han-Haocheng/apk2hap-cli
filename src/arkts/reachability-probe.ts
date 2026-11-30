@@ -29,12 +29,14 @@ const USAGE = [
   '       [--json] [--report <path>] [--keep]',
   '  源码树：node cli/reachability-probe.ts …（参数同上）',
   '',
-  '在工程临时副本里注入探针，把 src 下全部 .ets 拉进可达图后编译（不污染原工程）。',
+  '在工程临时副本里注入探针，把 src 下全部 .ets（--files 时只把列出的文件）拉进可达图后编译（不污染原工程）。',
   '',
   '参数：',
   '  --project <dir>   鸿蒙工程目录（必填，必须存在）',
   '  --src <rel>       工程内 .ets 根（默认 entry/src/main/ets）',
   '  --entry <rel>     入口页（相对 --src，默认 pages/Index.ets）',
+  '  --files <a,b>     只把列出的 .ets（及其 import 闭包）拉进可达图；逗号分隔、可重复给；',
+  '                    路径相对 --project（也接受相对 --src）；找不到 exit 2 并给相近名',
   '  --sdk <path>      OpenHarmony SDK（默认 OHOS_BASE_SDK_HOME；必须有 <sdk>/26.0.0/ets）',
   '  --hvigor <path>   hvigor node_modules 目录（默认 HVIGOR_HOME；必须有 @ohos/hvigor/bin/hvigor.js）',
   '  --json            stdout 只输出结构化 JSON',
@@ -55,11 +57,35 @@ const USAGE = [
   '  前 10 条： ...',
   '  门禁: PASS|FAIL',
   '',
+  'JSON 关键字段（--json / --report）：',
+  '  injectedFiles    注入进副本的 .ets 数量（兼容字段，仍是数字）',
+  '  injectedCount    同 injectedFiles；文件清单见 injectedList（工程相对路径）',
+  '  injectedList     注入进副本的 .ets 清单（超过 2000 条截断，injectedTruncated=true）',
+  '  probeFiles       --files 时是本次纳入可达图的文件；未给时等于全部源内 .ets',
+  '  skippedFiles     因 --files 未纳入探针的文件（未给 --files 时为 []）',
+  '',
+  '已移除/改名参数：',
+  '  --product-tree   已移除；产品树口径改用 --include-oh-modules（连 oh_modules 一起复制）',
+  '                   并配合 --strip-signing（剥离副本 signingConfigs）',
+  '',
   '退出码：0 = 0 个 ArkTS 错误；1 = 有错误或构建失败；2 = 用法/前置缺失',
 ].join('\n');
 
-const VALUE_OPTS = new Set(['project', 'src', 'entry', 'sdk', 'hvigor', 'report']);
+const VALUE_OPTS = new Set(['project', 'src', 'entry', 'sdk', 'hvigor', 'report', 'files']);
 const BOOL_OPTS = new Set(['json', 'keep', 'help', 'include-oh-modules', 'strip-signing']);
+
+/** 列表字段上限：报告保留前 N 条完整清单，超出置 *_Truncated（issue #7 防报告膨胀）。 */
+const INJECTED_LIST_LIMIT = 2000;
+const PROBE_LIST_LIMIT = 2000;
+
+/**
+ * 已移除参数 → 替代口径（issue #6）：旧口径还散落在历史文档里，只回「未知参数」会让人照旧抄一遍再撞墙。
+ * 命中即 exit 2（退出码语义不变），但报错带可执行的替代命令。
+ */
+const REMOVED_OPTS = new Map<string, string>([
+  ['product-tree', '--product-tree 已移除；产品树口径请改用 --include-oh-modules' +
+    '（连 oh_modules 一起复制，CMake 靠它注入 target）并配合 --strip-signing（剥离副本 signingConfigs）'],
+]);
 
 /** 副本复制时默认排除的目录名（--include-oh-modules 时放行 oh_modules）。 */
 // 跳过目录名单一真源：./probe-copy.ts（探针拷贝与单测共用）
@@ -85,8 +111,20 @@ function failUsage(message: string): never {
   process.exit(2);
 }
 
+/** 未知参数：已移除的给迁移口径，其余回常规未知参数（都 exit 2）。 */
+function failUnknownOption(key: string): never {
+  const replacement = REMOVED_OPTS.get(key);
+  if (replacement !== undefined) failUsage(replacement);
+  failUsage('未知参数：--' + key);
+}
+
 function parseArgs(argv: string[]): Record<string, string | boolean> {
   const args: Record<string, string | boolean> = {};
+  // --files 可重复给（累加，逗号分隔）；其余取值参数保持「后者覆盖」
+  const setValue = (key: string, value: string): void => {
+    const previous = args[key];
+    args[key] = key === 'files' && typeof previous === 'string' ? previous + ',' + value : value;
+  };
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
     if (token === '-h' || token === '--help') { args.help = true; continue; }
@@ -95,17 +133,17 @@ function parseArgs(argv: string[]): Record<string, string | boolean> {
     if (eq > 2) {
       const key = token.slice(2, eq);
       const value = token.slice(eq + 1);
-      if (!VALUE_OPTS.has(key)) failUsage('未知参数：--' + key);
+      if (!VALUE_OPTS.has(key)) failUnknownOption(key);
       if (value === '') failUsage('参数 --' + key + ' 不能为空');
-      args[key] = value;
+      setValue(key, value);
       continue;
     }
     const key = token.slice(2);
     if (BOOL_OPTS.has(key)) { args[key] = true; continue; }
-    if (!VALUE_OPTS.has(key)) failUsage('未知参数：--' + key);
+    if (!VALUE_OPTS.has(key)) failUnknownOption(key);
     const next = argv[i + 1];
     if (next === undefined || next === '' || next.startsWith('--')) failUsage('参数 --' + key + ' 缺少取值');
-    args[key] = next;
+    setValue(key, next);
     i++;
   }
   return args;
@@ -126,6 +164,51 @@ function walkEts(dir: string, out: string[] = []): string[] {
     else if (e.name.endsWith('.ets')) out.push(p);
   }
   return out;
+}
+
+/** 报告与 JSON 一律用工程相对 posix 路径（跨平台一致，也便于核对）。 */
+function toPosix(path: string): string {
+  return path.split(sep).join('/');
+}
+
+/** 形近名建议：同名文件或路径后缀命中，最多 5 条（--files 找不到时的可选项）。 */
+function similarFiles(input: string, candidates: string[]): string[] {
+  const wanted = toPosix(input).replace(/^\.\//, '');
+  const base = wanted.slice(wanted.lastIndexOf('/') + 1);
+  return candidates
+    .filter((rel) => rel === wanted || rel.endsWith('/' + wanted) || rel.slice(rel.lastIndexOf('/') + 1) === base)
+    .slice(0, 5);
+}
+
+/**
+ * --files（issue #4）：只把这些文件（及它们 import 到的闭包）拉进可达图。
+ * 路径相对 --project，也接受相对 --src；查不到 exit 2 并给相近名，免得去翻全量清单。
+ */
+function resolveProbeFiles(raw: string | undefined, project: string, srcDir: string, sourceEts: string[]): Set<string> | null {
+  if (raw === undefined) return null;
+  const inputs = String(raw).split(',').map((entry) => entry.trim()).filter((entry) => entry !== '');
+  if (inputs.length === 0) failUsage('--files 不能为空（给相对 --project 的 .ets 路径，逗号分隔）');
+  const candidates = sourceEts.map((file) => toPosix(relative(project, file)));
+  const projectPosix = toPosix(project) + '/';
+  const selected = new Set<string>();
+  for (const input of inputs) {
+    if (!input.endsWith('.ets')) failUsage('--files 只接受 .ets：' + input);
+    const normalized = toPosix(input).replace(/^\.\//, '');
+    const found = [join(project, normalized), join(srcDir, normalized)]
+      .find((path) => isFile(path) && toPosix(path).startsWith(projectPosix));
+    if (found === undefined) {
+      const nearby = similarFiles(normalized, candidates);
+      failUsage('--files 找不到：' + input + '（相对 --project，也接受相对 --src）' +
+        (nearby.length > 0 ? '；相近：' + nearby.join(', ') : '；例如 ' + toPosix(relative(project, join(srcDir, entryRel)))));
+    }
+    selected.add(toPosix(relative(project, found)));
+  }
+  return selected;
+}
+
+/** 清单上限：保留前 limit 条，超出用 truncated 标记（报告不因整树清单膨胀）。 */
+function capList(list: string[], limit: number): { list: string[]; truncated: boolean } {
+  return { list: list.slice(0, limit), truncated: list.length > limit };
 }
 
 interface ArkTsError {
@@ -245,6 +328,19 @@ if (!isDirectory(srcDir) || !isFile(entryPage)) {
   failUsage('找不到源目录或入口页：' + join(srcRel, entryRel) + '（可用 --src/--entry 覆盖）');
 }
 
+// 源内 .ets 清单：注入统计与 --files 校验共用；放在复制前算，--files 写错时不用白复制一遍
+let sourceEts: string[] = [];
+try {
+  sourceEts = walkEts(srcDir).filter((file) => !file.split(sep).includes('__reachability__'));
+} catch (error) {
+  console.error('reachability-probe: ' + errorMessage(error));
+  process.exit(1);
+}
+const totalEts = sourceEts.length;
+const sourceRel = sourceEts.map((file) => toPosix(relative(project, file))).sort();
+const selected = resolveProbeFiles(
+  args.files === undefined ? undefined : String(args.files), project, srcDir, sourceEts);
+
 const jsonOut = args.json === true;
 const keep = args.keep === true;
 const includeOhModules = args['include-oh-modules'] === true;
@@ -267,22 +363,35 @@ try {
   if (stripSigning) signing = stripSigningConfigs(work);
 
   // 1b) 注入覆盖面：源工程里的 .ets 有多少真的进了副本（被复制过滤掉的会进 missing）
-  const sourceEts = walkEts(srcDir).filter((file) => !file.split(sep).includes('__reachability__'));
-  const totalEts = sourceEts.length;
+  // injectedFiles 仍是数量（向后兼容）；文件清单见 injectedList（issue #7）
   const missing: string[] = [];
-  let injectedFiles = 0;
+  const injectedList: string[] = [];
   for (const file of sourceEts) {
-    const rel = relative(project, file).split(sep).join('/');
-    if (isFile(join(work, rel))) injectedFiles++;
+    const rel = toPosix(relative(project, file));
+    if (isFile(join(work, rel))) injectedList.push(rel);
     else missing.push(rel);
   }
   missing.sort();
+  injectedList.sort();
+  const injectedFiles = injectedList.length;
+  const injected = capList(injectedList, INJECTED_LIST_LIMIT);
 
   // 2) 生成探针：侧效应 import 全部 .ets
   const probeDir = join(work, srcRel, '__reachability__');
   mkdirSync(probeDir, { recursive: true });
+  // --files：探针只 import 选中的文件，其余交给它们自己的 import 闭包带进来（不给 = 全量，行为不变）
   const modules = walkEts(join(work, srcRel))
-    .filter((f) => !f.includes('__reachability__') && f !== join(work, srcRel, entryRel));
+    .filter((f) => !f.includes('__reachability__') && f !== join(work, srcRel, entryRel))
+    .filter((f) => selected === null || selected.has(toPosix(relative(work, f))));
+  // 探针范围回显：--files 时是所选文件，否则等于全部源内 .ets（issue #4 的 probeFiles/skippedFiles）
+  const probeScope = selected === null ? sourceRel : [...selected].sort();
+  const probe = capList(probeScope, PROBE_LIST_LIMIT);
+  // 入口页始终是宿主（没选中也在图里），不算「未纳入」，从 skippedFiles 里排除
+  const entryProjectRel = toPosix(join(srcRel, entryRel));
+  const skippedScope = selected === null
+    ? []
+    : sourceRel.filter((rel) => !selected.has(rel) && rel !== entryProjectRel);
+  const skipped = capList(skippedScope, PROBE_LIST_LIMIT);
   const imports = modules.map((f) => {
     const rel = relative(probeDir, f).split(sep).join('/').replace(/\.ets$/, '');
     return "import '" + (rel.startsWith('.') ? rel : './' + rel) + "';";
@@ -349,6 +458,13 @@ try {
     probeModules: modules.length,
     totalEts,
     injectedFiles,
+    injectedCount: injectedFiles,
+    injectedList: injected.list,
+    injectedTruncated: injected.truncated,
+    probeFiles: probe.list,
+    probeFilesTruncated: probe.truncated,
+    skippedFiles: skipped.list,
+    skippedFilesTruncated: skipped.truncated,
     missing,
     ohModulesIncluded: includeOhModules,
     hints,
@@ -369,6 +485,12 @@ try {
     process.stdout.write(payloadText);
   } else {
     console.log('探针模块数: ' + modules.length);
+    if (selected !== null) {
+      console.log('探针文件（--files）: ' + probeScope.length + ' 个（其余 ' +
+        skippedScope.length + ' 个未纳入可达图）:');
+      for (const file of probe.list.slice(0, 10)) console.log('  ' + file);
+      if (probeScope.length > 10) console.log('  … 其余 ' + (probeScope.length - 10) + ' 个见 --json 的 probeFiles');
+    }
     console.log('注入 ' + injectedFiles + '/' + totalEts);
     if (missing.length > 0) {
       console.log('未注入文件（' + missing.length + '）:');
