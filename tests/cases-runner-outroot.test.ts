@@ -60,8 +60,9 @@ function createdFiles(root, before) {
   return listFiles(root).filter((path) => !before.includes(path));
 }
 
-function spawnNode(argv, cwd) {
-  const res = spawnSync(process.execPath, argv, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+function spawnNode(argv, cwd, extraEnv) {
+  const env = extraEnv === undefined ? process.env : Object.assign({}, process.env, extraEnv);
+  const res = spawnSync(process.execPath, argv, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env });
   return { code: res.status, stdout: res.stdout ?? '', stderr: res.stderr ?? '' };
 }
 
@@ -186,11 +187,35 @@ test('cliScript：两个候选都不存在 → fail-closed 报错含两候选与
   );
 });
 
-test('安装形态模拟：只带 dist/ + cases/ 的临时树里 js-ts runner g1 仍 PASS', (t) => {
-  if (!hasJsTsSource()) {
-    t.skip('缺少 js-ts 上游 source');
-    return;
-  }
+/**
+ * 安装形态用例自带上游（issue #49）：合成一份 9 行 chapterProgress 夹具当 refs 根，
+ * 与 g1 的闭包口径（1 文件 / 9 行）一致。用例不再依赖作者机器路径或 .refs，
+ * 因此在 CI / 别人机器上也会真正跑到断言，而不是 skip。
+ */
+const SYNTHETIC_SOURCE = [
+  '/** 合成夹具（issue #49）：上游由用例自带，不读作者机器路径。 */',
+  'export const paragraphAtPosition = (',
+  '  paragraphs: ReadonlyArray<{ start: number; endExclusive: number }>,',
+  '  position: number,',
+  '): number => {',
+  '  let hit = -1',
+  '  for (let i = 0; i < paragraphs.length; i += 1) if (paragraphs[i].endExclusive > position) { hit = i; break }',
+  '  return hit >= 0 ? hit : paragraphs.length - 1',
+  '}',
+  '',
+].join('\n');
+
+/** 在临时树里造 refs 根：<root>/refs/js-ts/src/utils/chapterProgress.ts（run.mjs 的候选位置）。 */
+function putSyntheticRefs(root) {
+  const refs = join(root, 'refs');
+  const utilsDir = join(refs, 'js-ts', 'src', 'utils');
+  mkdirSync(utilsDir, { recursive: true });
+  const source = join(utilsDir, 'chapterProgress.ts');
+  writeFileSync(source, SYNTHETIC_SOURCE);
+  return { refs, source };
+}
+
+test('安装形态模拟：只带 dist/ + cases/ 的临时树里 runner g1 仍 PASS（上游由夹具自带）', (t) => {
   const tree = makeTmp(t);
   const pkg = join(tree, 'pkg');
   // 输入自给自足：本次用 --out 构建一份临时 dist，不读仓内 dist/。
@@ -214,13 +239,24 @@ test('安装形态模拟：只带 dist/ + cases/ 的临时树里 js-ts runner g1
   cpSync(join(repoRoot, 'package.json'), join(pkg, 'package.json'));
   const cwd = join(tree, 'cwd');
   mkdirSync(cwd, { recursive: true });
+  // 上游自给自足（issue #49）：夹具就在本用例的临时树里，绝不读 .refs 或作者机器路径。
+  const fixture = putSyntheticRefs(tree);
+  assert.ok(existsSync(fixture.source), '合成 refs 夹具应已就位：' + fixture.source);
   // 安装形态没有 cli/：runner 内部的 gen-golden / extract-closure 只能走 dist/cli/*.js
   assert.equal(existsSync(join(pkg, 'cli')), false);
-  const res = spawnNode([join(pkg, 'cases', 'js-ts', 'run.mjs'), '--stage', 'g1', '--json', '--out-root', cwd], cwd);
+  const res = spawnNode([join(pkg, 'cases', 'js-ts', 'run.mjs'), '--stage', 'g1', '--json', '--out-root', cwd], cwd, { ARKTS_PORT_CASE_REFS: fixture.refs });
   assert.equal(res.code, 0, res.stdout + res.stderr);
-  assert.equal(JSON.parse(res.stdout).pass, true);
+  const evidence = JSON.parse(res.stdout);
+  assert.equal(evidence.skipped, undefined, '不得走「上游缺失 → skip」分支：' + res.stdout);
+  assert.equal(evidence.pass, true);
+  // 分支自证（issue #49）：这行会出现在 TAP 输出里，证明真的跑了 gate 而不是 skip 返回
+  t.diagnostic('runner 分支：pass=' + String(evidence.pass) + ' skipped=' + String(evidence.skipped) +
+    ' refs=' + fixture.refs + ' gates=' + evidence.gates.map((gate) => gate.gate + ':' + gate.status).join(','));
   assert.ok(existsSync(join(cwd, 'out', 'js-ts', 'golden', 'golden.json')), '产物应落 <out-root>/out/js-ts');
-  assert.equal(existsSync(join(cwd, 'out', 'js-ts', 'closure', 'src', 'utils', 'chapterProgress.ts')), true);
+  const closureCopy = join(cwd, 'out', 'js-ts', 'closure', 'src', 'utils', 'chapterProgress.ts');
+  assert.equal(existsSync(closureCopy), true);
+  // 闭包内容必须就是本用例的合成夹具：这证明上游解析走的是 refs 夹具，而不是什么作者机器目录
+  assert.equal(readFileSync(closureCopy, 'utf8'), SYNTHETIC_SOURCE, '闭包必须来自用例自带夹具');
   // 门禁口径：安装包根连 out/ 都不应出现（不是「没新增文件」）
   assert.equal(existsSync(join(pkg, 'out')), false, '安装包根不应出现 out/：' + join(pkg, 'out'));
 });
