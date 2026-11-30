@@ -152,6 +152,29 @@ function makeSandbox(t: TestHooks): string {
     stages: [stageDef('scan', ['cli/missing-analyzer.ts'])],
   }, null, 2));
 
+  // ②b 多 stage：人类可读输出超过上限时必须保住「结果」行
+  const manyStages: Array<Record<string, unknown>> = [];
+  for (let i = 1; i <= 10; i += 1) {
+    manyStages.push(stageDef('m' + String(i).padStart(2, '0'), ['node', 'cli/case.ts', '--list']));
+  }
+  write(join(root, 'cases', 'dry-many', 'case.json'), JSON.stringify({
+    schemaVersion: 1, id: 'dry-many', title: 'many stages fixture', lang: 'jvm', mode: 'stages',
+    stages: manyStages,
+  }, null, 2));
+
+  // ③b runner 模式：干跑同样要经过 planRunnerInvocations（整案一次委托）
+  write(join(root, 'run.mjs'), "console.log(JSON.stringify({ pass: true, gates: [] }));\n");
+  write(join(root, 'cases', 'dry-runner', 'case.json'), JSON.stringify({
+    schemaVersion: 1, id: 'dry-runner', title: 'runner fixture', lang: 'js-ts', mode: 'runner',
+    runner: { cmd: ['node', join(root, 'run.mjs')], stageFlag: '--stage', stages: ['g1', 'g2'] },
+  }, null, 2));
+
+  // ④b 干跑不落盘：stdoutFile 与 --report 目标都必须不生成
+  write(join(root, 'cases', 'dry-output', 'case.json'), JSON.stringify({
+    schemaVersion: 1, id: 'dry-output', title: 'stdoutFile fixture', lang: 'jvm', mode: 'stages',
+    stages: [Object.assign(stageDef('emit', ['node', join(root, 'mark.mjs')]), { stdoutFile: 'out/a.json', reportPath: 'out/a-report.json' })],
+  }, null, 2));
+
   return root;
 }
 
@@ -242,6 +265,68 @@ test('人类可读输出：逐 stage 一行且不带 JSON 包装', (t) => {
   assert.equal(existsSync(join(root, 'marker.txt')), false);
 });
 
+test('②b 十个 stage 时人类可读输出仍保住结论行（截断只裁 stage 明细）', (t) => {
+  const root = makeSandbox(t);
+  const human = runCase(['--case', 'dry-many', '--dry-run'], root);
+  assert.equal(human.code, 0, human.stdout + human.stderr);
+  const lines = human.stdout.trim().split('\n');
+  assert.ok(lines.length <= 15, '人类可读输出应 ≤15 行，实际 ' + lines.length + ' 行：' + human.stdout);
+  assert.match(lines[lines.length - 1], /^结果: .*→ exit 0$/, '结论行必须是最后一行：' + human.stdout);
+  assert.match(human.stdout, /还有 \d+ 个 stage 未列出/, '被截断时应给出提示：' + human.stdout);
+  assert.equal(existsSync(join(root, 'out')), false);
+
+  // --json 不做截断：十个 stage 全在
+  const dry = runCase(['--case', 'dry-many', '--dry-run', '--json'], root);
+  assert.equal(dry.code, 0, dry.stdout + dry.stderr);
+  assert.equal(reportOf(dry.stdout).stages.length, 10);
+});
+
+test('③b runner 模式 dry-run：整案一次委托、argv 带 --out-root、不建 out/', (t) => {
+  const root = makeSandbox(t);
+  const res = runCase(['--case', 'dry-runner', '--dry-run', '--json'], root);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  const report = reportOf(res.stdout);
+  assert.equal(report.mode, 'runner');
+  assert.deepEqual(report.requested, ['g1', 'g2']);
+  assert.equal(report.stages.length, 1, '默认 --stage all → 整案一次委托');
+  const stage = report.stages[0];
+  assert.equal(stage.name, 'all');
+  assert.equal(stage.status, 'RUN');
+  assert.equal(stage.argv[1], join(root, 'run.mjs'));
+  assert.ok(stage.argv.includes('--out-root'), 'runner argv 必须带 --out-root：' + stage.argv.join(' '));
+  assert.equal(stage.argv[stage.argv.indexOf('--out-root') + 1], root);
+  assert.equal(stage.exePath, process.execPath);
+  assert.equal(stage.cwd, root);
+  assert.equal(stage.logPath, 'out/logs/case-dry-runner-all.log');
+  assert.equal(stage.failReason, null);
+  assert.equal(report.exitCode, 0);
+  assert.equal(existsSync(join(root, 'out')), false, 'runner 干跑也不许建 out/');
+
+  // 逐 stage 委托：--stage g1 → 计划名就是 g1（不是 all）
+  const one = runCase(['--case', 'dry-runner', '--stage', 'g1', '--dry-run', '--json'], root);
+  assert.equal(one.code, 0, one.stdout + one.stderr);
+  assert.equal(reportOf(one.stdout).stages[0].name, 'g1');
+});
+
+test('④b 干跑不落盘：stdoutFile 与 --report 目标都不生成', (t) => {
+  const root = makeSandbox(t);
+  const res = runCase(['--case', 'dry-output', '--dry-run', '--json', '--report', 'out/dry-report.json'], root);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  const report = reportOf(res.stdout);
+  assert.equal(report.stages[0].stdoutFile, 'out/a.json');
+  assert.equal(report.stages[0].reportPath, 'out/a-report.json');
+  assert.equal(existsSync(join(root, 'out', 'a.json')), false, 'stage.stdoutFile 不许在干跑时生成');
+  assert.equal(existsSync(join(root, 'out', 'a-report.json')), false);
+  assert.equal(existsSync(join(root, 'out', 'dry-report.json')), false, '--report 目标不许在干跑时生成');
+  assert.equal(existsSync(join(root, 'out')), false);
+
+  // 对照：同一条 case 真实执行会落 stdoutFile，证明上面的「不生成」不是空转
+  const real = runCase(['--case', 'dry-output', '--json'], root);
+  assert.equal(real.code, 0, real.stdout + real.stderr);
+  assert.equal(existsSync(join(root, 'out', 'a.json')), true, '真实执行应落 stdoutFile：' + real.stderr);
+});
+
+
 test('⑤ --json 字段齐全（逐键断言）；--explain 是等价别名', (t) => {
   const root = makeSandbox(t);
   const refs = join(root, 'refs');
@@ -270,7 +355,7 @@ test('⑤ --json 字段齐全（逐键断言）；--explain 是等价别名', (t
   assert.equal(report.external.refs.note, null);
   for (const key of ['sdk', 'hvigor']) {
     const entry = report.external[key];
-    assert.ok('path' in entry && 'source' in entry && 'attempts' in entry && 'note' in entry, key + ' 字段必须齐全');
+    assert.deepEqual(Object.keys(entry).sort(), ['attempts', 'note', 'path', 'source'], key + ' 字段是固定集合');
     assert.ok(Array.isArray(entry.attempts), key + '.attempts 必须是数组');
     assert.equal(typeof entry.note === 'string' || entry.note === null, true);
   }
@@ -280,6 +365,10 @@ test('⑤ --json 字段齐全（逐键断言）；--explain 是等价别名', (t
 
   assert.equal(report.stages.length, 2);
   for (const stage of report.stages) {
+    assert.deepEqual(Object.keys(stage).sort(), [
+      'argv', 'cwd', 'env', 'exePath', 'expectExit', 'failReason', 'logPath', 'name',
+      'optional', 'reportPath', 'skipReason', 'status', 'stdoutFile',
+    ], 'stage 字段是固定集合，新增字段必须先改文档与这条断言');
     assert.equal(typeof stage.name, 'string');
     assert.equal(stage.status, 'RUN');
     assert.equal(stage.optional, false);
@@ -299,6 +388,11 @@ test('⑤ --json 字段齐全（逐键断言）；--explain 是等价别名', (t
   assert.deepEqual(report.warnings, []);
   assert.equal(report.wouldFail, false);
   assert.equal(report.exitCode, 0);
+  assert.deepEqual(Object.keys(report).sort(), [
+    'case', 'caseAttempts', 'caseDir', 'casesDir', 'casesSource', 'codeRoot', 'counts', 'cwd',
+    'dryRun', 'env', 'exitCode', 'explain', 'external', 'lang', 'mode', 'requested', 'stages',
+    'title', 'warnings', 'wouldFail',
+  ], '顶层字段是固定集合，新增字段必须先改文档与这条断言');
 
   const alias = runCase(['--case', 'dry-tool', '--explain', '--json', '--refs', refs], root);
   assert.equal(alias.code, 0, alias.stdout + alias.stderr);
