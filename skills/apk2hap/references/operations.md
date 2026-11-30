@@ -65,6 +65,15 @@
 
 **失败定位顺序**：stage FAIL 的 `summary` 已带「stderr 末 3 行」与「日志绝对路径」（格式 `…；stderr：<末 3 行>；日志：<绝对路径>`，总长 ≤200 字符，超长先截 stderr 再截路径尾部）。排查顺序是：读 `summary` → 直接打开它给的日志（`out/logs/case-<id>-<stage>.log`）→ 再看该 stage 的 `reportPath`；不要从 `exit 1：<栈首帧>` 猜原因。
 
+**`case --dry-run`（`--explain` 是等价别名）：只解析不执行**
+
+`apk2hap case --case <id> [--stage …] [--cases-dir …] [--refs/--sdk/--hvigor …] --dry-run [--json]` 打印真实执行**将要 spawn 的完整命令**，零子进程、零 `out/` 写入（不建 `out/logs`）、零报告落盘：逐 stage 的解析后 `argv`（工具脚本已按源码树 `cli/*.ts` → 安装形态 `dist/cli/*.js` 命中其一，`cases/…` 已按语料根解析，`out/…` 已按 cwd 绝对化）、子进程 `cwd`、注入的 env（`ARKTS_PORT_CASE_REFS` 等）、`logPath` / `stdoutFile` / `reportPath` / `expectExit`，以及命中的 `caseDir` / `caseAttempts` / `casesSource`、`refs` / `sdk` / `hvigor` 的 `path` + `source` + `attempts` + `note`、`warnings`、`counts{run,skip,fail}`、`wouldFail`、`exitCode`；会 `SKIP`（外部前置缺失/占位符未解析）或 `FAIL`（脚本或 `cases/…` 解析失败）的 stage 带 `skipReason` / `failReason`，不留给调用方猜。
+
+- **同一套解析**：`--dry-run` 与真实执行调同一个 `planStages` / `planRunnerInvocations`，argv 拼装、`cases/…` 基准、`SKIP`/`FAIL` 判据只有一份实现——dry-run 说能跑、真跑另一条路这种漂移在结构上不成立。
+- **`--json` 字段是固定集合**（`tests/case-dry-run.test.ts` 逐键断言）：`dryRun` / `explain` / `case` / `title` / `lang` / `mode` / `requested` / `cwd` / `codeRoot` / `caseDir` / `casesSource` / `casesDir` / `caseAttempts` / `external{refs,sdk,hvigor}` / `env` / `stages[]` / `counts` / `warnings` / `wouldFail` / `exitCode`。少字段等于让消费方另写一套解析去猜，所以不做「按需裁剪」。人类可读输出固定 ≤15 行：超限只截 stage 明细（末行换成「…还有 N 个 stage 未列出」），`WARN` 与「结果: … → exit N」永远保留在末尾。
+- **退出码与真实执行同码，唯一例外是非 optional 阶段的 SKIP**：`0` = 全部可解析（`RUN` 与 `SKIP` 都算可解析）；`1` = 至少一个 stage 会因解析失败 `FAIL`（原因点名脚本/路径与已尝试的候选）；`2` = 用法错误（未知参数、缺 `--case`）。例外：真实执行里「非 optional 阶段因外部前置缺失 SKIP」是 `exit 3`，而干跑根本不执行、判不出 SKIP 状态，只按可解析性给 0/1 —— 所以别把 dry-run 的 `0` 当成「真跑也会 0」。与 `--digest` 同给时 `--digest` 先短路，dry-run 不生效。`--explain` 只把报告里的 `explain` 记为 `true`（记录触发方式），其余与 `--dry-run` 逐字段一致。
+- **判据**：同一 case 的 `--dry-run` 报出的 `argv`，必须与该 stage 真实执行日志首行 `# 命令:` 逐项一致（`tests/case-dry-run.test.ts` 的 ①② 就钉这条：会写标记的 stage 在 dry-run 下不落标记，且 `cli/*.ts` 与 `dist/cli/*.js` 两种形态都与真实执行同路径）。
+- **已知边界（别把 dry-run 当保真预言机）**：① 它只跑「解析」这一段，不预演执行——真实 exit code、`expect.report` 对拍、超时、`stdoutFile`/`reportPath` 里会写出什么都不在其中；② **runner 模式只能预判「argv 里的脚本文件不存在」**（`failReason: runner 脚本不存在：…`），runner 自己以非 0 退出或 `pass=false` 只有在真实执行之后才知道；③ `env.PATH` 是计划期本进程的 `PATH`（子进程继承它，除非案例脚本自己改），不是子进程再拼出来的那份；④ 外部前置只在「目录是否存在」这一层判断，装得残缺的 SDK/hvigor 仍显示已解析。
 ## 必须人介入的点（给产物名与位置）
 | 介入点 | 产物名与位置 | 判定 |
 |---|---|---|

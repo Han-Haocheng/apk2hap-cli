@@ -140,7 +140,7 @@ const PLACEHOLDER = /\$\{([a-z]+)\}/g;
 const USAGE = [
   '用法：',
   '  apk2hap case --case <id|dir> [--stage all|<name>[,<name>...]]',
-  '                   [--cases-dir <dir>] [--list] [--digest] [--json] [--report <path.json>] [--update]',
+  '                   [--cases-dir <dir>] [--list] [--digest] [--dry-run] [--json] [--report <path.json>] [--update]',
   '                   [--refs <dir>] [--sdk <p>] [--hvigor <p>] [--device <ip:port>]',
   '                   [--continue] [--timeout <ms>] [--case-arg <arg>]... [--help]',
   '  源码树：node cli/case.ts …（参数同上）',
@@ -151,6 +151,11 @@ const USAGE = [
   '  --stage <list>    默认 all；按清单顺序执行子集；未知 stage → exit 2',
   '  --list            列出发现到的 case（id/mode/stages/是否就绪），不执行',
   '  --digest          只算摘要（caseSha/toolSha/digest），不执行任何 stage、不写 out/；配 --json 只输出摘要 JSON',
+  '                    与 --dry-run 同给时本项优先：先短路，不输出 dry-run 报告',
+  '  --dry-run         只解析不执行（不 spawn 任何子进程、不写 out/ 与报告）：逐 stage 打印解析后的',
+  '                    argv / 子进程 cwd / 注入的 env，以及命中的 caseDir、casesSource 与 refs/sdk/',
+  '                    hvigor 的来源（flag / env / 清单 / 目录约定）；--explain 是等价别名（只把报告里的',
+  '                    explain 记为 true）；与 --digest 同给时 --digest 先短路，本项不生效',
   '  --json            stdout 只输出统一报告 JSON（与 --report 一致）',
   '  --report <path>   报告路径（默认 ' + DEFAULT_REPORT + '）',
   '  --update          仅 runner 模式支持时透传（更新 golden/actual）；stages 模式 → exit 2',
@@ -165,6 +170,9 @@ const USAGE = [
   '',
   '退出码：0 = 全 PASS/WARN（仅 optional SKIP）；1 = FAIL；2 = 用法错误；',
   '        3 = 无 FAIL 但非 optional stage 因外部前置缺失 SKIP',
+  '        --dry-run：0 = 全部可解析；1 = 有 stage 会因解析失败 FAIL；2 = 用法错误',
+  '        与真实执行同码，唯一例外：非 optional 阶段的 SKIP 在真实执行下 exit 3，而干跑不执行、',
+  '        不产出 SKIP 判定，只按可解析性给 0/1',
 ].join('\n');
 
 interface StageDef {
@@ -219,6 +227,10 @@ interface Args {
   casesDir: string | null;
   /** 只算摘要（--digest）：不执行 stage，输出 caseSha/toolSha/digest。 */
   digest: boolean;
+  /** 只解析不执行（--dry-run）：逐 stage 输出解析后的 argv/cwd/env 与来源，零 spawn。 */
+  dryRun: boolean;
+  /** --explain：与 --dry-run 等价的别名，只在报告里记录触发方式。 */
+  explain: boolean;
 }
 
 interface StageResult {
@@ -262,7 +274,7 @@ interface Report {
 // ---------------------------------------------------------------------------
 
 const VALUE_OPTS = new Set(['case', 'stage', 'report', 'refs', 'sdk', 'hvigor', 'device', 'timeout', 'case-arg', 'cases-dir']);
-const BOOL_OPTS = new Set(['list', 'json', 'update', 'continue', 'help', 'digest']);
+const BOOL_OPTS = new Set(['list', 'json', 'update', 'continue', 'help', 'digest', 'dry-run', 'explain']);
 
 function failUsage(message: string): never {
   console.error('case: ' + message);
@@ -323,6 +335,8 @@ function parseArgs(argv: string[]): Args {
     list: raw.list === true,
     casesDir: typeof raw['cases-dir'] === 'string' ? raw['cases-dir'] : null,
     digest: raw.digest === true,
+    dryRun: raw['dry-run'] === true || raw.explain === true,
+    explain: raw.explain === true,
   };
 }
 
@@ -448,6 +462,8 @@ interface CaseResolution {
   /** 解析出的案例目录（绝对路径）。 */
   dir: string;
   source: CasesSource;
+  /** 按优先级尝试过的目录（末项即命中项）：--dry-run 用它解释「为什么是这个 case 目录」。 */
+  attempts: string[];
 }
 
 /** 同时接受 `<id>` 与 `cases/<id>`：拼「cases 根」前先剥前缀，避免 cases/cases/<id>。 */
@@ -499,7 +515,7 @@ function resolveCaseDir(value: string, casesDir: string | null): CaseResolution 
   const tried: string[] = [];
   const attempt = (dir: string, source: CasesSource): CaseResolution | null => {
     if (!tried.includes(dir)) tried.push(dir);
-    return isFile(join(dir, 'case.json')) ? { dir, source } : null;
+    return isFile(join(dir, 'case.json')) ? { dir, source, attempts: [...tried] } : null;
   };
 
   // a) 绝对路径：直接用，绝不回落到工具自带同名 id
@@ -838,123 +854,247 @@ function evaluateExpectReport(expected: Record<string, unknown>, metrics: Record
   return mismatches;
 }
 
-function runStages(manifest: Manifest, args: Args, external: ExternalTools, pathCtx: StagePathContext): StageResult[] {
-  const refs = external.refs.path;
-  const sdk = external.sdk.path;
-  const hvigor = external.hvigor.path;
-  const requested = requestedStages(manifest, args.stages);
-  const stages = (manifest.stages ?? []).filter((stage) => requested.includes(stage.name));
-  const vars = { refs: refs ?? '', sdk, hvigor, device: args.device };
-  const upstream = upstreamReady(manifest);
-  const results: StageResult[] = [];
-  const logsDir = join(WORK_DIR, LOGS_DIR);
-  mkdirSync(logsDir, { recursive: true });
-  const stoppedAt = (name: string) => results.some((stage) => stage.status === 'FAIL') && !args.doContinue && name !== results[results.length - 1].name;
-  for (const stage of stages) {
-    const logPath = join(logsDir, 'case-' + manifest.id + '-' + stage.name + '.log');
-    // 工具内脚本（cli/ | src/ | scripts/ 开头）按代码包根解析：源码树命中源码，
-    // 安装形态回落到 dist 产物；用户输入与绝对路径原样保留。
-    const argv: string[] = [];
-    let scriptError: string | null = null;
-    let stagePathError: string | null = null;
-    for (const item of stage.argv.map((entry) => substitute(entry, vars))) {
-      if (isToolScriptPath(item)) {
-        try {
-          argv.push(resolveToolScript(item, repoRootPath()));
-        } catch (error) {
-          argv.push(item);
-          scriptError = (error as Error).message;
-        }
-        continue;
+// ---------------------------------------------------------------------------
+// stage 规划（真实执行与 --dry-run 共用同一份解析，判据不复制第二份）
+// ---------------------------------------------------------------------------
+
+/**
+ * 一个 stage 解析后的执行计划。
+ *
+ * 为什么单独抽出来：--dry-run 的全部价值在于「与真实执行同一套解析」——argv 拼装、cases/ 前缀的
+ * 基准、工具脚本的源码/dist 候选、子进程 cwd 与注入的 env、SKIP/FAIL 判据都必须只有一份实现；
+ * 否则 dry-run 说能跑、真跑却走另一条路，诊断结论就是假的。runStages() 只负责按计划 spawn。
+ */
+interface StagePlan {
+  name: string;
+  title: string;
+  /** 解析后的完整 argv：argv[0] 是可执行（looksBinary 之前的值，与日志「# 命令:」同一口径）。 */
+  argv: string[];
+  /** 子进程 cwd（stages 模式 = 调用者 cwd；runner 模式 = 代码包根）。 */
+  cwd: string;
+  /** 注入子进程的环境（runProcess 会合并到 process.env 之上）。 */
+  env: Record<string, string>;
+  optional: boolean;
+  logPath: string;
+  /** 清单声明，执行期消费（--dry-run 也把它们报出来，便于确认落盘目标）。 */
+  stdoutFile: string | null;
+  reportPath: string | null;
+  expectExit: number;
+  expectReport: Record<string, unknown> | null;
+  /** 非 null = 真实执行走 SKIP 分支（外部前置缺失 / 占位符未解析），值为原因。 */
+  skipReason: string | null;
+  /** 非 null = 真实执行走 FAIL 分支（脚本或 stage 路径解析失败），值为原因。 */
+  failReason: string | null;
+}
+
+function stageLogPath(manifestId: string, stageName: string): string {
+  return join(join(WORK_DIR, LOGS_DIR), 'case-' + manifestId + '-' + stageName + '.log');
+}
+
+/**
+ * 解析 stage argv（真实执行与 --dry-run 的唯一实现）：
+ *   工具脚本 cli/ | src/ | scripts/ → 源码树命中源码、安装形态回落到 dist 产物；
+ *   cases/… → 语料根优先、代码包根兜底；out/… → 调用者 cwd；其余相对路径 → 包根只读数据。
+ * 解析失败不在这里抛：把原因带回给调用方，由它决定走 FAIL 还是只做展示。
+ */
+function resolveStageArgv(stage: StageDef, vars: Record<string, string>, pathCtx: StagePathContext): { argv: string[]; scriptError: string | null; stagePathError: string | null } {
+  const argv: string[] = [];
+  let scriptError: string | null = null;
+  let stagePathError: string | null = null;
+  for (const item of stage.argv.map((entry) => substitute(entry, vars))) {
+    if (isToolScriptPath(item)) {
+      try {
+        argv.push(resolveToolScript(item, repoRootPath()));
+      } catch (error) {
+        argv.push(item);
+        scriptError = (error as Error).message;
       }
-      // cases/… 是「case 语料」相对路径：按语料根解析，不再无条件落到代码包根（P0-3）
-      if (isCasesRelativePath(item)) {
-        try {
-          argv.push(resolveStagePath(item, pathCtx));
-        } catch (error) {
-          argv.push(item);
-          stagePathError = (error as Error).message;
-        }
-        continue;
-      }
-      // out/… 是运行产物 → cwd 绝对路径；其余相对路径若是包根下的只读数据 → 包根绝对路径
-      argv.push(isOutRelative(item) ? outPath(item) : toolDataPath(item));
+      continue;
     }
+    // cases/… 是「case 语料」相对路径：按语料根解析，不再无条件落到代码包根（P0-3）
+    if (isCasesRelativePath(item)) {
+      try {
+        argv.push(resolveStagePath(item, pathCtx));
+      } catch (error) {
+        argv.push(item);
+        stagePathError = (error as Error).message;
+      }
+      continue;
+    }
+    // out/… 是运行产物 → cwd 绝对路径；其余相对路径若是包根下的只读数据 → 包根绝对路径
+    argv.push(isOutRelative(item) ? outPath(item) : toolDataPath(item));
+  }
+  return { argv, scriptError, stagePathError };
+}
+
+/**
+ * stages 模式的执行计划：按清单顺序，对 requested 里的每个 stage 做同一套解析并判定 SKIP/FAIL。
+ * SKIP 优先于 FAIL —— 与真实执行的分支顺序一致（SKIP 先 continue，不会走到 FAIL 分支）。
+ */
+function planStages(manifest: Manifest, args: Args, external: ExternalTools, pathCtx: StagePathContext): StagePlan[] {
+  const vars = { refs: external.refs.path ?? '', sdk: external.sdk.path, hvigor: external.hvigor.path, device: args.device };
+  const upstream = upstreamReady(manifest);
+  const env = { ARKTS_PORT_CASE_REFS: external.refs.path ?? '' };
+  const requested = requestedStages(manifest, args.stages);
+  return (manifest.stages ?? []).filter((stage) => requested.includes(stage.name)).map((stage) => {
+    const { argv, scriptError, stagePathError } = resolveStageArgv(stage, vars, pathCtx);
     const optional = stage.optional === true;
     PLACEHOLDER.lastIndex = 0;
     const unresolvedArgv = argv.filter((item) => item.includes('$' + '{'));
     const skip = !upstream.ready ? upstream.reason : placeholderSkipReason(stage.argv, manifest, args, external);
+    let skipReason: string | null = null;
     if (skip !== null || unresolvedArgv.length > 0) {
-      const reason = unresolvedArgv.length > 0
+      skipReason = unresolvedArgv.length > 0
         ? '占位符未解析：' + unresolvedArgv[0] + '（未知占位符：仅支持 refs / sdk / hvigor / device）'
         : (skip ?? '外部前置缺失');
-      writeFileSync(logPath, '# 状态: SKIP\n# 原因: ' + reason + '\n', 'utf8');
-      results.push({ name: stage.name, title: stage.title ?? stage.name, status: 'SKIP', exitCode: null, durationMs: 0, summary: 'SKIP：' + reason, logPath: relPath(logPath), optional });
-      if (!optional && !args.doContinue) {
-        // SKIP 不阻断后续（port 语义相反），继续跑，最终按非 optional SKIP 判 exit 3
-      }
+    }
+    const failReason = skipReason === null && (scriptError !== null || stagePathError !== null)
+      ? (stagePathError ?? ('工具脚本缺失：' + scriptError))
+      : null;
+    return {
+      name: stage.name,
+      title: stage.title ?? stage.name,
+      argv,
+      cwd: WORK_DIR,
+      env,
+      optional,
+      logPath: stageLogPath(manifest.id, stage.name),
+      stdoutFile: stage.stdoutFile ?? null,
+      reportPath: stage.reportPath ?? null,
+      expectExit: stage.expect !== undefined && typeof stage.expect.exit === 'number' ? stage.expect.exit : 0,
+      expectReport: stage.expect !== undefined && isObject(stage.expect.report) ? stage.expect.report : null,
+      skipReason,
+      failReason,
+    };
+  });
+}
+
+/** runner argv 里第一个「像脚本文件」的项（.mjs/.js/.cjs/.ts，含路径分隔符或绝对路径）。 */
+function runnerScriptPath(argv: string[], base: string): string | null {
+  for (const item of argv) {
+    if (!/\.(?:mjs|cjs|js|ts)$/.test(item)) continue;
+    if (!isAbsolute(item) && !item.includes('/') && !item.includes('\\')) continue;
+    return isAbsolute(item) ? item : resolve(base, item);
+  }
+  return null;
+}
+
+/**
+ * runner 模式的调用计划：整案一次委托（--stage all）或逐 stage 委托。
+ * runner 自带 run.mjs 会按包根 cwd 派生脚本、按 cases/… 相对路径读数据，所以子进程 cwd 保持包根，
+ * 只把 argv 里的 case 数据路径绝对化；产物根用 --out-root 指向调用者 cwd。
+ */
+function planRunnerInvocations(manifest: Manifest, args: Args, external: ExternalTools): StagePlan[] {
+  const runner = manifest.runner as RunnerDef;
+  const requested = requestedStages(manifest, args.stages);
+  const invocations = args.stages === 'all' ? ['all'] : requested;
+  const env = { ARKTS_PORT_CASE_REFS: external.refs.path ?? '' };
+  return invocations.map((invocation) => {
+    const argv = runner.cmd.slice(1).map((item) => toolDataPath(item));
+    argv.push(runner.jsonFlag ?? '--json');
+    argv.push(runner.stageFlag ?? '--stage', invocation);
+    // 产物根 = 调用者 cwd：runner 的 out/ 写入不再落到（安装形态只读的）包根
+    argv.push('--out-root', WORK_DIR);
+    if (args.update) {
+      if (runner.updateFlag === undefined) failUsage('case ' + manifest.id + ' 的 runner 不支持 --update');
+      argv.push(runner.updateFlag);
+    }
+    if (external.sdk.path !== '') argv.push('--sdk', external.sdk.path);
+    if (external.hvigor.path !== '') argv.push('--hvigor', external.hvigor.path);
+    for (const extra of args.caseArgs) argv.push(extra);
+    const fullArgv = [runner.cmd[0], ...argv];
+    // runner 的判决权在 runner 自己（exit code / evidence.pass）：这里只预判「脚本文件是否存在」，
+    // 供 --dry-run 报 FAIL；真实执行照原样 spawn，不因预判改变行为（已知边界，见 operations.md）。
+    const scriptPath = runnerScriptPath(fullArgv, repoRootPath());
+    const failReason = scriptPath !== null && !isFile(scriptPath) ? 'runner 脚本不存在：' + scriptPath : null;
+    return {
+      name: invocation,
+      title: 'runner',
+      argv: fullArgv,
+      cwd: repoRootPath(),
+      env,
+      optional: false,
+      logPath: stageLogPath(manifest.id, invocation.replace(/[^a-zA-Z0-9_-]/g, '_')),
+      stdoutFile: null,
+      reportPath: null,
+      expectExit: 0,
+      expectReport: null,
+      skipReason: null,
+      failReason,
+    };
+  });
+}
+
+function runStages(manifest: Manifest, args: Args, external: ExternalTools, pathCtx: StagePathContext): StageResult[] {
+  const plans = planStages(manifest, args, external, pathCtx);
+  const results: StageResult[] = [];
+  mkdirSync(join(WORK_DIR, LOGS_DIR), { recursive: true });
+  for (const plan of plans) {
+    if (plan.skipReason !== null) {
+      writeFileSync(plan.logPath, '# 状态: SKIP\n# 原因: ' + plan.skipReason + '\n', 'utf8');
+      results.push({ name: plan.name, title: plan.title, status: 'SKIP', exitCode: null, durationMs: 0, summary: 'SKIP：' + plan.skipReason, logPath: relPath(plan.logPath), optional: plan.optional });
+      // SKIP 不阻断后续（port 语义相反），继续跑，最终按非 optional SKIP 判 exit 3
       continue;
     }
-    if (scriptError !== null || stagePathError !== null) {
-      // fail-closed：脚本解析不出来就不要 spawn 一个不存在的文件（否则只会得到 CJS loader 的 MODULE_NOT_FOUND）
-      const reason = stagePathError ?? ('工具脚本缺失：' + scriptError);
-      writeFileSync(logPath, '# 状态: FAIL\n# 命令: ' + argv.join(' ') + '\n# 原因: ' + reason + '\n', 'utf8');
-      results.push({ name: stage.name, title: stage.title ?? stage.name, status: 'FAIL', exitCode: null, durationMs: 0, summary: oneLine(reason, 240), logPath: relPath(logPath), optional });
+    if (plan.failReason !== null) {
+      // fail-closed：脚本/路径解析不出来就不要 spawn 一个不存在的文件（否则只会得到 CJS loader 的 MODULE_NOT_FOUND）
+      writeFileSync(plan.logPath, '# 状态: FAIL\n# 命令: ' + plan.argv.join(' ') + '\n# 原因: ' + plan.failReason + '\n', 'utf8');
+      results.push({ name: plan.name, title: plan.title, status: 'FAIL', exitCode: null, durationMs: 0, summary: oneLine(plan.failReason, 240), logPath: relPath(plan.logPath), optional: plan.optional });
       if (!args.doContinue) break;
       continue;
     }
-    const command = argv[0];
-    const childArgs = argv.slice(1);
+    const command = plan.argv[0];
+    const childArgs = plan.argv.slice(1);
     // 子进程 cwd = 调用者 cwd：产物与相对读写都落在用户当前目录，安装包根只读也能跑
-    const run = runProcess(command, childArgs, WORK_DIR, args.timeoutMs, { ARKTS_PORT_CASE_REFS: refs ?? '' });
+    const run = runProcess(command, childArgs, plan.cwd, args.timeoutMs, plan.env);
     const logLines = ['# 命令: ' + run.command, '# 退出码: ' + String(run.exitCode), '# 耗时: ' + run.durationMs + 'ms', '---', run.stdout, run.stderr];
-    writeFileSync(logPath, logLines.join('\n') + '\n', 'utf8');
-    if (stage.stdoutFile !== undefined) {
-      const target = outPath(stage.stdoutFile);
+    writeFileSync(plan.logPath, logLines.join('\n') + '\n', 'utf8');
+    if (plan.stdoutFile !== null) {
+      const target = outPath(plan.stdoutFile);
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, run.stdout, 'utf8');
     }
-    const expectedExit = stage.expect !== undefined && typeof stage.expect.exit === 'number' ? stage.expect.exit : 0;
+    const expectedExit = plan.expectExit;
     const metricsRaw = parseJsonText(run.stdout);
     const metrics = asObject(metricsRaw);
+    // P1-4：FAIL 摘要里的「日志：」要求绝对路径（result.logPath 仍是相对路径）
+    const stageLogAbs = plan.logPath;
     let status: StageResult['status'] = 'PASS';
-    let summary = []
-      .concat(run.stdout.trim() !== '' ? [] : [])
-      .join('');
+    let summary = '';
     if (run.timedOut) {
       status = 'FAIL';
-      summary = failSummary('超时（--timeout ' + args.timeoutMs + 'ms）', run.stderr, logPath);
+      summary = failSummary('超时（--timeout ' + args.timeoutMs + 'ms）', run.stderr, stageLogAbs);
     } else if (run.spawnError !== null) {
       status = 'FAIL';
-      summary = failSummary('无法启动：' + run.spawnError, run.stderr, logPath);
+      summary = failSummary('无法启动：' + run.spawnError, run.stderr, stageLogAbs);
     } else if (run.exitCode !== expectedExit) {
       status = 'FAIL';
-      summary = failSummary('exit ' + String(run.exitCode) + '：' + firstMeaningfulLine(run.stderr || run.stdout), run.stderr, logPath);
+      summary = failSummary('exit ' + String(run.exitCode) + '：' + firstMeaningfulLine(run.stderr || run.stdout), run.stderr, stageLogAbs);
     } else {
       summary = 'exit ' + String(run.exitCode);
     }
-    if (status === 'PASS' && stage.expect !== undefined && isObject(stage.expect.report)) {
-      const mismatches = evaluateExpectReport(stage.expect.report, metrics);
+    if (status === 'PASS' && plan.expectReport !== null) {
+      const mismatches = evaluateExpectReport(plan.expectReport, metrics);
       if (mismatches.length > 0) {
         status = 'WARN';
         summary += '；期望展示不一致：' + mismatches.join('，') + '（以工具结果为准）';
       } else if (metrics !== null) {
-        const parts = Object.keys(stage.expect.report).map((key) => key + '=' + String(metrics[key]));
+        const parts = Object.keys(plan.expectReport).map((key) => key + '=' + String(metrics[key]));
         summary += '；' + parts.join('，');
       }
     }
     const result: StageResult = {
-      name: stage.name,
-      title: stage.title ?? stage.name,
+      name: plan.name,
+      title: plan.title,
       status,
       exitCode: run.exitCode,
       durationMs: run.durationMs,
       summary: oneLine(summary, 200),
       metrics: metrics ?? undefined,
-      logPath: relPath(logPath),
-      optional,
+      logPath: relPath(plan.logPath),
+      optional: plan.optional,
     };
-    if (stage.reportPath !== undefined) result.reportPath = relPath(outPath(stage.reportPath));
+    if (plan.reportPath !== null) result.reportPath = relPath(outPath(plan.reportPath));
     results.push(result);
     if (status === 'FAIL' && !args.doContinue) break;
   }
@@ -993,45 +1133,24 @@ function normalizeGates(evidence: Record<string, unknown>, logPath: string, repo
 }
 
 function runRunner(manifest: Manifest, args: Args, external: ExternalTools): StageResult[] {
-  const refs = external.refs.path;
-  const sdk = external.sdk.path;
-  const hvigor = external.hvigor.path;
+  // 与 --dry-run 共用 planRunnerInvocations：argv 拼装、子进程 cwd、注入 env、日志路径只有一份实现
+  const plans = planRunnerInvocations(manifest, args, external);
   const runner = manifest.runner as RunnerDef;
-  const requested = requestedStages(manifest, args.stages);
-  const singleInvocation = args.stages === 'all';
-  const invocations = singleInvocation ? ['all'] : requested;
   const results: StageResult[] = [];
   // 日志与 runner 的 evidence 都是本工具的运行产物 → 调用者 cwd：runner 收到 --out-root 后
   // 把 out/ 产物（含 evidence）写到 <WORK_DIR>/out/…，这里按同一基准读回。
-  const logsDir = join(WORK_DIR, LOGS_DIR);
-  mkdirSync(logsDir, { recursive: true });
+  mkdirSync(join(WORK_DIR, LOGS_DIR), { recursive: true });
   const evidencePath = runner.evidence === undefined ? null : outPath(runner.evidence);
-  for (const invocation of invocations) {
-    // runner 模式与 stages 不同：case 自带 run.mjs 自己按包根 cwd 派生脚本（cases/js-ts/run.mjs 的
-    // spawn 写死 cwd: repoRoot，并按 cases/… 相对路径读数据），所以子进程 cwd 保持包根，
-    // 只把 argv 里的 case 数据路径绝对化，保证与调用者 cwd 无关。
-    const command = runner.cmd[0];
-    const argv = runner.cmd.slice(1).map((item) => toolDataPath(item));
-    argv.push(runner.jsonFlag ?? '--json');
-    argv.push(runner.stageFlag ?? '--stage', invocation);
-    // 产物根 = 调用者 cwd：runner 的 out/ 写入不再落到（安装形态只读的）包根
-    argv.push('--out-root', WORK_DIR);
-    if (args.update) {
-      if (runner.updateFlag === undefined) failUsage('case ' + manifest.id + ' 的 runner 不支持 --update');
-      argv.push(runner.updateFlag);
-    }
-    if (sdk !== '') argv.push('--sdk', sdk);
-    if (hvigor !== '') argv.push('--hvigor', hvigor);
-    for (const extra of args.caseArgs) argv.push(extra);
-    const logPath = join(logsDir, 'case-' + manifest.id + '-' + invocation.replace(/[^a-zA-Z0-9_-]/g, '_') + '.log');
+  for (const plan of plans) {
+    const invocation = plan.name;
     // 防止读到上一次运行的 stale evidence
     if (evidencePath !== null) rmSync(evidencePath, { force: true });
-    const run = runProcess(command, argv, repoRootPath(), args.timeoutMs, { ARKTS_PORT_CASE_REFS: refs ?? '' });
-    writeFileSync(logPath, ['# 命令: ' + run.command, '# 退出码: ' + String(run.exitCode), '# 耗时: ' + run.durationMs + 'ms', '---', run.stdout, run.stderr].join('\n') + '\n', 'utf8');
+    const run = runProcess(plan.argv[0], plan.argv.slice(1), plan.cwd, args.timeoutMs, plan.env);
+    writeFileSync(plan.logPath, ['# 命令: ' + run.command, '# 退出码: ' + String(run.exitCode), '# 耗时: ' + run.durationMs + 'ms', '---', run.stdout, run.stderr].join('\n') + '\n', 'utf8');
     const evidence = evidencePath !== null && isFile(evidencePath) ? asObject(readJsonFile(evidencePath)) : asObject(parseJsonText(run.stdout));
     let stageResults: StageResult[] = [];
     if (evidence !== null) {
-      stageResults = normalizeGates(evidence, relPath(logPath), evidencePath === null ? null : relPath(evidencePath));
+      stageResults = normalizeGates(evidence, relPath(plan.logPath), evidencePath === null ? null : relPath(evidencePath));
       // 逐 stage 委托时 runner 的 evidence 可能仍含全部 gates：按 evidence.selected / 本次 stage 过滤
       const selected = Array.isArray(evidence.selected) ? evidence.selected.filter((item) => typeof item === 'string') : [];
       const keep = invocation === 'all' ? selected : selected.includes(invocation) ? [invocation] : selected;
@@ -1048,7 +1167,7 @@ function runRunner(manifest: Manifest, args: Args, external: ExternalTools): Sta
           exitCode: run.exitCode,
           durationMs: 0,
           summary: 'runner report pass=false（exit ' + String(run.exitCode) + '）：' + firstMeaningfulLine(run.stderr || run.stdout),
-          logPath: relPath(logPath),
+          logPath: relPath(plan.logPath),
           optional: false,
         });
       }
@@ -1060,7 +1179,7 @@ function runRunner(manifest: Manifest, args: Args, external: ExternalTools): Sta
           exitCode: run.exitCode,
           durationMs: 0,
           summary: 'runner exit ' + String(run.exitCode) + '：' + firstMeaningfulLine(run.stderr || run.stdout),
-          logPath: relPath(logPath),
+          logPath: relPath(plan.logPath),
           optional: false,
         });
       }
@@ -1072,7 +1191,7 @@ function runRunner(manifest: Manifest, args: Args, external: ExternalTools): Sta
         exitCode: run.exitCode,
         durationMs: 0,
         summary: run.exitCode === 0 ? 'runner exit 0（无 evidence JSON）' : 'runner exit ' + String(run.exitCode) + '：' + firstMeaningfulLine(run.stderr || run.stdout),
-        logPath: relPath(logPath),
+        logPath: relPath(plan.logPath),
         optional: false,
       }];
     }
@@ -1084,6 +1203,182 @@ function runRunner(manifest: Manifest, args: Args, external: ExternalTools): Sta
     if (failed && !args.doContinue) break;
   }
   return results;
+}
+
+// ---------------------------------------------------------------------------
+// --dry-run / --explain（只解析不执行）
+// ---------------------------------------------------------------------------
+
+/**
+ * --dry-run 的报告字段是**固定集合**：少一个字段，外部消费方就得自己再写一套解析去猜，
+ * 那正是「dry-run 说能跑、真跑走另一条路」的起点。所以这里逐字段显式列出，不做「按需裁剪」。
+ */
+interface DryRunStageEntry {
+  name: string;
+  /** RUN = 真实执行会 spawn；SKIP = 外部前置缺失/占位符未解析；FAIL = 脚本或路径解析失败。 */
+  status: 'RUN' | 'SKIP' | 'FAIL';
+  optional: boolean;
+  argv: string[];
+  /** 实际被 spawn 的可执行文件（node → process.execPath），与 runProcess 的 looksBinary 同一口径。 */
+  exePath: string;
+  cwd: string;
+  /** 注入子进程的环境（runProcess 会合并到 process.env 之上）。 */
+  env: Record<string, string>;
+  logPath: string;
+  stdoutFile: string | null;
+  reportPath: string | null;
+  expectExit: number;
+  skipReason: string | null;
+  failReason: string | null;
+}
+
+interface DryRunExternalEntry {
+  path: string | null;
+  /** 命中的来源标签（--refs / $ARKTS_PORT_CASE_REFS / case.json refsDefault / cwd 向上…）。 */
+  source: string | null;
+  /** 依次尝试过的候选，形如 source=path（与真实执行同一份 attempts）。 */
+  attempts: string[];
+  note: string | null;
+}
+
+interface DryRunReport {
+  dryRun: true;
+  /** true = 本次由 --explain 触发（--dry-run 与它完全等价，只记录触发方式）。 */
+  explain: boolean;
+  case: string;
+  title: string;
+  lang: string;
+  mode: 'stages' | 'runner';
+  requested: string[];
+  cwd: string;
+  codeRoot: string;
+  caseDir: string;
+  casesSource: CasesSource;
+  casesDir: string | null;
+  /** --case 解析时按序尝试过的目录（末项即命中项）。 */
+  caseAttempts: string[];
+  external: { refs: DryRunExternalEntry; sdk: DryRunExternalEntry; hvigor: DryRunExternalEntry };
+  /** 计划期环境子集：PATH / ARKTS_PORT_CASE_REFS 恒在，APK2HAP_CODE_ROOT / NODE_HOME 设了才列。 */
+  env: Record<string, string>;
+  stages: DryRunStageEntry[];
+  counts: { run: number; skip: number; fail: number };
+  warnings: string[];
+  /** true = 至少一个 stage 会因解析失败 FAIL（真实执行会 exit 1）。 */
+  wouldFail: boolean;
+  exitCode: number;
+}
+
+function dryRunExternalEntry(path: string | null, attempts: Probe[], note: string | null): DryRunExternalEntry {
+  const hit = path === null ? undefined : attempts[attempts.length - 1];
+  return {
+    path,
+    source: path === null || hit === undefined ? null : hit.source,
+    attempts: attempts.map((probe) => probe.source + '=' + probe.path),
+    note,
+  };
+}
+
+function dryRunEnvOf(refs: string): Record<string, string> {
+  const env: Record<string, string> = {
+    // 计划期 PATH：这就是子进程会继承的那份，除非案例脚本自己再改
+    PATH: process.env.PATH ?? '',
+    ARKTS_PORT_CASE_REFS: refs,
+  };
+  const codeRootEnv = process.env.APK2HAP_CODE_ROOT;
+  if (codeRootEnv !== undefined && codeRootEnv !== '') env.APK2HAP_CODE_ROOT = codeRootEnv;
+  const nodeHome = process.env.NODE_HOME;
+  if (nodeHome !== undefined && nodeHome !== '') env.NODE_HOME = nodeHome;
+  return env;
+}
+
+function dryRunStages(plans: StagePlan[]): DryRunStageEntry[] {
+  return plans.map((plan) => ({
+    name: plan.name,
+    status: plan.skipReason !== null ? 'SKIP' : plan.failReason !== null ? 'FAIL' : 'RUN',
+    optional: plan.optional,
+    argv: plan.argv,
+    exePath: looksBinary(plan.argv[0]),
+    cwd: plan.cwd,
+    env: plan.env,
+    logPath: relPath(plan.logPath),
+    stdoutFile: plan.stdoutFile === null ? null : relPath(outPath(plan.stdoutFile)),
+    reportPath: plan.reportPath === null ? null : relPath(outPath(plan.reportPath)),
+    expectExit: plan.expectExit,
+    skipReason: plan.skipReason,
+    failReason: plan.failReason,
+  }));
+}
+
+function buildDryRunReport(manifest: Manifest, args: Args, external: ExternalTools, resolved: CaseResolution, pathCtx: StagePathContext, warnings: string[], casesDir: string | null): DryRunReport {
+  // 关键：不复制判据 —— 与 runStages / runRunner 调同两个 plan* 函数
+  const plans = manifest.mode === 'runner' ? planRunnerInvocations(manifest, args, external) : planStages(manifest, args, external, pathCtx);
+  const stages = dryRunStages(plans);
+  const counts = {
+    run: stages.filter((entry) => entry.status === 'RUN').length,
+    skip: stages.filter((entry) => entry.status === 'SKIP').length,
+    fail: stages.filter((entry) => entry.status === 'FAIL').length,
+  };
+  const wouldFail = counts.fail > 0;
+  return {
+    dryRun: true,
+    explain: args.explain,
+    case: manifest.id,
+    title: manifest.title,
+    lang: manifest.lang,
+    mode: manifest.mode,
+    requested: requestedStages(manifest, args.stages),
+    cwd: WORK_DIR,
+    codeRoot: repoRootPath(),
+    caseDir: resolved.dir,
+    casesSource: resolved.source,
+    casesDir,
+    caseAttempts: resolved.attempts,
+    external: {
+      refs: dryRunExternalEntry(external.refs.path, external.refs.attempts, null),
+      sdk: dryRunExternalEntry(external.sdk.path === '' ? null : external.sdk.path, external.sdk.attempts, external.sdk.note),
+      hvigor: dryRunExternalEntry(external.hvigor.path === '' ? null : external.hvigor.path, external.hvigor.attempts, external.hvigor.note),
+    },
+    env: dryRunEnvOf(external.refs.path ?? ''),
+    stages,
+    counts,
+    warnings,
+    wouldFail,
+    exitCode: wouldFail ? EXIT_FAIL : EXIT_OK,
+  };
+}
+
+function printDryRun(report: DryRunReport): void {
+  const header: string[] = [];
+  header.push('dry-run  case ' + report.case + '  mode=' + report.mode + '  lang=' + report.lang +
+    '  stage=' + report.requested.join(',') + '  （只解析，不 spawn、不写 out/）');
+  header.push('case 目录 ' + report.caseDir + '  来源=' + report.casesSource +
+    '  尝试: ' + (report.caseAttempts.length === 0 ? '（无）' : report.caseAttempts.join(' → ')));
+  const externalKeys: Array<'refs' | 'sdk' | 'hvigor'> = ['refs', 'sdk', 'hvigor'];
+  for (const key of externalKeys) {
+    const entry = report.external[key];
+    header.push(key.padEnd(6) + (entry.path === null ? '（未解析）' : entry.path) + '  来源=' + (entry.source ?? '（未给出）') +
+      (entry.note === null ? '' : '  注意: ' + oneLine(entry.note, 80)));
+  }
+  header.push('env    ' + Object.entries(report.env).map(([key, value]) => key + '=' + oneLine(value, 90)).join('  '));
+  // WARN 与结论行不受行数上限约束：上限只裁 stage 明细（全量在 --json），绝不能把结论行挤掉
+  const tail: string[] = [];
+  if (report.warnings.length > 0) tail.push('WARN  ' + report.warnings.join('；'));
+  tail.push('结果: ' + (report.wouldFail ? '有 stage 会因解析失败 FAIL' : '全部可解析') +
+    '（RUN ' + report.counts.run + ' / SKIP ' + report.counts.skip + ' / FAIL ' + report.counts.fail + '）→ exit ' + report.exitCode);
+  const room = Math.max(1, HUMAN_MAX_LINES - header.length - tail.length);
+  const stageLines: string[] = [];
+  for (const stage of report.stages.slice(0, room)) {
+    const reason = stage.status === 'SKIP' ? stage.skipReason : stage.status === 'FAIL' ? stage.failReason : null;
+    stageLines.push(stage.status.padEnd(4) + '  ' + stage.name.padEnd(14) + oneLine(stage.argv.join(' '), 100) +
+      (reason === null ? '' : '  ← ' + oneLine(reason, 120)));
+  }
+  const hidden = report.stages.length - stageLines.length;
+  if (hidden > 0) {
+    const note = '…还有 ' + hidden + ' 个 stage 未列出（--json 看全量）';
+    if (stageLines.length >= room) stageLines[room - 1] = note;
+    else stageLines.push(note);
+  }
+  console.log([...header, ...stageLines, ...tail].join('\n'));
 }
 
 // ---------------------------------------------------------------------------
@@ -1333,6 +1628,17 @@ function main(): void {
   if (args.device !== '') {
     const consumed = manifest.mode === 'stages' && (manifest.stages ?? []).some((stage) => stage.argv.some((item) => item.includes('$' + '{device}')));
     if (!consumed) warnings.push('--device 已提供，但当前清单没有消费 device 的 stage（WARN）');
+  }
+
+  if (args.dryRun) {
+    // 只解析不执行：不 mkdir out/logs、不写报告、不 spawn 任何子进程（与 --digest 一样在副作用之前短路）
+    const dryRunReport = buildDryRunReport(manifest, args, external, resolved, pathCtx, warnings, casesDirOverride);
+    if (args.json) {
+      console.log(JSON.stringify(dryRunReport, null, 2));
+    } else {
+      printDryRun(dryRunReport);
+    }
+    process.exit(dryRunReport.wouldFail ? EXIT_FAIL : EXIT_OK);
   }
 
   let stages: StageResult[] = [];
