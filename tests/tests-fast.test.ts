@@ -16,6 +16,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  classifyDocOnly,
+  DOC_ALLOW_REASON,
+  docOnlyRule,
   mapChange,
   parseArgs,
   parseGitStatus,
@@ -160,14 +163,17 @@ test('git 解析：-z 下重命名两侧都取，包外路径被过滤', () => {
 
 // ------------------------------------------------------------- 参数解析
 
-test('参数解析：模式三选一、help 优先、未知参数报错', () => {
-  assert.deepEqual(parseArgs(['--print']), { ok: true, mode: 'print' });
-  assert.deepEqual(parseArgs(['--json']), { ok: true, mode: 'json' });
-  assert.deepEqual(parseArgs(['--help']), { ok: true, mode: 'help' });
-  assert.deepEqual(parseArgs(['--run', '--help']), { ok: true, mode: 'help' });
+test('参数解析：模式三选一、help 优先、未知参数报错、--allow-doc-only 是独立开关', () => {
+  assert.deepEqual(parseArgs(['--print']), { ok: true, mode: 'print', allowDocOnly: false });
+  assert.deepEqual(parseArgs(['--json']), { ok: true, mode: 'json', allowDocOnly: false });
+  assert.deepEqual(parseArgs(['--json', '--allow-doc-only']), { ok: true, mode: 'json', allowDocOnly: true });
+  assert.deepEqual(parseArgs(['--help']), { ok: true, mode: 'help', allowDocOnly: false });
+  assert.deepEqual(parseArgs(['--run', '--help']), { ok: true, mode: 'help', allowDocOnly: false });
   assert.equal(parseArgs([]).ok, false);
   assert.equal(parseArgs(['--run', '--json']).ok, false);
   assert.equal(parseArgs(['--nope']).ok, false);
+  // 只给开关不给模式仍是用法错误：不能靠开关单独「跑起来」
+  assert.equal(parseArgs(['--allow-doc-only']).ok, false);
 });
 
 // ------------------------------------------------- 端到端（临时假仓库）
@@ -348,4 +354,95 @@ test('--run 透传失败退出码 1：选中一个必失败的测试', { skip: !
   assert.equal(result.code, 1, String(result.stderr));
   assert.match(String(result.stdout), /选中（1）/);
   assert.match(String(result.stdout), /tests\/fail-cmd\.test\.ts/);
+});
+
+// --------------------------------------------- 纯文档豁免（--allow-doc-only）
+
+test('纯文档集合：docs/contracts 与 skills/rules/templates 下即使 .md 也不算文档', () => {
+  for (const file of [
+    'docs/contracts/handoff-pack.md',
+    'docs/migration-routes.md',
+    'skills/apk2hap/SKILL.md',
+    'rules/ui-arkui-patterns.md',
+    'templates/basic/README.md',
+    'tests/fixtures/README.md',
+    'src/demo/README.md',
+  ]) {
+    assert.equal(docOnlyRule(file), null, file + ' 不应算纯文档（有测试断言或被代码路径引用）');
+  }
+  for (const file of ['README.md', 'README.zh-CN.md', 'AGENTS.md', 'LICENSE', 'docs/guide.md', 'docs/contracts.md']) {
+    assert.ok(docOnlyRule(file) !== null, file + ' 应算纯文档');
+  }
+  const mixed = classifyDocOnly(['README.md', 'src/demo/thing.ts']);
+  assert.equal(mixed.docOnly, false);
+  assert.deepEqual(mixed.nonDoc, ['src/demo/thing.ts']);
+  assert.deepEqual(mixed.files, [{ file: 'README.md', label: '*.md 正文' }]);
+});
+
+test('默认开关关闭：只有 md 改动仍然 exit 2（默认没被放宽）', { skip: !GIT_READY }, () => {
+  const dir = tempRepo();
+  touch(dir, 'README.md', '# readme\n');
+  touch(dir, 'docs/guide.md', '# guide\n');
+  const human = runFast(dir, ['--run']);
+  assert.equal(human.code, 2, String(human.stdout) + String(human.stderr));
+  assert.match(String(human.stdout) + String(human.stderr), /不静默通过|选不出测试/);
+  const json = runFast(dir, ['--json']);
+  assert.equal(json.code, 2);
+  assert.equal(JSON.parse(json.stdout).exitCode, 2);
+});
+
+test('--allow-doc-only：只有 md/License 改动时 exit 0 且逐条打印依据', { skip: !GIT_READY }, () => {
+  const dir = tempRepo();
+  touch(dir, 'README.md', '# readme\n');
+  touch(dir, 'docs/guide.md', '# guide\n');
+  touch(dir, 'LICENSE', 'MIT\n');
+  const human = runFast(dir, ['--run', '--allow-doc-only']);
+  assert.equal(human.code, 0, String(human.stdout) + String(human.stderr));
+  const out = String(human.stdout);
+  for (const file of ['README.md', 'docs/guide.md', 'LICENSE']) {
+    assert.ok(out.includes(file), '必须逐条列出 ' + file + '：\n' + out);
+  }
+  assert.match(out, /仅文档改动，无被测物，按 --allow-doc-only 放行/);
+  // --print 的 stdout 只放测试文件名：放行依据走 stderr，不污染机器读输出
+  const printed = runFast(dir, ['--print', '--allow-doc-only']);
+  assert.equal(printed.code, 0, String(printed.stderr));
+  assert.equal(String(printed.stdout).trim(), '');
+  assert.match(String(printed.stderr), /仅文档改动，无被测物/);
+  const json = runFast(dir, ['--json', '--allow-doc-only']);
+  assert.equal(json.code, 0, String(json.stderr));
+  const report = JSON.parse(json.stdout);
+  assert.equal(report.exitCode, 0);
+  assert.deepEqual(report.selected, []);
+  assert.equal(report.reason, DOC_ALLOW_REASON);
+  assert.deepEqual(report.changed, ['LICENSE', 'README.md', 'docs/guide.md']);
+});
+
+test('--allow-doc-only：混进未映射的 src 文件仍 exit 2 并点名', { skip: !GIT_READY }, () => {
+  const dir = tempRepo();
+  touch(dir, 'README.md', '# readme\n');
+  touch(dir, 'src/demo/thing.ts', 'export const X = 1;\n');
+  const human = runFast(dir, ['--run', '--allow-doc-only']);
+  assert.equal(human.code, 2, String(human.stdout) + String(human.stderr));
+  const out = String(human.stdout) + String(human.stderr);
+  assert.match(out, /src\/demo\/thing\.ts/, '必须点名未映射文件：\n' + out);
+  assert.match(out, /不属于纯文档集合/);
+  const json = runFast(dir, ['--json', '--allow-doc-only']);
+  assert.equal(json.code, 2);
+  assert.match(JSON.parse(json.stdout).reason, /src\/demo\/thing\.ts/);
+});
+
+test('--allow-doc-only：md 与已映射改动混合时走正常选测，不因 md 失败', { skip: !GIT_READY }, () => {
+  const dir = tempRepo({
+    'cli/args.ts': 'export const ARGS = 1;\n',
+    'tests/args.test.ts': 'import test from "node:test";\n// 覆盖 cli/args\ntest("args", () => {});\n',
+  });
+  touch(dir, 'cli/args.ts', 'export const ARGS = 2;\n');
+  touch(dir, 'README.md', '# readme\n');
+  const printed = runFast(dir, ['--print', '--allow-doc-only']);
+  assert.equal(printed.code, 0, String(printed.stderr));
+  assert.deepEqual(String(printed.stdout).trim().split('\n'), ['tests/args.test.ts']);
+  const human = runFast(dir, ['--run', '--allow-doc-only']);
+  assert.equal(human.code, 0, String(human.stdout) + String(human.stderr));
+  assert.match(String(human.stdout), /选中（1）/);
+  assert.doesNotMatch(String(human.stdout), /文档豁免/, '有映射时不打印文档豁免，避免误读成放行');
 });

@@ -53,6 +53,7 @@ const USAGE = [
   '  node scripts/tests-fast.mjs --print    只打印选中的测试文件（每行一个，稳定排序）',
   '  node scripts/tests-fast.mjs --json     机器报告 {changed, escalated, reason, selected, exitCode}',
   '  node scripts/tests-fast.mjs --help     打印本帮助（退出码 0）',
+  '  node scripts/tests-fast.mjs --run --allow-doc-only   纯文档改动时放行（开关默认关闭）',
   '',
   '退出码：',
   '  0  测试通过 / 无改动（无改动时不跑测试，也算过）',
@@ -81,6 +82,19 @@ const USAGE = [
   '',
   '保底：',
   '  有改动但一条映射都选不出 → 不静默通过：exit 2 并打印改动清单，宁可让人补映射，也不假装验过。',
+  '',
+  '纯文档豁免（--allow-doc-only，默认关闭；只影响上面这条保底，不影响映射与升级）：',
+  '  关闭（默认）：行为与不传该开关完全一致，纯文档改动也 exit 2。',
+  '  打开：仅当所有改动文件都落在「纯文档集合」内 → exit 0，并逐个文件打印判定依据；',
+  '        只要有任何一个文件不在集合内且未被映射 → 仍 exit 2，并点名该文件。',
+  '  纯文档集合（本仓实测无测试读取）：任意层级的 *.md（README*.md、AGENTS.md、docs/** 等）+ 根 LICENSE。',
+  '  明确排除（即使扩展名是 .md 也不算文档，仍按未映射处理）：',
+  '    bin/ cases/ cli/ scripts/ src/ tests/ templates/ adapters/   代码、夹具与模板树，其中多个已是升级触发器',
+  '    skills/    tests/skill-frontmatter.test.ts 断言 SKILL.md frontmatter 与结构',
+  '    rules/     assess-conversion / migration-routes / ui-arkui-patterns 直接读 rules/*',
+  '    docs/contracts/       tests/migration-routes.test.ts 断言契约版本与 rules/*.json 一致',
+  '    docs/migration-routes.md  同上，断言路线总表与 rules/migration-routes.json 一致',
+  '  为什么默认关闭：豁免一旦默认生效，「选不出测试」这个 fail-closed 就没了；宁可显式打开。',
   '',
   '为什么不做提交判据：',
   '  覆盖式映射只认测试文件里出现的路径字符串，漏选是可能的；提交判据仍是 node --test tests/。',
@@ -286,21 +300,97 @@ export function selectTests({ changed, tests, fileContents = {} }) {
   return { escalated: false, reason, selected: list, escalatedFiles: [] };
 }
 
-/** 参数解析（纯函数）：--run / --print / --json 三选一，--help 优先且单独生效。 */
+/**
+ * 纯文档豁免的判定集合（--allow-doc-only 打开时才用；默认关闭，行为不变）。
+ *
+ * 允许：任意层级的 *.md + 根 LICENSE —— 本仓实测没有任何测试读取它们。
+ * 排除：代码/夹具/模板树，以及「虽是 .md 但被测试断言」的少数文件。排除理由都写在 why 里，
+ *       每一条都能在本仓 tests/ 里找到对应断言；不要凭「看起来像文档」往允许侧加。
+ */
+export const DOC_ONLY_ALLOWED = [
+  { label: '*.md 正文', test: (file) => file.endsWith('.md') },
+  { label: 'LICENSE 许可证文本', test: (file) => file === 'LICENSE' },
+];
+
+export const DOC_ONLY_DENIED = [
+  { prefix: 'bin/', why: '分发器，测试按路径 spawn' },
+  { prefix: 'cases/', why: '复现案例夹具，测试按目录扫描' },
+  { prefix: 'cli/', why: '命令门面，入口契约的直接被测物' },
+  { prefix: 'scripts/', why: '脚本被测试按路径调用' },
+  { prefix: 'src/', why: '实现本体' },
+  { prefix: 'tests/', why: '测试自身' },
+  { prefix: 'templates/', why: 'tests/kotlin-adapters.test.ts 与 skill-frontmatter.test.ts 断言模板与 README' },
+  { prefix: 'adapters/', why: '适配器契约，被 kotlin-adapters 等测试比对' },
+  { prefix: 'skills/', why: 'tests/skill-frontmatter.test.ts 断言 SKILL.md frontmatter 与结构' },
+  { prefix: 'rules/', why: 'assess-conversion / migration-routes / ui-arkui-patterns 直接读 rules/*' },
+  { prefix: 'docs/contracts/', why: 'tests/migration-routes.test.ts 断言契约版本与 rules/*.json 一致' },
+  { path: 'docs/migration-routes.md', why: 'tests/migration-routes.test.ts 断言路线总表与 rules/migration-routes.json 一致' },
+];
+
+export const DOC_ALLOW_REASON = '仅文档改动，无被测物，按 --allow-doc-only 放行';
+
+/** 文件落在排除清单里时返回理由，否则 null。 */
+export function deniedDocReason(file) {
+  for (const rule of DOC_ONLY_DENIED) {
+    if (rule.prefix !== undefined ? file.startsWith(rule.prefix) : file === rule.path) return rule.why;
+  }
+  return null;
+}
+
+/** 纯文档判定：返回命中的允许条目说明；null = 不算纯文档（含「是 .md 但被测试断言」）。 */
+export function docOnlyRule(file) {
+  const normalized = normalizeRel(file);
+  if (deniedDocReason(normalized) !== null) return null;
+  for (const rule of DOC_ONLY_ALLOWED) {
+    if (rule.test(normalized)) return rule.label;
+  }
+  return null;
+}
+
+/** 分类改动集：docOnly 为真仅当每个文件都命中允许条目。 */
+export function classifyDocOnly(changed) {
+  const files = [];
+  const nonDoc = [];
+  for (const file of changed || []) {
+    const normalized = normalizeRel(file);
+    const label = docOnlyRule(normalized);
+    if (label === null) nonDoc.push(normalized);
+    else files.push({ file: normalized, label });
+  }
+  return { docOnly: nonDoc.length === 0, files, nonDoc };
+}
+
+/** 逐条打印放行依据（人读）；--print 模式下写到 stderr，保持 stdout 只有测试文件名。 */
+export function docOnlyLines(docCheck) {
+  const lines = ['文档豁免（--allow-doc-only）：'];
+  for (const item of docCheck.files) lines.push('  ' + item.file + '  ← ' + item.label);
+  lines.push(DOC_ALLOW_REASON);
+  return lines;
+}
+
+/** 打开开关但仍不可放行时，点名不在纯文档集合内的文件。 */
+export function docOnlyRejectLine(docCheck) {
+  return '不属于纯文档集合（仍按未映射处理）：' + docCheck.nonDoc.join(', ');
+}
+
+/** 参数解析（纯函数）：--run / --print / --json 三选一，--help 优先且单独生效；--allow-doc-only 是独立开关。 */
 export function parseArgs(argv) {
   const modes = [];
+  let allowDocOnly = false;
   for (const arg of argv || []) {
-    if (arg === '--run' || arg === '--print' || arg === '--json' || arg === '--help' || arg === '-h') {
+    if (arg === '--allow-doc-only') {
+      allowDocOnly = true;
+    } else if (arg === '--run' || arg === '--print' || arg === '--json' || arg === '--help' || arg === '-h') {
       modes.push(arg === '-h' ? '--help' : arg);
     } else {
       return { ok: false, message: '未知参数：' + String(arg) };
     }
   }
-  if (modes.includes('--help')) return { ok: true, mode: 'help' };
+  if (modes.includes('--help')) return { ok: true, mode: 'help', allowDocOnly };
   if (modes.length === 0) return { ok: false, message: '缺模式：需要 --run / --print / --json / --help 之一' };
   const unique = [...new Set(modes)];
   if (unique.length > 1) return { ok: false, message: '模式互斥：' + unique.join(' ') };
-  return { ok: true, mode: unique[0].replace('--', '') };
+  return { ok: true, mode: unique[0].replace('--', ''), allowDocOnly };
 }
 
 /** 列出 tests/*.test.ts（相对包根，排序稳定）。 */
@@ -437,12 +527,20 @@ export function main(argv) {
   const { changed, statuses } = read;
   const result = selectTests({ changed, tests, fileContents });
   const undecidable = changed.length > 0 && !result.escalated && result.selected.length === 0;
+  // 纯文档豁免只在「选不出测试」这条保底上生效；升级与正常映射都不受影响。
+  const docCheck = parsed.allowDocOnly ? classifyDocOnly(changed) : null;
+  const docOnlyPass = undecidable && docCheck !== null && docCheck.docOnly;
 
   if (parsed.mode === 'print') {
     if (result.selected.length > 0) process.stdout.write(result.selected.join('\n') + '\n');
     if (undecidable) {
+      if (docOnlyPass) {
+        for (const line of docOnlyLines(docCheck)) writeErr(line);
+        return 0;
+      }
       writeErr(changedBlock(changed, statuses));
       writeErr('有改动但选不出测试：exit 2（不静默通过，请补映射或改用全量）');
+      if (docCheck !== null) writeErr(docOnlyRejectLine(docCheck));
     }
     return undecidable ? 2 : 0;
   }
@@ -459,10 +557,20 @@ export function main(argv) {
   }
 
   if (undecidable) {
+    if (docOnlyPass) {
+      if (parsed.mode === 'json') {
+        emitJson({ changed, escalated: false, reason: DOC_ALLOW_REASON, selected: [], exitCode: 0 });
+      } else {
+        for (const line of docOnlyLines(docCheck)) process.stdout.write(line + '\n');
+      }
+      return 0;
+    }
     if (parsed.mode === 'json') {
-      emitJson({ changed, escalated: false, reason: result.reason, selected: [], exitCode: 2 });
+      const suffix = docCheck === null ? '' : '；不属于纯文档集合：' + docCheck.nonDoc.join(', ');
+      emitJson({ changed, escalated: false, reason: result.reason + suffix, selected: [], exitCode: 2 });
     } else {
       writeErr('有改动但选不出测试：不静默通过（exit 2），请补映射或改用全量。');
+      if (docCheck !== null) writeErr(docOnlyRejectLine(docCheck));
     }
     return 2;
   }
