@@ -149,7 +149,10 @@ const USAGE = [
   '                    绝对路径 → --cases-dir/$APK2HAP_CASES_DIR → <cwd>/cases/ → <cwd>/ → 工具自带 cases/',
   '  --cases-dir <dir> 外部语料根（<dir>/<id>/case.json）；优先于 cwd，报告里 casesSource=cases-dir',
   '  --stage <list>    默认 all；按清单顺序执行子集；未知 stage → exit 2',
-  '  --list            列出发现到的 case（id/mode/stages/是否就绪），不执行',
+  '  --list            列出发现到的 case（id/mode/stages/是否就绪），不执行；发现顺序同 --case：',
+  '                    --cases-dir/$APK2HAP_CASES_DIR → <cwd>/cases → <cwd> → 工具自带 cases/；纯文本先',
+  '                    回显 # source: <dir> (<n> cases, source=…)；JSON 顶层带 sources[]；同 id 冲突时',
+  '                    高优先级根胜出，落败者列在 shadowed[]',
   '  --digest          只算摘要（caseSha/toolSha/digest），不执行任何 stage、不写 out/；配 --json 只输出摘要 JSON',
   '                    与 --dry-run 同给时本项优先：先短路，不输出 dry-run 报告',
   '  --dry-run         只解析不执行（不 spawn 任何子进程、不写 out/ 与报告）：逐 stage 打印解析后的',
@@ -510,6 +513,9 @@ function casesDirRawFromArgv(argv: string[]): string | null {
  *   c) <cwd>/cases/<value> → <cwd>/<value>；
  *   d) 兜底 <codeRoot>/cases/<value>（工具自带语料；命中必须往 stderr 提示，绝不静默换源）。
  * 全部未命中时报错列出所有尝试过的路径（顺序同上），并提示 --list / --cases-dir。
+ *
+ * --list 复用同一套优先级做多根发现（无 --cases-dir 时：<cwd>/cases → <cwd> → 工具自带 cases/），
+ * 每个条目回显来源根；同 id 冲突按该顺序「高优先级根胜出」，落败者进 shadowed[]，不静默丢弃。
  */
 function resolveCaseDir(value: string, casesDir: string | null): CaseResolution {
   const tried: string[] = [];
@@ -1538,39 +1544,114 @@ function runDigest(manifest: Manifest, resolved: CaseResolution, json: boolean):
 // --list
 // ---------------------------------------------------------------------------
 
-function listCases(json: boolean, casesDir: string | null): void {
-  const baseDir = casesDir ?? toolCasesDir();
-  const entries = discoverAll(baseDir);
-  const rows = entries.map((entry) => {
-    if (entry.manifest === null) {
-      return { id: relative(baseDir, entry.dir), mode: 'invalid', stages: [], ready: false, reason: 'case.json 非法', title: '', dir: entry.dir };
-    }
-    const manifest = entry.manifest;
-    const external = resolveExternal(manifest, parseArgs([]));
-    const upstream = upstreamReady(manifest);
-    const argv = manifest.mode === 'stages' ? (manifest.stages ?? []).flatMap((stage) => stage.argv) : [];
-    const placeholderMissing = placeholderSkipReason(argv, manifest, parseArgs([]), external);
-    const ready = upstream.ready && placeholderMissing === null;
+/** --list 的发现根：与 --case 同一优先级顺序（显式语料根独占，否则 cwd → 工具自带）。 */
+interface ListRoot {
+  dir: string;
+  source: CasesSource;
+}
+
+interface ListedCase {
+  id: string;
+  title: string;
+  lang: string;
+  mode: string;
+  stages: string[];
+  ready: boolean;
+  reason: string | null;
+  dir: string;
+  /** 该条目来自哪个根（与 --case 报告同名），用于解释「为什么找到 / 为什么没找到」。 */
+  casesSource: CasesSource;
+}
+
+/**
+ * 无显式 --cases-dir / $APK2HAP_CASES_DIR 时的发现根（按优先级、去重）：
+ * <cwd>/cases → <cwd> → <codeRoot>/cases。
+ * 显式语料根仍然独占：用户指了语料根，就不该被 cwd 或工具自带语料稀释（与 --case 的优先级一致）。
+ * 仓内 codeRoot === cwd 时两个根会指向同一目录，用 resolve 去重，避免同一条目报两次。
+ */
+function listRoots(casesDir: string | null): ListRoot[] {
+  if (casesDir !== null) return [{ dir: casesDir, source: 'cases-dir' }];
+  const roots: ListRoot[] = [];
+  const seen = new Set<string>();
+  const push = (dir: string, source: CasesSource): void => {
+    const abs = resolve(dir);
+    if (seen.has(abs)) return;
+    seen.add(abs);
+    roots.push({ dir: abs, source });
+  };
+  push(join(WORK_DIR, 'cases'), 'cwd');
+  push(WORK_DIR, 'cwd');
+  push(toolCasesDir(), 'codeRoot');
+  return roots;
+}
+
+function listedCase(entry: { dir: string; manifest: Manifest | null }, root: ListRoot): ListedCase {
+  if (entry.manifest === null) {
     return {
-      id: manifest.id,
-      title: manifest.title,
-      lang: manifest.lang,
-      mode: manifest.mode,
-      stages: stageNames(manifest),
-      ready,
-      reason: ready ? null : (upstream.ready ? placeholderMissing : upstream.reason),
-      dir: entry.dir,
+      id: relative(root.dir, entry.dir), title: '', lang: '', mode: 'invalid', stages: [],
+      ready: false, reason: 'case.json 非法', dir: entry.dir, casesSource: root.source,
     };
-  });
-  rows.sort((a, b) => a.id.localeCompare(b.id));
+  }
+  const manifest = entry.manifest;
+  const external = resolveExternal(manifest, parseArgs([]));
+  const upstream = upstreamReady(manifest);
+  const argv = manifest.mode === 'stages' ? (manifest.stages ?? []).flatMap((stage) => stage.argv) : [];
+  const placeholderMissing = placeholderSkipReason(argv, manifest, parseArgs([]), external);
+  const ready = upstream.ready && placeholderMissing === null;
+  return {
+    id: manifest.id,
+    title: manifest.title,
+    lang: manifest.lang,
+    mode: manifest.mode,
+    stages: stageNames(manifest),
+    ready,
+    reason: ready ? null : (upstream.ready ? placeholderMissing : upstream.reason),
+    dir: entry.dir,
+    casesSource: root.source,
+  };
+}
+
+function listCases(json: boolean, casesDir: string | null): void {
+  const roots = listRoots(casesDir);
+  const listed: ListedCase[] = [];
+  const byId = new Map<string, ListedCase>();
+  const shadowed: Array<{ id: string; dir: string; casesSource: CasesSource }> = [];
+  const sources: Array<{ dir: string; source: CasesSource; cases: number }> = [];
+  for (const root of roots) {
+    if (!isDirectory(root.dir)) {
+      // 显式 --cases-dir 指错必须报错（不许静默列空）；cwd / 工具自带根不存在的只是「没这一档」，跳过
+      if (root.source === 'cases-dir') failUsage('cases 目录不存在：' + root.dir);
+      continue;
+    }
+    const entries = discoverAll(root.dir);
+    if (entries.length > 0) sources.push({ dir: root.dir, source: root.source, cases: entries.length });
+    for (const entry of entries) {
+      const row = listedCase(entry, root);
+      if (byId.has(row.id)) {
+        // 同 id 冲突：先扫到的根（优先级更高）胜出；落败者不静默丢弃，进 shadowed
+        shadowed.push({ id: row.id, dir: row.dir, casesSource: row.casesSource });
+        continue;
+      }
+      byId.set(row.id, row);
+      listed.push(row);
+    }
+  }
+  listed.sort((a, b) => a.id.localeCompare(b.id));
+  shadowed.sort((a, b) => a.id.localeCompare(b.id));
   if (json) {
-    console.log(JSON.stringify({ schemaVersion: 1, cases: rows }, null, 2));
+    console.log(JSON.stringify({ schemaVersion: 1, sources, cases: listed, shadowed }, null, 2));
     return;
   }
-  for (const row of rows) {
+  for (const source of sources) {
+    console.log('# source: ' + source.dir + ' (' + source.cases + ' cases, source=' + source.source + ')');
+  }
+  for (const row of listed) {
     console.log(String(row.id).padEnd(12) + '  ' + String(row.mode).padEnd(7) + '  ' +
       (row.ready ? 'ready ' : 'SKIP  ') + String(row.stages.join(',')).padEnd(16) + '  ' +
       (row.reason === null ? '' : row.reason));
+  }
+  for (const loser of shadowed) {
+    console.log('# shadowed: ' + loser.id + ' 在 ' + loser.dir + '（被更高优先级的同名 case 覆盖）');
   }
 }
 
