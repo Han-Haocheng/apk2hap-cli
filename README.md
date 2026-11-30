@@ -1,6 +1,6 @@
 # apk2hap-cli
 
-**Status: v0.2.0 · pre-1.0 · Node >= 22.13 · MIT**
+**Status: v0.2.1 · pre-1.0 · Node >= 22.13 · MIT**
 
 Source-level APK→HAP migration pipeline for HarmonyOS ArkTS: judge the route, cut a minimal
 compilable closure, prove logic modules equivalent by golden replay, replace UI with ArkUI
@@ -27,9 +27,9 @@ The published form needs a build — `bin` points at `./dist/bin/apk2hap.mjs`, a
 produced by `scripts/build-dist.mjs`, which `prepack` runs.
 
 ```bash
-npm pack                        # -> apk2hap-cli-0.2.0.tgz (prepack builds dist/)
-npm i -g --prefix "$HOME/.local" apk2hap-cli-0.2.0.tgz
-apk2hap --version               # line 1: apk2hap-cli 0.2.0 (<prefix root>)
+npm pack                        # -> apk2hap-cli-0.2.1.tgz (prepack builds dist/)
+npm i -g --prefix "$HOME/.local" apk2hap-cli-0.2.1.tgz
+apk2hap --version               # line 1: apk2hap-cli 0.2.1 (<prefix root>)
                                 # line 2: build <12-hex sha>
 ```
 
