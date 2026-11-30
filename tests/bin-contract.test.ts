@@ -125,6 +125,36 @@ test('未知子命令：exit 2，stdout 空、stderr 非空', () => {
   }
 });
 
+test('未知子命令 gate：exit 2，stderr 指向 flow gate run precommit 且不带绝对路径', () => {
+  const res = runBin(['gate']);
+  assert.equal(res.code, 2, 'gate 不是本工具子命令，必须 exit 2');
+  assert.equal(res.stdout, '', 'gate 不得往 stdout 写内容');
+  assert.ok(res.stderr.includes('未知子命令'), 'stderr 应说明是未知子命令，实际：' + res.stderr.slice(0, 200));
+  const hintLine =
+    res.stderr.split('\n').find((line) => line.includes('flow gate run precommit')) ?? '';
+  assert.notEqual(
+    hintLine,
+    '',
+    'stderr 应给出一行替代命令 flow gate run precommit；首行：' + res.stderr.split('\n')[0],
+  );
+  assert.doesNotMatch(
+    hintLine,
+    /\/(?:mnt|home|Users|usr|opt|root|tmp)\//,
+    '提示行不得含绝对路径：' + hintLine,
+  );
+});
+
+test('未知子命令非外部工具域：exit 2，不给替代命令提示', () => {
+  const res = runBin(['bogus']);
+  assert.equal(res.code, 2, '未知子命令必须 exit 2');
+  assert.ok(res.stderr.includes('未知子命令'), 'stderr 应说明是未知子命令，实际：' + res.stderr.slice(0, 200));
+  assert.equal(
+    res.stderr.includes('flow gate run precommit'),
+    false,
+    '非外部工具域不得出现替代命令提示',
+  );
+});
+
 test('裸调用与 --help：均 exit 0 且打印完整子命令表', () => {
   const list = listCommands();
   for (const args of [[], ['--help']]) {

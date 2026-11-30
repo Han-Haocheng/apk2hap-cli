@@ -223,6 +223,13 @@ function printHelp(list) {
   return lines.join('\n')
 }
 
+/**
+ * 「外部工具域」→ 替代命令：这些名字不属于本工具，而由别处的 CLI 管理。
+ * 只登记确实存在的一条（gate 归 project-flow），不为将来可能出现的域写空壳。
+ * 提示只写命令形态，不写本机绝对路径——绝对路径会把作者机器路径焊进 bin/（#26/#28）。
+ */
+const EXTERNAL_TOOL_COMMANDS = new Map([['gate', 'flow gate run precommit']])
+
 const [first, ...rest] = process.argv.slice(2)
 
 // --version 在分发器里显式处理：不处理就会被当成未知子命令 exit 2。
@@ -249,7 +256,9 @@ if (first === '--help' || first === '-h' || first === undefined) {
 
 const target = list.find((c) => c.name === first)
 if (!target) {
-  process.stderr.write('apk2hap: 未知子命令 "' + first + '"\n\n' + printHelp(list) + '\n')
+  const external = EXTERNAL_TOOL_COMMANDS.get(first)
+  const hint = external ? '外部工具域：' + first + ' 由 project-flow 管理，替代命令：' + external + '\n' : ''
+  process.stderr.write('apk2hap: 未知子命令 "' + first + '"\n' + hint + '\n' + printHelp(list) + '\n')
   process.exit(2)
 }
 
