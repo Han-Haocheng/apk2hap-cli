@@ -12,10 +12,10 @@
  *   g3  parity 工程：假绿 lint 对照 → verbatim probe（1 ERROR）→ interface 修复 → probe（0 ERROR/0 WARN）
  *   g4  adapt-arkts --ets（0 行文本变化）→ diff-gate（0 needs-review）
  *
- * 外部依赖（均不入库）：
- *   ARKTS_PORT_CASE_REFS  上游 refs 根（默认 /mnt/d/Project/legado-with-MD3/.refs）
- *   --sdk / OHOS_BASE_SDK_HOME     默认 /mnt/d/Project/legado-with-MD3/.ohos-sdk/linux
- *   --hvigor / HVIGOR_HOME         默认 /mnt/d/Project/legado-with-MD3/.ohos-tools/node_modules
+ * 外部依赖（均不入库；缺了按 SKIP 处理，绝不回落到写死的绝对路径）：
+ *   ARKTS_PORT_CASE_REFS  上游 refs 根（默认从仓库根向上探测 <工作根>/legado-with-MD3/.refs）
+ *   --sdk / OHOS_BASE_SDK_HOME     默认从仓库根向上探测 <工作根>/legado-with-MD3/.ohos-sdk/linux
+ *   --hvigor / HVIGOR_HOME         默认从仓库根向上探测 <工作根>/legado-with-MD3/.ohos-tools/node_modules
  *
  * 产物：<out-root>/out/js-ts/（默认 out-root = 仓库根，gitignored）；
  * 退出码：0 = 请求的门禁全 PASS（上游缺失时 SKIP 也 exit 0）、1 = 有 FAIL、2 = 用法。
@@ -27,11 +27,13 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { refsRoot, resolveSource, upstreamRoot, SOURCE_REL, sourceCandidates } from './lib/case-common.mjs';
 import { cliScript } from '../_shared/tool-script.mjs';
+import { findSdk, findHvigor } from '../_shared/external-paths.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const CASE = join(repoRoot, 'cases', 'js-ts');
-const DEFAULT_SDK = '/mnt/d/Project/legado-with-MD3/.ohos-sdk/linux';
-const DEFAULT_HVIGOR = '/mnt/d/Project/legado-with-MD3/.ohos-tools/node_modules';
+// 外部工具链：从仓库根向上按「兄弟检出」约定探测（issue #28：不写死作者机器路径）；'' = 未找到
+const DEFAULT_SDK = findSdk(repoRoot) || '';
+const DEFAULT_HVIGOR = findHvigor(repoRoot) || '';
 const GATES = ['g1', 'g2', 'g3', 'g4'];
 
 const USAGE = [

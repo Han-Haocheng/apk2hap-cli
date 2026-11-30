@@ -5,16 +5,13 @@
   "lang": "jvm",
   "mode": "stages",
   "upstream": {
-    "paths": [
-      "/mnt/d/Project/legado-with-MD3/app/src/main/java/io/legado/app/help/RuleBigDataHelp.kt"
-    ],
     "license": "GPL-3.0",
     "inRepo": false,
     "note": "上游源码不入库；闭包用 --root <repo>/app 缩根抽取（无 tools/ 路径，3b 无需删文件）"
   },
   "external": {
     "refsEnv": "ARKTS_PORT_CASE_REFS",
-    "refsDefault": "/mnt/d/Project/legado-with-MD3/.refs"
+    "requires": true
   },
   "defaults": {
     "sdkEnv": "OHOS_BASE_SDK_HOME",
