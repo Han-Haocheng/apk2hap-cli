@@ -1,6 +1,6 @@
 # 常用命令表（按需加载）
 
-> **两种运行形态**：发布态 `apk2hap <cmd> …`（npm 安装；`--version` 第二行是构建 sha，可对提交）；源码树开发态等价 `node cli/<cmd>.ts …`（参数不变）。本页命令默认给发布态写法。
+> **两种运行形态**：发布态 `apk2hap <cmd> …`（npm 安装；`--version` 第二行是构建 sha；能否对到上游看 `--version --json` 的 `build.pushed`——本地/未推送提交可能查无此提交）；源码树开发态等价 `node cli/<cmd>.ts …`（参数不变）。本页命令默认给发布态写法。
 
 ## 安装 / 升级 / 版本自检
 
@@ -13,7 +13,7 @@
 
 - **产物基准**：只读数据（`cases/`、`rules/`、`templates/`、`adapters/`、`skills/`）随代码包；运行产物与日志一律落**调用者 cwd**（`out/`、默认报告），stages 与 runner 两种模式一致；安装目录不得被写。
 - 发布包必须带 `dist/build-info.json`：缺了次行退化成 `build source（未构建）`，无法对提交（`pack-install-check.mjs` 第 5 条断言拦这个）。
-- 次行三种形态由 `tests/case-resolution.test.ts:217-234` 钉死（`build <sha>` / `build source（未构建）` / `unknown`，可带「（工作树有改动）」）；`dist/build-info.json` 的 gitSha 由 `tests/dist-build.test.ts` 与 `git rev-parse` 对齐（读不到时允许 `unknown`）。
+- 次行三种形态由 `tests/case-resolution.test.ts:217-234` 钉死（`build <sha>` / `build source（未构建）` / `unknown`，可带「（工作树有改动）」）；`dist/build-info.json` 的 gitSha 由 `tests/dist-build.test.ts` 与 `git rev-parse` 对齐（读不到时允许 `unknown`）。；issue #35 起 build-info 另带 `gitBranch`/`commitDate`/`pushed`：`--version --json` 与 `doctor` 的 `build` 段同源，`pushed=false` 时 `--version` 追加一行「可能在仓历史里查无此提交」提示（`pushed` 为 `null` 表示浅克隆等无法判定，不猜）。
 
 参数全集见各 CLI `--help`；整体编排优先用 `port`。
 
