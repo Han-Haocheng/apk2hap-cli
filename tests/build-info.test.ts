@@ -186,3 +186,29 @@ test('--version：没有构建标识时仍 exit 0，且 --json 明说 source（�
   assert.equal(payload.build.gitSha, 'unknown');
   assert.equal(existsSync(join(dir, 'build-info.json')), false);
 });
+
+/**
+ * issue #47：`npm test` 在 Node 22/24 上崩。
+ *
+ * `node --test tests/` 把目录当 **--test 的参数**，Node 22/24 会按模块路径解析它，报
+ * `Error: Cannot find module '<repo>/tests'`；只有本地 Node 26 才意外接受目录。
+ * 所以 scripts.test 必须写成带引号的 glob（引号交给 node 自己展开，不依赖 shell），
+ * 与 ci.yml / release.yml 里跑的形态一致。这条断言在 Node 26 上也有效——它锁的是形式，不是运行时。
+ */
+test('package.json 的 scripts.test 必须是 glob 形式（issue #47）：Node 22/24 不接受目录参数', () => {
+  const manifest = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')) as {
+    scripts?: Record<string, string>;
+  };
+  const command = manifest.scripts?.test ?? '';
+  assert.ok(command !== '', 'package.json 缺 scripts.test');
+
+  assert.match(
+    command,
+    /--test\s+'tests\/\*\.test\.ts'/,
+    "scripts.test 必须是 node --test 'tests/*.test.ts'（node 22/24 对 node --test tests/ 报 Cannot find module <repo>/tests）：" + command,
+  );
+
+  // 反证：不许再出现「目录形式」的参数（tests 或 tests/），那是被 Node 22/24 当模块路径的那一种。
+  const directoryForm = command.split(/\s+/).filter((arg) => arg === 'tests' || arg === 'tests/');
+  assert.deepEqual(directoryForm, [], 'scripts.test 不能把目录当 --test 参数：' + command);
+});
