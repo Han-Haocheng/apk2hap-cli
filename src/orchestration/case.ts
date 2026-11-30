@@ -151,9 +151,11 @@ const USAGE = [
   '  --stage <list>    默认 all；按清单顺序执行子集；未知 stage → exit 2',
   '  --list            列出发现到的 case（id/mode/stages/是否就绪），不执行',
   '  --digest          只算摘要（caseSha/toolSha/digest），不执行任何 stage、不写 out/；配 --json 只输出摘要 JSON',
+  '                    与 --dry-run 同给时本项优先：先短路，不输出 dry-run 报告',
   '  --dry-run         只解析不执行（不 spawn 任何子进程、不写 out/ 与报告）：逐 stage 打印解析后的',
   '                    argv / 子进程 cwd / 注入的 env，以及命中的 caseDir、casesSource 与 refs/sdk/',
-  '                    hvigor 的来源（flag / env / 清单 / 目录约定）；--explain 是等价别名',
+  '                    hvigor 的来源（flag / env / 清单 / 目录约定）；--explain 是等价别名（只把报告里的',
+  '                    explain 记为 true）；与 --digest 同给时 --digest 先短路，本项不生效',
   '  --json            stdout 只输出统一报告 JSON（与 --report 一致）',
   '  --report <path>   报告路径（默认 ' + DEFAULT_REPORT + '）',
   '  --update          仅 runner 模式支持时透传（更新 golden/actual）；stages 模式 → exit 2',
@@ -168,7 +170,9 @@ const USAGE = [
   '',
   '退出码：0 = 全 PASS/WARN（仅 optional SKIP）；1 = FAIL；2 = 用法错误；',
   '        3 = 无 FAIL 但非 optional stage 因外部前置缺失 SKIP',
-  '        --dry-run：0 = 全部可解析；1 = 有 stage 会因解析失败 FAIL；2 = 用法错误（与真实执行同码）',
+  '        --dry-run：0 = 全部可解析；1 = 有 stage 会因解析失败 FAIL；2 = 用法错误',
+  '        与真实执行同码，唯一例外：非 optional 阶段的 SKIP 在真实执行下 exit 3，而干跑不执行、',
+  '        不产出 SKIP 判定，只按可解析性给 0/1',
 ].join('\n');
 
 interface StageDef {
@@ -1344,27 +1348,37 @@ function buildDryRunReport(manifest: Manifest, args: Args, external: ExternalToo
 }
 
 function printDryRun(report: DryRunReport): void {
-  const lines: string[] = [];
-  lines.push('dry-run  case ' + report.case + '  mode=' + report.mode + '  lang=' + report.lang +
+  const header: string[] = [];
+  header.push('dry-run  case ' + report.case + '  mode=' + report.mode + '  lang=' + report.lang +
     '  stage=' + report.requested.join(',') + '  （只解析，不 spawn、不写 out/）');
-  lines.push('case 目录 ' + report.caseDir + '  来源=' + report.casesSource +
+  header.push('case 目录 ' + report.caseDir + '  来源=' + report.casesSource +
     '  尝试: ' + (report.caseAttempts.length === 0 ? '（无）' : report.caseAttempts.join(' → ')));
   const externalKeys: Array<'refs' | 'sdk' | 'hvigor'> = ['refs', 'sdk', 'hvigor'];
   for (const key of externalKeys) {
     const entry = report.external[key];
-    lines.push(key.padEnd(6) + (entry.path === null ? '（未解析）' : entry.path) + '  来源=' + (entry.source ?? '（未给出）') +
+    header.push(key.padEnd(6) + (entry.path === null ? '（未解析）' : entry.path) + '  来源=' + (entry.source ?? '（未给出）') +
       (entry.note === null ? '' : '  注意: ' + oneLine(entry.note, 80)));
   }
-  lines.push('env    ' + Object.entries(report.env).map(([key, value]) => key + '=' + oneLine(value, 90)).join('  '));
-  for (const stage of report.stages) {
+  header.push('env    ' + Object.entries(report.env).map(([key, value]) => key + '=' + oneLine(value, 90)).join('  '));
+  // WARN 与结论行不受行数上限约束：上限只裁 stage 明细（全量在 --json），绝不能把结论行挤掉
+  const tail: string[] = [];
+  if (report.warnings.length > 0) tail.push('WARN  ' + report.warnings.join('；'));
+  tail.push('结果: ' + (report.wouldFail ? '有 stage 会因解析失败 FAIL' : '全部可解析') +
+    '（RUN ' + report.counts.run + ' / SKIP ' + report.counts.skip + ' / FAIL ' + report.counts.fail + '）→ exit ' + report.exitCode);
+  const room = Math.max(1, HUMAN_MAX_LINES - header.length - tail.length);
+  const stageLines: string[] = [];
+  for (const stage of report.stages.slice(0, room)) {
     const reason = stage.status === 'SKIP' ? stage.skipReason : stage.status === 'FAIL' ? stage.failReason : null;
-    lines.push(stage.status.padEnd(4) + '  ' + stage.name.padEnd(14) + oneLine(stage.argv.join(' '), 100) +
+    stageLines.push(stage.status.padEnd(4) + '  ' + stage.name.padEnd(14) + oneLine(stage.argv.join(' '), 100) +
       (reason === null ? '' : '  ← ' + oneLine(reason, 120)));
   }
-  if (report.warnings.length > 0) lines.push('WARN  ' + report.warnings.join('；'));
-  lines.push('结果: ' + (report.wouldFail ? '有 stage 会因解析失败 FAIL' : '全部可解析') +
-    '（RUN ' + report.counts.run + ' / SKIP ' + report.counts.skip + ' / FAIL ' + report.counts.fail + '）→ exit ' + report.exitCode);
-  console.log(lines.slice(0, HUMAN_MAX_LINES).join('\n'));
+  const hidden = report.stages.length - stageLines.length;
+  if (hidden > 0) {
+    const note = '…还有 ' + hidden + ' 个 stage 未列出（--json 看全量）';
+    if (stageLines.length >= room) stageLines[room - 1] = note;
+    else stageLines.push(note);
+  }
+  console.log([...header, ...stageLines, ...tail].join('\n'));
 }
 
 // ---------------------------------------------------------------------------
