@@ -28,7 +28,7 @@
 | `tests/*.test.ts` | `node --test` 套件（含 fixtures）；断言是行为契约，迁移或重构不改断言 |
 | `rules/` `adapters/` `templates/` | 规则数据、语言适配器契约、工程模板：只读知识，不被代码写 |
 | `cases/` | 复现案例夹具（harness、golden/actual 数据、案例脚本） |
-| `scripts/` | 跨 CLI 的 Node 脚本：`stage-case.mjs`、`acceptance.mjs`、`build-dist.mjs`、`self-check.mjs`、`float-contract.mjs`、`semantic-*.mjs`、`pack-install-check.mjs`、`tests-fast.mjs` |
+| `scripts/` | 跨 CLI 的 Node 脚本：`stage-case.mjs`、`acceptance.mjs`、`build-dist.mjs`、`self-check.mjs`、`float-contract.mjs`、`gen-cpf-index.mjs`、`semantic-*.mjs`、`pack-install-check.mjs`、`tests-fast.mjs`、`release-check.mjs` |
 | `skills/` | 给 agent 的固定操作流程（SKILL.md） |
 | `dist/` | 构建产物（已 gitignore），只由 `npm run build:dist` / `prepack` 生成，不手改 |
 
@@ -72,7 +72,7 @@
 - 维护注意一：任何 `flow gate update` 或重写 steps 的路径都会把它打回，并可能重置 `timeoutSeconds`；改完必须用 `flow gate show tests --json` 核对命令与超时值。
 - 维护注意二：这是绕上游硬编码的变通，不是设计；上游修好后应改回直白写法。
 
-**门禁口径提醒**：`staged-files` 的允许前缀是拆仓前留下的口径（含 `apk2hap-cli`、`apk2hap-plugin-kit`、`dsh-apk2hap` 等非本仓名，且不含 `src`/`cli`/`tests`）。提交前先 `gate show staged-files --json` 核对；被挡时按台账改门禁定义，不要 `--no-verify` 绕过。
+**门禁口径提醒**：`staged-files` 的允许前缀已是仓内口径（`src`/`cli`/`tests`/`rules`/`scripts`/`skills`/`cases`/`templates`/`adapters`/`bin`/`docs`/`.github` 加根文件清单），2026-11-30 实测与 `git ls-files` 的顶层条目全覆盖。其中 `--allow HANDOFF.md` 是死条目（该文件既不在库也不在工作树），无害，暂不清理。提交前仍应 `gate show staged-files --json` 核对；被挡时按台账改门禁定义，不要 `--no-verify` 绕过。
 
 跑门禁（在包根）：
 
@@ -91,9 +91,10 @@ node /mnt/d/Project/project-flow/packages/cli/bin/flow.mjs doctor --json
 | 步骤 | 命令 |
 |---|---|
 | 构建 | `npm run build:dist`（`scripts/build-dist.mjs`；`npm pack` 时 `prepack` 自动跑，不用手敲两次） |
-| 打包 | `npm pack` → `apk2hap-cli-<version>.tgz`（当前 `0.2.0`） |
+| 打包 | `npm pack` → `apk2hap-cli-<version>.tgz`（当前 `0.2.1`） |
 | 升级安装 | `npm i -g --prefix <prefix> <tgz 或包目录>` |
 | 装后自检 | `node scripts/pack-install-check.mjs`（pack → 装临时前缀 → 断言 `--list` 条目一致、`--help` rc=0、真实 case 两阶段、`--version` 次行为 `build <sha>`、安装目录不被写脏） |
+| 发版 | 打 `v*` tag，由 `release.yml` 自动出 GitHub Release（详见 `docs/release.md`） |
 
 - `package.json` 的 `bin` 指向 `./dist/bin/apk2hap.mjs`：源码树跑 `node bin/apk2hap.mjs`，安装后跑 `apk2hap`。
 - 发布内容由 `files` 白名单决定：`dist/ bin/ cases/ rules/ templates/ adapters/ skills/ tools-spec.json README.md`。`dist/` 不入库但必须入包。
@@ -115,3 +116,39 @@ node /mnt/d/Project/project-flow/packages/cli/bin/flow.mjs doctor --json
 - 不以「稍后补」为理由绕过失败门禁；绕过要走 `flow decision` 台账并写明影响面。
 - 不手改门禁日志与心跳记录来制造绿色；不手改 `dist/` 产物代替构建。
 - 不改工具名、命令与退出码契约；不为「结构好看」改数据目录布局。
+
+## 8 代理派工纪律
+
+代理是本仓的并行执行单位。一个域长期绑定一个正统代理名，同域续派，不按任务新建——这条纪律让代理名册可对账，也避免把同一份域知识分散到多个一次性会话里。
+
+### 8.1 规则
+
+1. 派工前先列代理名册，同域已有 inactive 代理就用 `send_message` 续派，不新建。
+2. 只有该域确实没有代理时才新建；新建沿用既有命名，不加 `-v2`/`-v3`/`-final`/`-recheck`/`-full` 这类按轮次的后缀。
+3. 一个域只保留一个正统名；既有轮次变体算历史遗留，可以续派，但不得当作新命名的参考。
+4. 每次派工把代理名写进任务卡 `notes`，便于收口对账。
+5. 两个代理不得同写一个文件；派工按文件域（`src/`、`cli/`、`tests/`、`skills/`、`docs/`）切片。
+6. 续派前核一次状态；inactive 只说明当前没在跑，不代表上一个任务已交付。
+
+### 8.2 域名册
+
+| 域 | 正统代理名 | 职责 | 何时新建 |
+|---|---|---|---|
+| 门禁与测试执行 | `gate-runner` | 跑 `precommit`/`tests`/`self-check`/`float-contract`，交回原始输出与逐步骤结论 | 该域无 inactive 代理时 |
+| 代码评审 | `case-reviewer` | 按域审 diff，给 accept/reject/request-rebase 与理由 | 该域无 inactive 代理时 |
+| 台账与卡状态 | `ledger-fixer` | `flow task/gate/decision` 读写、卡状态推进与对账 | 该域无 inactive 代理时 |
+| 分诊与只读分析 | `issues-triager` | issue 复现取证的只读分析、归因与派工建议 | 该域无 inactive 代理时 |
+| 编排与 CLI 实现 | `case-dryrun-issue1` | `src/orchestration/`、`cli/` 的实现与配套测试 | 该域无 inactive 代理时 |
+| arkts 探测实现 | `probe-trio-issue467` | arkts/lint/probe 侧实现与 fixtures | 该域无 inactive 代理时 |
+| 文档与技能 | `skill-docs-issue13-14` | `skills/`、`AGENTS.md`、README 等纯文档改动 | 该域无 inactive 代理时 |
+| 其余杂项实现 | 续派既有实现代理 | 不新开域，落到最接近的实现代理（上两行之一） | 既有实现代理全部不可续派时 |
+
+### 8.3 历史遗留
+
+`gate-runner` 家族有 16 个按轮次命名的变体（`-selfcheck`、`-full`、`-scan`、`-corpus`、`-contract`、`-paths`、`-final`、`-recheck`、`-outroot`、`-resolution`、`-v3`、`-docs`、`-skill-final`、`-helpform`、`-uicheck`、`-readme`），来历是早期按任务新建代理、跑完即弃。
+这些变体仍可续派（名册里查到就给它们派），但不再新建；文档、新卡与任务 notes 一律写 `gate-runner`。
+
+### 8.4 自检
+
+- 派工前：用 `list_agents` 列出名册，逐条比对 §8.2 的域归属，确认续派对象与写域互斥。
+- 收口时：确认本轮未新增代理名；若新增，必须在本节 §8.2 表格登记域、正统名、职责与何时新建。
