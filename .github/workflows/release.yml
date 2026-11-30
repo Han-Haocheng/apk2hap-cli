@@ -1,0 +1,231 @@
+# release —— push tag `v<X.Y.Z>` 时构建、自检并创建 GitHub Release。
+#
+# 设计取舍：
+#   - 只在 tag 上发版（推 tag 即发版），比本地 `gh release create` 手工上传可审计：
+#     产物由 CI 在干净环境里从该 commit 重新构建，不是从某人机器上拷上去的二进制。
+#   - 两道硬门：tag 必须等于 package.json version；HEAD 必须在 origin/main 历史里。
+#     任一不满足即失败，不降级成 warning。两道门都在 `npm ci` **之前**跑：tag 打错不该先跑完安装脚本。
+#   - 拆成 build / publish 两个 job：构建期只有 `contents: read`，写权限只出现在 publish job 的最后一步；
+#     checkout 一律 `persist-credentials: false`，避免 token 落进 .git/config 被 npm 生命周期的脚本摸到。
+#   - workflow_dispatch 只用来排演：`dry_run` 默认 true。给了 `tag` 输入就跑「tag == version」与
+#     「HEAD 在 main 上」两条校验并打印结论（不通过照样失败），不给就跳过并把「未验证」写进 summary。
+#   - 只用官方 action（checkout / setup-node / upload-artifact / download-artifact），按主版本号引用；
+#     发布用镜像自带的 `gh`，不引第三方 action。
+#   - 不 echo 任何 token：`GH_TOKEN` 只在 publish job 的发布步骤以 env 注入。
+#   - 本仓 package.json 是 "private": true，npm 发布未启用，本工作流不碰 registry。
+#
+# 发版流程、排演口径与失败重跑见 docs/release.md。
+
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只构建打包并打印产物，不创建 GitHub Release'
+        type: boolean
+        default: true
+      tag:
+        description: '排演时用于校验的 tag（如 v0.2.1）；留空则跳过 tag/version 与 main 归属校验'
+        type: string
+        default: ''
+
+# 默认最小权限；写权限只出现在 publish job。
+permissions:
+  contents: read
+
+# 发版不能并发重入；cancel-in-progress 保持 false——正在传资产时打断会留下半个 release。
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build (guards + test + pack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      # push tag → false；workflow_dispatch → 取输入值（默认 true）
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
+      TAG_INPUT: ${{ inputs.tag }}
+    outputs:
+      dry_run: ${{ steps.meta.outputs.dry_run }}
+      tgz_name: ${{ steps.pack.outputs.name }}
+    steps:
+      - name: checkout (full history, release notes need it)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: setup node 24.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+          cache: npm
+
+      - name: meta (job outputs)
+        id: meta
+        run: |
+          set -euo pipefail
+          echo "dry_run=${DRY_RUN}" >> "$GITHUB_OUTPUT"
+
+      # 排演入口不允许「假装发版」：没有 tag 就没有可发布的版本号，直接失败。
+      - name: guard - workflow_dispatch is dry-run only
+        if: github.event_name == 'workflow_dispatch' && env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
+          echo "::error title=dispatch-not-allowed::workflow_dispatch 只能排演（dry_run=true）；正式发版请 push tag v<X.Y.Z>"
+          exit 1
+
+      # 硬门 1：tag 名必须与 package.json 的 version 完全一致。
+      # 真发版看 GITHUB_REF_NAME；排演看 tag 输入（未给输入时这一步整体跳过，由后面的 notice 声明未验证）。
+      - name: guard - tag matches package.json version
+        if: github.event_name == 'push' || (env.DRY_RUN == 'true' && env.TAG_INPUT != '')
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then tag="${GITHUB_REF_NAME}"; else tag="${TAG_INPUT}"; fi
+          version="$(node -p "require('./package.json').version")"
+          if [ "${tag}" != "v${version}" ]; then
+            echo "::error title=version-mismatch::tag ${tag} 与 package.json version ${version} 不一致（应为 v${version}）"
+            exit 1
+          fi
+          echo "版本一致：${tag}（package.json version=${version}，事件=${GITHUB_EVENT_NAME}）"
+
+      # 硬门 2：只允许发布已经在 main 上的提交。判据用 HEAD 而不是 GITHUB_SHA——
+      # annotated tag 下 GITHUB_SHA 指向 tag 对象而非提交，语义依赖事件；HEAD 在两种触发下都是工作提交。
+      - name: guard - HEAD is on origin/main
+        if: github.event_name == 'push' || (env.DRY_RUN == 'true' && env.TAG_INPUT != '')
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --prune origin +refs/heads/main:refs/remotes/origin/main
+          sha="$(git rev-parse HEAD)"
+          if ! git merge-base --is-ancestor "${sha}" refs/remotes/origin/main; then
+            echo "::error title=not-on-main::HEAD ${sha} 不在 origin/main 历史里，拒绝发布"
+            exit 1
+          fi
+          echo "HEAD ${sha} 在 origin/main 历史内（事件=${GITHUB_EVENT_NAME}）"
+
+      # 排演但没给 tag 输入：两条硬门没跑，必须显式声明，不能让人误以为验过。
+      - name: notice - guards not verified (dry run without tag input)
+        if: github.event_name == 'workflow_dispatch' && env.DRY_RUN == 'true' && env.TAG_INPUT == ''
+        run: |
+          set -euo pipefail
+          {
+            echo "### 排演未验证项"
+            echo ""
+            echo "- tag == package.json version：**未验证**（未提供 tag 输入）"
+            echo "- HEAD 在 origin/main 历史里：**未验证**"
+            echo ""
+            echo "要验证请重跑并填 tag 输入，例如 tag=v<当前版本>。"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning title=guards-not-verified::排演未提供 tag 输入：tag/version 与 main 归属均未验证"
+
+      - name: install
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+
+      # 版本漂移守卫：12 处声明（package.json / package-lock / 两份 README / AGENTS §5）必须与真值一致。
+      - name: release version drift guard
+        run: |
+          set -euo pipefail
+          node scripts/release-check.mjs
+
+      # 全量测试：若干环境门控用例在 CI 里 skip 属预期，失败才算红。
+      - name: test
+        run: |
+          set -euo pipefail
+          npm test --silent -- --test-timeout=60000
+
+      # 打包：prepack 会自动跑 scripts/build-dist.mjs，dist/ 不进库但必须进包。
+      # 用 --json 取 filename，不用 `ls *.tgz | head -1`（RUNNER_TEMP 有残留时会取错）。
+      - name: pack
+        id: pack
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/release"
+          npm pack --json --pack-destination "${RUNNER_TEMP}/release" > "${RUNNER_TEMP}/pack.json"
+          cat > "${RUNNER_TEMP}/pack-name.mjs" <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const raw = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+          const entries = Array.isArray(raw) ? raw : Object.values(raw);
+          if (entries.length !== 1 || typeof entries[0].filename !== 'string') {
+            console.error('unexpected npm pack --json shape: ' + JSON.stringify(raw).slice(0, 200));
+            process.exit(1);
+          }
+          process.stdout.write(entries[0].filename);
+          NODE
+          name="$(node "${RUNNER_TEMP}/pack-name.mjs" "${RUNNER_TEMP}/pack.json")"
+          ( cd "${RUNNER_TEMP}/release" && sha256sum "${name}" > "${name}.sha256" )
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          echo "--- packed: ${name}"
+          cat "${RUNNER_TEMP}/release/${name}.sha256"
+
+      # 发布形态自检：pack → 装临时前缀 → --list / --help / --version / 安装目录不被写脏。
+      - name: install-form self check
+        run: |
+          set -euo pipefail
+          node scripts/pack-install-check.mjs --no-case
+
+      - name: upload summary
+        run: |
+          set -euo pipefail
+          {
+            echo "### release artifacts"
+            echo ""
+            echo "- tarball: ${{ steps.pack.outputs.name }}"
+            echo "- dry run: ${DRY_RUN}"
+            echo ""
+            echo '```'
+            cat "${RUNNER_TEMP}/release/${{ steps.pack.outputs.name }}.sha256"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: |
+            ${{ runner.temp }}/release/*.tgz
+            ${{ runner.temp }}/release/*.sha256
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    name: publish (github release)
+    needs: build
+    if: github.event_name == 'push' && needs.build.outputs.dry_run != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TGZ_NAME: ${{ needs.build.outputs.tgz_name }}
+    steps:
+      - name: download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: ${{ runner.temp }}
+
+      # 正式发版：--verify-tag 要求 tag 已在远端（不让 gh 自己补 tag），--generate-notes 由 GitHub 生成 notes。
+      - name: create github release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ls -l "${RUNNER_TEMP}"
+          test -f "${RUNNER_TEMP}/${TGZ_NAME}"
+          test -f "${RUNNER_TEMP}/${TGZ_NAME}.sha256"
+          gh release create "${GITHUB_REF_NAME}" \
+            "${RUNNER_TEMP}/${TGZ_NAME}" \
+            "${RUNNER_TEMP}/${TGZ_NAME}.sha256" \
+            --verify-tag \
+            --generate-notes \
+            --title "${GITHUB_REF_NAME}"

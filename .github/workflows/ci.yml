@@ -58,6 +58,8 @@ jobs:
           cache: npm
       - name: install
         run: npm ci --no-audit --no-fund
+      - name: release version drift guard
+        run: node scripts/release-check.mjs
       - name: pack and install into a throwaway prefix
         run: |
           set -euo pipefail
