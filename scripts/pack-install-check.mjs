@@ -11,7 +11,7 @@
  * 退出码：0 全部通过 / 1 有断言失败 / 2 用法或前置错误（npm 不可用等）
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,7 +23,8 @@ const USAGE = [
   '做什么：npm pack → 装到临时 prefix → 在临时"用户工程"目录下断言：',
   '  1) --list 条目数与源码树一致  2) --help / extract-closure --help / detect-stack --help 均 rc=0 且非空',
   '  3) --list 里没有"用途尚未登记"兜底描述  4) 跑一条真实 case 的 adapt,diff 两阶段（--no-case 跳过）',
-  '  5) --version 次行是构建标识 build <sha> 而不是 source（证明 dist 带上了 build-info.json）',
+  '  5) --version 次行是构建标识 build <sha> 而不是 source（证明 dist 带上了 build-info.json）；\n' +
+  '     --version --json 与安装包内的 dist/build-info.json 逐字段一致（issue #35 对账口径）',
   '  6) 跑完后安装包目录内没有出现 out/（不得污染安装目录）',
   '退出码：0 通过 / 1 断言失败 / 2 用法或前置错误',
 ].join('\n');
@@ -35,6 +36,11 @@ const withCase = !argv.includes('--no-case');
 if (argv.includes('--help') || argv.includes('-h')) { console.log(USAGE); process.exit(0); }
 const unknown = argv.filter((a) => !['--json', '--keep', '--no-case', '--help', '-h'].includes(a));
 if (unknown.length > 0) { console.error('未知参数：' + unknown.join(' ')); console.error(USAGE); process.exit(2); }
+
+/** 安装形态包根：<prefix>/lib/node_modules/apk2hap-cli（--version --json 也要能对上这里的 dist/build-info.json）。 */
+function pkgDirOf(prefixDir) {
+  return join(prefixDir, 'lib', 'node_modules', 'apk2hap-cli');
+}
 
 const results = [];
 function record(id, ok, detail) { results.push({ id, ok, detail }); }
@@ -93,6 +99,20 @@ try {
   const buildMark = verLines[1] ?? '';
   record('version-has-build', verRun.code === 0 && buildMark.startsWith('build ') && !buildMark.includes('source'),
     'rc=' + verRun.code + ' 次行=' + (buildMark || '（无）'));
+
+  // 5c) 机器可读对账（issue #35）：--version --json 必须与安装包里的 dist/build-info.json 逐字段一致。
+  //     sha 能不能对到上游由 pushed 表达（安装形态没有 git，故只验「同源 + 字段齐全 + 不冒充」）。
+  const jsonRun = run(bin, ['--version', '--json'], proj);
+  let verPayload = null;
+  try { verPayload = JSON.parse(jsonRun.out); } catch { verPayload = null; }
+  let distInfo = null;
+  try { distInfo = JSON.parse(readFileSync(join(pkgDirOf(prefix), 'dist', 'build-info.json'), 'utf8')); } catch { distInfo = null; }
+  const sameBuild = verPayload !== null && distInfo !== null && verPayload.build !== undefined &&
+    verPayload.build.source === 'dist' && verPayload.build.gitSha === distInfo.gitSha &&
+    verPayload.build.dirty === distInfo.dirty && verPayload.build.gitBranch === distInfo.gitBranch &&
+    verPayload.build.commitDate === distInfo.commitDate && verPayload.build.pushed === distInfo.pushed;
+  record('version-json-reconciles', sameBuild,
+    'rc=' + jsonRun.code + ' build=' + JSON.stringify(verPayload === null ? null : verPayload.build));
 
   // 6) 真实 case 两阶段（只有它能证明 stage 子进程、dist 脚本映射、产物落点都对）
   if (withCase) {

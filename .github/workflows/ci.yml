@@ -70,6 +70,35 @@ jobs:
           npm i -g --prefix "$RUNNER_TEMP/prefix" "$tgz"
           "$RUNNER_TEMP/prefix/bin/apk2hap" --version
           test -n "$("$RUNNER_TEMP/prefix/bin/apk2hap" --version | sed -n 2p)"
+      - name: build identity reconciles with this checkout (issue #35)
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/prefix/bin/apk2hap" --version --json > "$RUNNER_TEMP/version.json"
+          cat "$RUNNER_TEMP/version.json"
+          "$RUNNER_TEMP/prefix/bin/apk2hap" doctor --json > "$RUNNER_TEMP/doctor.json" || true
+          node -e '
+            const fs = require("node:fs");
+            const { execSync } = require("node:child_process");
+            const [verFile, docFile] = process.argv.slice(1);
+            const ver = JSON.parse(fs.readFileSync(verFile, "utf8"));
+            const doc = JSON.parse(fs.readFileSync(docFile, "utf8"));
+            const head = execSync("git rev-parse --short=12 HEAD", { encoding: "utf8" }).trim();
+            const bad = [];
+            if (!/^[0-9]+\.[0-9]+\.[0-9]+/.test(ver.version)) bad.push("version=" + ver.version);
+            if (!ver.build || ver.build.source !== "dist") bad.push("build.source");
+            if (!/^[0-9a-f]{9,40}$/.test(ver.build.gitSha)) bad.push("build.gitSha=" + ver.build.gitSha);
+            else if (ver.build.gitSha !== head) bad.push("build.gitSha=" + ver.build.gitSha + " != HEAD " + head);
+            if (typeof ver.build.dirty !== "boolean") bad.push("build.dirty");
+            if (typeof ver.build.pushed !== "boolean" && ver.build.pushed !== null) bad.push("build.pushed");
+            if (doc.build === undefined) bad.push("doctor.build missing");
+            else {
+              if (typeof doc.build.version !== "string" || doc.build.version.length === 0) bad.push("doctor.build.version");
+              if (typeof doc.build.gitSha !== "string") bad.push("doctor.build.gitSha");
+              if (doc.build.gitSha !== ver.build.gitSha) bad.push("doctor.gitSha != version.gitSha");
+            }
+            if (bad.length) { console.error("reconcile failed: " + bad.join(", ")); process.exit(1); }
+            console.log("reconcile ok: version=" + ver.version + " build=" + ver.build.gitSha + " pushed=" + String(ver.build.pushed));
+          ' "$RUNNER_TEMP/version.json" "$RUNNER_TEMP/doctor.json"
       - name: install-form self check
         run: node scripts/pack-install-check.mjs --no-case
       - name: upload failure logs
