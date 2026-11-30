@@ -67,7 +67,7 @@
     "docs-metrics": "node cli/docs-metrics.ts",
     "build:dist": "node scripts/build-dist.mjs",
     "prepack": "node scripts/build-dist.mjs",
-    "test": "node --test tests/"
+    "test": "node --test 'tests/*.test.ts'"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
