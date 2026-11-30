@@ -129,6 +129,9 @@ function toolCasesDir(): string {
  */
 const TOOLS_CONVENTION = join('.ohos-tools', 'node_modules');
 const SDK_CONVENTION = join('.ohos-sdk', 'linux');
+// 外部证据根的便携约定（issue #28）：案例数据不再写死作者机器的绝对路径，改从 cwd 向上按
+// 「同一工作根下的兄弟检出」探测；命中才用，每个候选都写进 attempts 供 --dry-run / 报错解释。
+const REFS_CONVENTION = join('legado-with-MD3', '.refs');
 /** cwd 向上最多看几层（含 cwd 自己）；再多只会把原因写成一长串无关目录。 */
 const ANCESTOR_DEPTH = 6;
 const DEFAULT_REPORT = join('out', 'case-report.json');
@@ -153,6 +156,8 @@ const USAGE = [
   '                    --cases-dir/$APK2HAP_CASES_DIR → <cwd>/cases → <cwd> → 工具自带 cases/；纯文本先',
   '                    回显 # source: <dir> (<n> cases, source=…)；JSON 顶层带 sources[]；同 id 冲突时',
   '                    高优先级根胜出，落败者列在 shadowed[]',
+  '                    第三列：EXT = 依赖外部语料/工具链（needsExternal），LOCAL = 清单 authorLocal:true',
+  '                    （只能跑作者语料）；两者都不标才是装好即可直接跑',
   '  --digest          只算摘要（caseSha/toolSha/digest），不执行任何 stage、不写 out/；配 --json 只输出摘要 JSON',
   '                    与 --dry-run 同给时本项优先：先短路，不输出 dry-run 报告',
   '  --dry-run         只解析不执行（不 spawn 任何子进程、不写 out/ 与报告）：逐 stage 打印解析后的',
@@ -162,7 +167,8 @@ const USAGE = [
   '  --json            stdout 只输出统一报告 JSON（与 --report 一致）',
   '  --report <path>   报告路径（默认 ' + DEFAULT_REPORT + '）',
   '  --update          仅 runner 模式支持时透传（更新 golden/actual）；stages 模式 → exit 2',
-  '  --refs <dir>      外部证据根（优先于 $ARKTS_PORT_CASE_REFS 与清单默认值）',
+  '  --refs <dir>      外部证据根（优先于 $ARKTS_PORT_CASE_REFS、清单 refsDefault 与 cwd 向上的',
+  '                    legado-with-MD3/.refs 约定；清单 refsDefault 按代码包根解析，不按 cwd）',
   '  --sdk/--hvigor    透传；缺省读 $OHOS_BASE_SDK_HOME / $HVIGOR_HOME，仍无则从 cwd 向上按',
   '                   .ohos-sdk/linux、.ohos-tools/node_modules 与 SDK 布局推导（无内置绝对路径）；',
   '                   解析不到 → SKIP 且原因列出试过的候选',
@@ -206,11 +212,15 @@ interface Manifest {
   lang: string;
   mode: 'stages' | 'runner';
   upstream?: { paths?: string[]; license?: string; inRepo?: boolean; note?: string };
-  external?: { refsEnv?: string; refsDefault?: string };
+  external?: { refsEnv?: string; refsDefault?: string; requires?: boolean };
   defaults?: { sdkEnv?: string; hvigorEnv?: string; deviceEnv?: string };
   runner?: RunnerDef;
   stages?: StageDef[];
   expected?: Record<string, unknown>;
+  /** 只能跑作者机器/作者语料：--list 必须显示，不许伪装成可直接运行（issue #28）。 */
+  authorLocal?: boolean;
+  /** authorLocal 的出处说明：--list 的 reason 直接回显它。 */
+  authorLocalNote?: string;
 }
 
 interface Args {
@@ -725,7 +735,17 @@ function resolveRefs(manifest: Manifest, args: Args): RefsResolution {
   };
   if (args.refs !== null) return check('--refs', args.refs);
   if (envValue !== undefined && envValue !== '') return check('$' + envName, envValue);
-  if (external?.refsDefault !== undefined && external.refsDefault !== '') return check('case.json refsDefault', external.refsDefault);
+  if (external?.refsDefault !== undefined && external.refsDefault !== '') {
+    // 清单默认值是工具数据：按代码包根解析（绝对路径原样保留），绝不按 cwd —— 否则同一个 case
+    // 在不同 cwd 下会静默换到另一份语料，正是 issue #28 点名的 refsDefault cwd 陷阱。
+    const resolved = toolPath(external.refsDefault);
+    attempts.push({ source: 'case.json refsDefault', path: resolved });
+    return { path: isDirectory(resolved) ? resolved : null, attempts };
+  }
+  for (const probe of conventionProbes(REFS_CONVENTION, 'cwd 向上 ' + REFS_CONVENTION)) {
+    attempts.push(probe);
+    if (isDirectory(probe.path)) return { path: probe.path, attempts };
+  }
   return { path: null, attempts };
 }
 
@@ -772,12 +792,30 @@ function missingDirReason(label: string, flag: string, envName: string, resoluti
   return head + '；已尝试：' + describeAttempts(resolution.attempts) + '；用 ' + flag + ' <dir> 或设 ' + envName + '=<dir>';
 }
 
-function upstreamReady(manifest: Manifest): { ready: boolean; reason: string | null } {
+function upstreamReady(manifest: Manifest, refsPath: string | null = null): { ready: boolean; reason: string | null } {
   const paths = manifest.upstream?.paths;
   if (paths === undefined || paths.length === 0) return { ready: true, reason: null };
-  for (const path of paths) {
+  let unresolvedRefs = false;
+  for (const raw of paths) {
+    // ${refs} 占位：上游落在外部证据根里时（如 .refs/arkts-adapt-baseline）用 refs 展开，
+    // 案例数据不必写死作者机器路径；refs 未解析时记一次，最后给出可行动理由。
+    if (raw.includes('$' + '{refs}')) {
+      if (refsPath === null) {
+        unresolvedRefs = true;
+        continue;
+      }
+      if (existsSync(join(refsPath, raw.split('$' + '{refs}').join('')))) return { ready: true, reason: null };
+      continue;
+    }
     // case.json 的上游路径是工具数据：按代码包根解析（历史 fixture 即 repo 相对），不看 cwd。
-    if (existsSync(toolPath(path))) return { ready: true, reason: null };
+    if (existsSync(toolPath(raw))) return { ready: true, reason: null };
+  }
+  if (unresolvedRefs) {
+    const envName = manifest.external?.refsEnv ?? 'ARKTS_PORT_CASE_REFS';
+    return {
+      ready: false,
+      reason: '上游路径含未解析的 ${refs}：先给 --refs <dir> 或设 ' + envName + '=<dir>（上游：' + paths.join(' 或 ') + '）',
+    };
   }
   return { ready: false, reason: '上游源码缺失：' + paths.join(' 或 ') };
 }
@@ -939,7 +977,7 @@ function resolveStageArgv(stage: StageDef, vars: Record<string, string>, pathCtx
  */
 function planStages(manifest: Manifest, args: Args, external: ExternalTools, pathCtx: StagePathContext): StagePlan[] {
   const vars = { refs: external.refs.path ?? '', sdk: external.sdk.path, hvigor: external.hvigor.path, device: args.device };
-  const upstream = upstreamReady(manifest);
+  const upstream = upstreamReady(manifest, external.refs.path);
   const env = { ARKTS_PORT_CASE_REFS: external.refs.path ?? '' };
   const requested = requestedStages(manifest, args.stages);
   return (manifest.stages ?? []).filter((stage) => requested.includes(stage.name)).map((stage) => {
@@ -1561,6 +1599,10 @@ interface ListedCase {
   dir: string;
   /** 该条目来自哪个根（与 --case 报告同名），用于解释「为什么找到 / 为什么没找到」。 */
   casesSource: CasesSource;
+  /** 依赖外部语料/工具链（与「可直接跑」区分；即使此刻已就位也为 true）。 */
+  needsExternal: boolean;
+  /** 清单声明 authorLocal:true：只能跑作者机器/作者语料。 */
+  authorLocal: boolean;
 }
 
 /**
@@ -1589,15 +1631,38 @@ function listedCase(entry: { dir: string; manifest: Manifest | null }, root: Lis
   if (entry.manifest === null) {
     return {
       id: relative(root.dir, entry.dir), title: '', lang: '', mode: 'invalid', stages: [],
-      ready: false, reason: 'case.json 非法', dir: entry.dir, casesSource: root.source,
+      ready: false, needsExternal: false, authorLocal: false, reason: 'case.json 非法', dir: entry.dir, casesSource: root.source,
     };
   }
   const manifest = entry.manifest;
   const external = resolveExternal(manifest, parseArgs([]));
-  const upstream = upstreamReady(manifest);
+  const upstream = upstreamReady(manifest, external.refs.path);
   const argv = manifest.mode === 'stages' ? (manifest.stages ?? []).flatMap((stage) => stage.argv) : [];
   const placeholderMissing = placeholderSkipReason(argv, manifest, parseArgs([]), external);
-  const ready = upstream.ready && placeholderMissing === null;
+  const authorLocal = manifest.authorLocal === true;
+  const refsEnv = manifest.external?.refsEnv ?? 'ARKTS_PORT_CASE_REFS';
+  const refsRequired = manifest.external?.requires === true;
+  const refsMissing = refsRequired && external.refs.path === null;
+  // needsExternal：输入依赖外部语料/工具链（不论此刻是否已就位），用来和「可直接跑」分开。
+  const needsExternal = authorLocal || refsRequired || manifest.upstream !== undefined ||
+    argv.some((item) => item.includes('$' + '{refs}') || item.includes('$' + '{sdk}') ||
+      item.includes('$' + '{hvigor}') || item.includes('$' + '{device}'));
+  const refsHint = '需外部语料：--refs / $' + refsEnv + ' 均未给出可用目录；已尝试：' +
+    describeAttempts(external.refs.attempts) + '；用 --refs <dir> 或设 ' + refsEnv + '=<dir>';
+  let reason: string | null;
+  let ready = false;
+  if (authorLocal) {
+    reason = manifest.authorLocalNote ?? 'author-local：这份 case 只能跑作者机器/作者语料（不算可直接运行）';
+  } else if (!upstream.ready) {
+    reason = upstream.reason;
+  } else if (refsMissing) {
+    reason = refsHint;
+  } else if (placeholderMissing !== null) {
+    reason = placeholderMissing;
+  } else {
+    ready = true;
+    reason = null;
+  }
   return {
     id: manifest.id,
     title: manifest.title,
@@ -1605,7 +1670,9 @@ function listedCase(entry: { dir: string; manifest: Manifest | null }, root: Lis
     mode: manifest.mode,
     stages: stageNames(manifest),
     ready,
-    reason: ready ? null : (upstream.ready ? placeholderMissing : upstream.reason),
+    needsExternal,
+    authorLocal,
+    reason,
     dir: entry.dir,
     casesSource: root.source,
   };
@@ -1646,7 +1713,10 @@ function listCases(json: boolean, casesDir: string | null): void {
     console.log('# source: ' + source.dir + ' (' + source.cases + ' cases, source=' + source.source + ')');
   }
   for (const row of listed) {
-    console.log(String(row.id).padEnd(12) + '  ' + String(row.mode).padEnd(7) + '  ' +
+    // 第 3 列显式区分「可直接跑 / 需外部语料 / 作者本机」（issue #28）：ready 只说明此刻可跑，
+    // EXT/LOCAL 说明它靠什么才可跑，免得用户以为装了工具就什么都能跑。
+    const flags = row.authorLocal ? 'LOCAL ' : (row.needsExternal ? 'EXT   ' : '      ');
+    console.log(String(row.id).padEnd(12) + '  ' + String(row.mode).padEnd(7) + '  ' + flags +
       (row.ready ? 'ready ' : 'SKIP  ') + String(row.stages.join(',')).padEnd(16) + '  ' +
       (row.reason === null ? '' : row.reason));
   }
@@ -1704,8 +1774,11 @@ function main(): void {
   // 显式参数 / env 给了但不可用：即使没有 stage 消费它也要报出来（不许静默降级）
   if (external.sdk.note !== null) warnings.push(external.sdk.note);
   if (external.hvigor.note !== null) warnings.push(external.hvigor.note);
-  const upstream = upstreamReady(manifest);
+  const upstream = upstreamReady(manifest, refs);
   if (!upstream.ready) warnings.push(upstream.reason ?? '上游缺失');
+  if (manifest.authorLocal === true) {
+    warnings.push(manifest.authorLocalNote ?? 'author-local：这份 case 只能跑作者机器/作者语料');
+  }
   if (args.device !== '') {
     const consumed = manifest.mode === 'stages' && (manifest.stages ?? []).some((stage) => stage.argv.some((item) => item.includes('$' + '{device}')));
     if (!consumed) warnings.push('--device 已提供，但当前清单没有消费 device 的 stage（WARN）');
