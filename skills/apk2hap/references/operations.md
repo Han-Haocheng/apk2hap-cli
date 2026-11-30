@@ -100,6 +100,9 @@
 | `--signed-hap` 无 `--bundle` | 安装/启动输入不全 | 补 `--bundle`，且需同时给 `--device` |
 | 门禁判绿/判红但跑的是工具自带案例 | `--case` 落到 `codeRoot` 兜底 | 看报告 `casesSource`；用 `--cases-dir <dir>` 或 `--case <绝对路径>`，并把 `casesSource !== 'codeRoot'` 写进门禁 |
 | stage 报「stage 路径无法解析」 | argv 里的 `cases/…` 在语料根与 `codeRoot` 下都不存在 | 看 `summary` 的四候选；补 `--cases-dir`，或把案例放进 `<cwd>/cases/<id>` |
+| `reachability-probe` 全树探太慢（改 1–3 个文件也要整棵编） | 探针默认把 `--src` 下全部 `.ets` 拉进可达图 | 用 `--files a.ets,b.ets`（相对 `--project`，也接受相对 `--src`；逗号分隔或重复给）只探这些文件与其 import 闭包；报告用 `probeFiles` / `skippedFiles` 核对这次探的是哪几个，写错文件名会 exit 2 并给相近名 |
+| 旧命令带 `--product-tree` 直接 exit 2（issue #6） | 该参数已移除，`--help` 末尾只有「已移除/改名参数」表 | 按报错提示改口径：`--include-oh-modules`（连 oh_modules 一起复制）配合 `--strip-signing`（剥副本 `signingConfigs`） |
+| 报告里 `injectedFiles` 是数字，核对不了注入面（issue #7） | 数字是向后兼容字段，列表另有字段 | 看 `injectedList`（注入进副本的 .ets 清单，工程相对路径；>2000 条截断并置 `injectedTruncated=true`）与 `injectedCount` |
 | reach 报签名 / profile 类失败 | 探针副本用不了产品树的签名材料（临时目录里 `.p7b` 不可用） | 加 `--strip-signing` 剥副本 `signingConfigs`；未开时这类失败进 `signingErrors`（不进 `arktsErrors`，但 `pass` 仍 false），`errors[]` 全量保留 |
 | `ui-check --cold` 报「实例不存在」或直接 exit 3 | `--cold` 只 `Emulator -start` 既有实例，**不创建** | 先在 SDK 根下建实例：`Emulator -create <name> -deviceType phone -osVersion "HarmonyOS 7.0.0(26.0.0)" -imageRoot /opt/deveco-sdk`；实例目录必须在 `<SDK 根>/<name>`，见「`ui-check --cold` 的边界」 |
 | `ui-check --cold` 空转约 180s 才报超时 | `-start` 立即失败（实例不在默认实例根），轮询不检查子进程退出码 | 先手工 `Emulator -start <name> -noWindow -hdcPort <port>` 确认能起，再跑 `--cold` |

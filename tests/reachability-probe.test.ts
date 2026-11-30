@@ -304,3 +304,80 @@ test('reachability-probe: 仅含 build-profile.json5 的配置错误不算签名
   assert.equal(json.errors.length, 1);
   assert.equal(json.signing.stripped, false);
 });
+
+// ---------------------------------------------------------------------------
+// issue #4 / #6 / #7：按文件探针、已移除参数的迁移提示、注入面文件清单
+// ---------------------------------------------------------------------------
+
+test('reachability-probe #4：--files 只把选中文件拉进可达图（相对 --project 或 --src，可重复）', (t) => {
+  const env = makeEnv(t);
+  // 多一个模块，确保「未选中」的文件确实不在探针 import 里
+  writeFileSync(join(env.project, ETS, 'model', 'Unused.ets'), 'export const unused = 1;\n', 'utf8');
+  const extra = ETS_POSIX + '/model/Extra.ets';
+  const unused = ETS_POSIX + '/model/Unused.ets';
+
+  const help = runProbe(['--help'], repoRoot);
+  assert.equal(help.code, 0);
+  assert.match(help.stdout, /--files <a,b>/, '--files 必须进 --help');
+
+  const picked = runKeptJson(t, env, ['--files', extra]);
+  assert.equal(picked.res.code, 0, picked.res.stdout + picked.res.stderr);
+  assert.equal(picked.json.probeModules, 1, '只 import 选中文件');
+  assert.deepEqual(picked.json.probeFiles, [extra]);
+  assert.deepEqual(picked.json.skippedFiles, [unused], '其余文件回显在 skippedFiles');
+  const probeText = readFileSync(join(picked.json.workDir, ETS, '__reachability__', 'Probe.ets'), 'utf8');
+  assert.match(probeText, /model\/Extra/);
+  assert.doesNotMatch(probeText, /model\/Unused/, '未被选中的文件不得出现在探针 import 里');
+
+  // 相对 --src 的写法 + 可重复 --files 累加
+  const srcRelative = runKeptJson(t, env, ['--files', 'model/Extra.ets']);
+  assert.deepEqual(srcRelative.json.probeFiles, [extra], '相对 --src 也能解析');
+  const both = runKeptJson(t, env, ['--files', 'pages/Index.ets', '--files', 'model/Extra.ets']);
+  assert.equal(both.json.probeModules, 1, '入口页仍是宿主，不重复 import');
+  assert.deepEqual(both.json.probeFiles, [extra, ETS_POSIX + '/pages/Index.ets'].sort());
+  assert.deepEqual(both.json.skippedFiles, [unused]);
+
+  const plain = runProbe(probeArgs(env, ['--files', extra]), env.dir);
+  assert.equal(plain.code, 0, plain.stdout + plain.stderr);
+  assert.match(plain.stdout, /探针文件（--files）: 1 个/, '文本输出回显探针范围');
+});
+
+test('reachability-probe #4：--files 写错 exit 2，并按相近名给可选项', (t) => {
+  const env = makeEnv(t);
+  const typo = runProbe(probeArgs(env, ['--files', 'Extra.ets']), env.dir);
+  assert.equal(typo.code, 2, '找不到文件属用法错误');
+  assert.match(typo.stderr, /--files 找不到：Extra\.ets/);
+  assert.match(typo.stderr, /相近：entry\/src\/main\/ets\/model\/Extra\.ets/);
+
+  const notEts = runProbe(probeArgs(env, ['--files', 'model/Extra.ts']), env.dir);
+  assert.equal(notEts.code, 2);
+  assert.match(notEts.stderr, /--files 只接受 \.ets：model\/Extra\.ts/);
+});
+
+test('reachability-probe #6：--product-tree 报错给替代口径（--include-oh-modules + --strip-signing）', (t) => {
+  const env = makeEnv(t);
+  const help = runProbe(['--help'], repoRoot);
+  assert.match(help.stdout, /已移除\/改名参数/);
+  assert.match(help.stdout, /--product-tree\s+已移除/);
+
+  for (const flag of ['--product-tree', '--product-tree=1']) {
+    const res = runProbe([flag, ...probeArgs(env)], env.dir);
+    assert.equal(res.code, 2, flag + ' 应保持用法错误退出码');
+    assert.match(res.stderr, /--product-tree 已移除/);
+    assert.match(res.stderr, /--include-oh-modules/);
+    assert.match(res.stderr, /--strip-signing/);
+  }
+});
+
+test('reachability-probe #7：injectedList 给文件清单，injectedFiles 仍是兼容数字', (t) => {
+  const env = makeEnv(t);
+  const { res, json } = runKeptJson(t, env);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  assert.equal(typeof json.injectedFiles, 'number', 'injectedFiles 保持数字（向后兼容）');
+  assert.equal(json.injectedCount, json.injectedFiles);
+  assert.equal(json.injectedTruncated, false);
+  assert.deepEqual(json.injectedList, [
+    ETS_POSIX + '/model/Extra.ets',
+    ETS_POSIX + '/pages/Index.ets',
+  ], '注入面必须可按文件核对，不再只有数字');
+});

@@ -638,6 +638,12 @@
           "description": "入口页（默认 pages/Index.ets）"
         },
         {
+          "name": "files",
+          "flag": "--files",
+          "type": "strings",
+          "description": "只探这些 .ets（相对 --project，也接受相对 --src；逗号分隔或重复给）"
+        },
+        {
           "name": "keep",
           "flag": "--keep",
           "type": "boolean",
