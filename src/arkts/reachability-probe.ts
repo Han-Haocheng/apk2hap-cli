@@ -63,6 +63,10 @@ const USAGE = [
   '  injectedList     注入进副本的 .ets 清单（超过 2000 条截断，injectedTruncated=true）',
   '  probeFiles       --files 时是本次纳入可达图的文件；未给时等于全部源内 .ets',
   '  skippedFiles     因 --files 未纳入探针的文件（未给 --files 时为 []）',
+  '  stages           analyze/cmake/arkts 阶段回执：ran|skipped|failed + reason + durationMs',
+  '                   必需阶段任一非 ran 时 pass=false（不再靠错误计数推绿）',
+  '  requiredStages   本次 pass 判定的必需阶段（cmake 仅在检测到 native 构建时必需）',
+  '  blockers         pass=false 的逐条原因（阶段未跑 / 退出码 / 错误计数）',
   '',
   '已移除/改名参数：',
   '  --product-tree   已移除；产品树口径改用 --include-oh-modules（连 oh_modules 一起复制）',
@@ -209,6 +213,96 @@ function resolveProbeFiles(raw: string | undefined, project: string, srcDir: str
 /** 清单上限：保留前 limit 条，超出用 truncated 标记（报告不因整树清单膨胀）。 */
 function capList(list: string[], limit: number): { list: string[]; truncated: boolean } {
   return { list: list.slice(0, limit), truncated: list.length > limit };
+}
+
+/** hvigor 任务行："> hvigor Finished :entry:default@CompileArkTS... after 5 s"。 */
+const TASK_LINE = /(Finished|UP-TO-DATE|ERROR: Failed)\s+(:[^\s]+)/;
+const TASK_DURATION = /after\s+([\d.]+)\s*(ms|s|m)\b/;
+
+/** 阶段 ↔ hvigor 任务名（issue #53：必需阶段是否真的跑过）。 */
+const CMAKE_TASKS = ['ConfigureCmake', 'BuildNativeWithCmake', 'BuildNativeWithNinja'];
+const ARKTS_TASKS = ['CompileArkTS'];
+
+type StageStatus = 'ran' | 'skipped' | 'failed';
+
+interface StageReceipt {
+  status: StageStatus;
+  required: boolean;
+  reason: string;
+  durationMs: number | null;
+}
+
+interface TaskEvidence {
+  status: 'finished' | 'cached' | 'failed';
+  durationMs: number | null;
+}
+
+function taskRank(status: TaskEvidence['status']): number {
+  return status === 'failed' ? 2 : status === 'cached' ? 1 : 0;
+}
+
+/** 从 hvigor 原始输出里收任务执行证据；同一任务多次出现时保留最严重的一条。 */
+function collectTasks(log: string): Map<string, TaskEvidence> {
+  const tasks = new Map<string, TaskEvidence>();
+  for (const line of log.replace(ANSI, '').split('\n')) {
+    const match = TASK_LINE.exec(line);
+    if (match === null) continue;
+    const full = match[2].replace(/\.+$/, '');
+    const name = full.slice(full.lastIndexOf('@') + 1);
+    const status: TaskEvidence['status'] = match[1] === 'ERROR: Failed'
+      ? 'failed'
+      : match[1] === 'UP-TO-DATE' ? 'cached' : 'finished';
+    const duration = TASK_DURATION.exec(line);
+    const durationMs = duration === null
+      ? null
+      : Math.round(Number(duration[1]) * (duration[2] === 'ms' ? 1 : duration[2] === 's' ? 1000 : 60000));
+    const previous = tasks.get(name);
+    if (previous === undefined || taskRank(status) > taskRank(previous.status)) {
+      tasks.set(name, { status, durationMs });
+    }
+  }
+  return tasks;
+}
+
+/** 把任务证据折算成阶段回执：没跑到 = skipped（带原因），跑失败 = failed，跑过 = ran。 */
+function stageOf(tasks: Map<string, TaskEvidence>, names: string[], required: boolean, absentReason: string, cachedReason: string): StageReceipt {
+  const hits = names.filter((name) => tasks.has(name)).map((name) => tasks.get(name) as TaskEvidence);
+  const failed = hits.find((hit) => hit.status === 'failed');
+  if (failed !== undefined) {
+    return {
+      status: 'failed', required,
+      reason: names.join('/') + ' 任务失败（hvigor 报 ERROR: Failed）',
+      durationMs: failed.durationMs,
+    };
+  }
+  const cached = hits.find((hit) => hit.status === 'cached');
+  if (cached !== undefined) return { status: 'skipped', required, reason: cachedReason, durationMs: cached.durationMs };
+  const ran = hits.find((hit) => hit.status === 'finished');
+  if (ran !== undefined) return { status: 'ran', required, reason: names.join('/') + ' 已执行', durationMs: ran.durationMs };
+  return { status: 'skipped', required, reason: absentReason, durationMs: null };
+}
+
+/** 工程内是否有 native 构建（决定 cmake 是否必需）：扫 CMakeLists.txt，跳过依赖与产物目录。 */
+const CMAKE_SCAN_SKIP = new Set([...COPY_SKIP_NAMES, '.git', '__reachability__', 'build', '.hvigor', '.preview']);
+
+function findCmakeLists(root: string, depth = 0): string | null {
+  if (depth > 6) return null;
+  let entries: Array<{ name: string; isDirectory(): boolean }>;
+  try {
+    entries = readdirSync(root, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      if (CMAKE_SCAN_SKIP.has(entry.name)) continue;
+      const found = findCmakeLists(join(root, entry.name), depth + 1);
+      if (found !== null) return found;
+    } else if (entry.name === 'CMakeLists.txt') {
+      return join(root, entry.name);
+    }
+  }
+  return null;
 }
 
 interface ArkTsError {
@@ -427,6 +521,30 @@ try {
   const log = (res.stdout ?? '') + (res.stderr ?? '') +
     (spawnError === null ? '' : '\n[reachability-probe] 无法启动 hvigor：' + spawnError + '\n');
 
+  // 5a) 阶段回执（issue #53）：ArkTS 阶段没跑时计数为 0 与「跑了且干净」在计数上不可区分，必须单列
+  const tasks = collectTasks(log);
+  const hasNative = findCmakeLists(work) !== null;
+  const exitText = res.status === null ? '未取到退出码' : 'exit ' + res.status;
+  const anyFinished = [...tasks.values()].some((task) => task.status === 'finished');
+  const anyFailed = [...tasks.values()].some((task) => task.status === 'failed');
+  const stages: { analyze: StageReceipt; cmake: StageReceipt; arkts: StageReceipt } = {
+    analyze: anyFinished
+      ? { status: 'ran', required: true, reason: 'hvigor 已完成 ' + tasks.size + ' 个任务（依赖/模块解析已发生）', durationMs: null }
+      : anyFailed
+        ? { status: 'failed', required: true, reason: '首个 hvigor 任务失败，依赖/模块解析未完成', durationMs: null }
+        : { status: 'skipped', required: true, reason: '日志里没有任何 hvigor 任务行（' + exitText + '），依赖/模块解析未发生', durationMs: null },
+    cmake: stageOf(tasks, CMAKE_TASKS, hasNative,
+      hasNative
+        ? '日志里没有 CMake 任务（构建在到达前退出，' + exitText + '）'
+        : '未检测到 native 构建（工程内无 CMakeLists.txt），不要求',
+      'CMake 任务 up-to-date，未实际配置（副本应无缓存，出现即异常）'),
+    arkts: stageOf(tasks, ARKTS_TASKS, true,
+      '日志里没有 @CompileArkTS 任务（hvigor 未执行 ArkTS 编译，' + exitText + '）',
+      'ArkTS 编译任务 up-to-date，未实际编译（副本应无缓存，出现即异常）'),
+  };
+  const requiredStageNames = (Object.keys(stages) as Array<keyof typeof stages>)
+    .filter((name) => stages[name].required);
+
   // 5) 报告（ERROR + WARN 级 arkts 违规都算；签名/profile 类失败另开一桶）
   const rules = countRules(log);
   const errors = parseErrors(log);
@@ -437,7 +555,16 @@ try {
   const total = arktsFailures.length;
   const signingErrorCount = signingFailures.length;
   const warnCount = arktsFailures.filter((error) => error.level === 'WARN').length;
-  const ok = res.status === 0 && spawnError === null && total === 0 && signingErrorCount === 0;
+  // pass = 必需阶段 AND 判定（issue #53）：阶段没跑时 arktsErrors=0 不构成绿牌
+  const stageBlockers = requiredStageNames
+    .filter((name) => stages[name].status !== 'ran')
+    .map((name) => '阶段 ' + name + '=' + stages[name].status + '（' + stages[name].reason + '）');
+  const blockers = [...stageBlockers];
+  if (res.status !== 0) blockers.push('hvigor 退出码 ' + String(res.status));
+  if (spawnError !== null) blockers.push('无法启动 hvigor：' + spawnError);
+  if (total > 0) blockers.push('arktsErrors=' + total);
+  if (signingErrorCount > 0) blockers.push('signingErrors=' + signingErrorCount);
+  const ok = blockers.length === 0;
   const hints: string[] = [];
   if (!ok && /was not found/i.test(log)) hints.push(OH_MODULES_HINT);
   if (!stripSigning && signingErrorCount > 0) hints.push(STRIP_SIGNING_HINT);
@@ -467,6 +594,9 @@ try {
     skippedFilesTruncated: skipped.truncated,
     missing,
     ohModulesIncluded: includeOhModules,
+    stages,
+    requiredStages: requiredStageNames,
+    blockers,
     hints,
     arktsErrors: total,
     signingErrors: signingErrorCount,
@@ -485,6 +615,8 @@ try {
     process.stdout.write(payloadText);
   } else {
     console.log('探针模块数: ' + modules.length);
+    console.log('阶段: ' + (Object.keys(stages) as Array<keyof typeof stages>).map((name) =>
+      name + '=' + stages[name].status + (stages[name].required ? '' : '(非必需)')).join(' '));
     if (selected !== null) {
       console.log('探针文件（--files）: ' + probeScope.length + ' 个（其余 ' +
         skippedScope.length + ' 个未纳入可达图）:');
@@ -515,6 +647,7 @@ try {
           (error.file === '?' ? '' : '  @ ' + error.file + ':' + error.line + ':' + error.col));
       }
     }
+    for (const blocker of blockers) console.log('阻断: ' + blocker);
     console.log(ok ? '门禁: PASS' : '门禁: FAIL');
     for (const hint of hints) console.log('提示: ' + hint);
     if (keep) console.log('副本保留在: ' + work);
