@@ -67,6 +67,9 @@ const USAGE = [
   '                   必需阶段任一非 ran 时 pass=false（不再靠错误计数推绿）',
   '  requiredStages   本次 pass 判定的必需阶段（cmake 仅在检测到 native 构建时必需）',
   '  blockers         pass=false 的逐条原因（阶段未跑 / 退出码 / 错误计数）',
+  '  comparability    totalEts / injectedFiles / probeModules / missingCount：四项任一不同即不可比',
+  '  --baseline <json> 与上一份 --json 报告比对；不可比时 exit 2（不拿不同规模的两次跑互相比绿）',
+  '                   确认要比就加 --allow-incomparable，会打印不可信警告',
   '',
   '已移除/改名参数：',
   '  --product-tree   已移除；产品树口径改用 --include-oh-modules（连 oh_modules 一起复制）',
@@ -75,8 +78,8 @@ const USAGE = [
   '退出码：0 = 0 个 ArkTS 错误；1 = 有错误或构建失败；2 = 用法/前置缺失',
 ].join('\n');
 
-const VALUE_OPTS = new Set(['project', 'src', 'entry', 'sdk', 'hvigor', 'report', 'files']);
-const BOOL_OPTS = new Set(['json', 'keep', 'help', 'include-oh-modules', 'strip-signing']);
+const VALUE_OPTS = new Set(['project', 'src', 'entry', 'sdk', 'hvigor', 'report', 'files', 'baseline']);
+const BOOL_OPTS = new Set(['json', 'keep', 'help', 'include-oh-modules', 'strip-signing', 'allow-incomparable']);
 
 /** 列表字段上限：报告保留前 N 条完整清单，超出置 *_Truncated（issue #7 防报告膨胀）。 */
 const INJECTED_LIST_LIMIT = 2000;
@@ -502,6 +505,42 @@ try {
     ? []
     : sourceRel.filter((rel) => !selected.has(rel) && rel !== entryProjectRel);
   const skipped = capList(skippedScope, PROBE_LIST_LIMIT);
+
+  // 4a) 可比性（issue #52）：两次探测的规模不同就没有可比性，必须拒绝比较，而不是让数字看起来能比
+  const comparability = {
+    totalEts,
+    injectedFiles,
+    probeModules: modules.length,
+    missingCount: missing.length,
+  };
+  const baselinePath = args.baseline === undefined ? null : resolve(cwd, String(args.baseline));
+  if (baselinePath !== null) {
+    let baselineJson: Record<string, unknown> = {};
+    try {
+      baselineJson = JSON.parse(readFileSync(baselinePath, 'utf8')) as Record<string, unknown>;
+    } catch (error) {
+      console.error('reachability-probe: 读不到 baseline（' + baselinePath + '）：' + errorMessage(error));
+      process.exit(2);
+    }
+    const previous = (baselineJson.comparability ?? baselineJson) as Record<string, unknown>;
+    const deltas: string[] = [];
+    for (const key of Object.keys(comparability) as Array<keyof typeof comparability>) {
+      const before = previous[key];
+      if (typeof before !== 'number') {
+        deltas.push(key + '：baseline 里没有这个计数');
+        continue;
+      }
+      if (before !== comparability[key]) deltas.push(key + '：' + String(before) + ' → ' + String(comparability[key]));
+    }
+    if (deltas.length > 0) {
+      for (const line of deltas) console.error('reachability-probe: 不可比 ' + line);
+      if (args['allow-incomparable'] !== true) {
+        console.error('reachability-probe: 与 baseline 不可比，拒绝对比（确认要跑就加 --allow-incomparable）');
+        process.exit(2);
+      }
+      console.error('reachability-probe: 已按 --allow-incomparable 继续，本次对比不可信');
+    }
+  }
   const imports = modules.map((f) => {
     const rel = relative(probeDir, f).split(sep).join('/').replace(/\.ets$/, '');
     return "import '" + (rel.startsWith('.') ? rel : './' + rel) + "';";
@@ -622,6 +661,7 @@ try {
     missing,
     ohModulesIncluded: includeOhModules,
     stages,
+    comparability,
     requiredStages: requiredStageNames,
     blockers,
     hints,
