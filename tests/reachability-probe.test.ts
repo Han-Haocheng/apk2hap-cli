@@ -462,6 +462,46 @@ test('reachability-probe #51：错误没有位置时 attribution=unavailable 且
   const plain = runProbe(probeArgs(env), env.dir);
   assert.match(plain.stdout, /归因不可用: 1 条/, '人类可读形态要能看出有未归因错误');
 });
+/** issue #52：规模不同的两次探测没有可比性，工具必须拒绝比较而不是让人自己算。 */
+test('reachability-probe #52：报告给出 comparability 四个计数且两次一致', (t) => {
+  const env = makeEnv(t);
+  const a = runKeptJson(t, env).json;
+  const b = runKeptJson(t, env).json;
+  assert.deepEqual(Object.keys(a.comparability).sort(),
+    ['injectedFiles', 'missingCount', 'probeModules', 'totalEts'], '四个计数缺一不可');
+  assert.equal(a.comparability.totalEts, a.totalEts);
+  assert.equal(a.comparability.injectedFiles, a.injectedFiles);
+  assert.equal(a.comparability.probeModules, a.probeModules);
+  assert.equal(a.comparability.missingCount, a.missing.length);
+  assert.deepEqual(a.comparability, b.comparability, '同一工程两次探测必须可比');
+});
+
+test('reachability-probe #52：--baseline 计数不同即 exit 2，并点名哪个计数', (t) => {
+  const env = makeEnv(t);
+  const baseline = join(env.dir, 'baseline.json');
+  writeFileSync(baseline, JSON.stringify({
+    comparability: { totalEts: 999, injectedFiles: 2, probeModules: 1, missingCount: 0 },
+  }), 'utf8');
+
+  const res = runProbe(probeArgs(env, ['--json', '--baseline', baseline]), env.dir);
+  assert.equal(res.code, 2, '不可比必须是用法级拒绝，不是 FAIL（不是「代码有问题」）');
+  assert.match(res.stderr, /不可比 totalEts：999 → 2/, '要点名是哪个计数不同：' + res.stderr);
+  assert.match(res.stderr, /--allow-incomparable/, '要给出放行办法');
+});
+
+test('reachability-probe #52：--allow-incomparable 放行但明确标「不可信」', (t) => {
+  const env = makeEnv(t);
+  const baseline = join(env.dir, 'baseline.json');
+  writeFileSync(baseline, JSON.stringify({
+    comparability: { totalEts: 999, injectedFiles: 2, probeModules: 1, missingCount: 0 },
+  }), 'utf8');
+
+  const res = runProbe(probeArgs(env, ['--json', '--baseline', baseline, '--allow-incomparable']), env.dir);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  assert.match(res.stderr, /本次对比不可信/, '放行不等于认可');
+  const json = parseJson(res.stdout);
+  assert.equal(json.comparability.totalEts, 2);
+});
 
 test('reachability-probe #51：原始 hvigor 日志落盘并给 logPath，durationMs 非空', (t) => {
   const env = makeEnv(t);
