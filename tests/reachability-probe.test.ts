@@ -429,3 +429,48 @@ test('reachability-probe #53：CMake 阶段失败时单列 cmake=failed 并阻�
   assert.equal(res.code, 1);
   assert.ok(json.blockers.some((b: string) => /cmake=failed/.test(b)), '阻断原因点名 cmake：' + JSON.stringify(json.blockers));
 });
+/** issue #51：位置拿不到与确实没有是两件事；原始日志必须留一份可查。 */
+test('reachability-probe #51：错误带位置时 attribution=parsed', (t) => {
+  const env = makeEnv(t);
+  writeFakeHvigor(env.hvigor, [
+    'Error Message: Use explicit types instead of "any" (arkts-no-any-unknown) At File: /tmp/probe-copy/entry/src/main/ets/model/Extra.ets:1:2',
+    '> hvigor Finished :entry:default@CompileArkTS... after 5 s',
+    '',
+  ].join('\n'), 1);
+
+  const { json } = runKeptJson(t, env);
+  const error = json.errors.find((item: any) => item.file !== '?');
+  assert.equal(error.attribution, 'parsed', '有位置就是 parsed');
+  assert.equal(error.attributionReason, null);
+  assert.equal(json.unattributed, 0);
+});
+
+test('reachability-probe #51：错误没有位置时 attribution=unavailable 且给原因', (t) => {
+  const env = makeEnv(t);
+  writeFakeHvigor(env.hvigor, [
+    'Error Message: something exploded with no location (arkts-no-any-unknown)',
+    '> hvigor Finished :entry:default@CompileArkTS... after 5 s',
+    '',
+  ].join('\n'), 1);
+
+  const { json } = runKeptJson(t, env);
+  assert.equal(json.errors.length, 1);
+  assert.equal(json.errors[0].attribution, 'unavailable');
+  assert.match(String(json.errors[0].attributionReason), /没有 At File/, '原因要说清缺什么');
+  assert.equal(json.unattributed, 1);
+
+  const plain = runProbe(probeArgs(env), env.dir);
+  assert.match(plain.stdout, /归因不可用: 1 条/, '人类可读形态要能看出有未归因错误');
+});
+
+test('reachability-probe #51：原始 hvigor 日志落盘并给 logPath，durationMs 非空', (t) => {
+  const env = makeEnv(t);
+  writeFakeHvigor(env.hvigor, '> hvigor Finished :entry:default@CompileArkTS... after 5 s\nBUILD SUCCESSFUL in 1 ms\n', 0);
+
+  const { json } = runKeptJson(t, env);
+  assert.equal(typeof json.logPath, 'string', 'logPath 必须有值');
+  assert.ok(existsSync(String(json.logPath)), '日志文件应真实存在：' + String(json.logPath));
+  assert.match(readFileSync(String(json.logPath), 'utf8'), /BUILD SUCCESSFUL/, '落盘的是原始 hvigor 输出');
+  assert.equal(typeof json.durationMs, 'number');
+  assert.ok(json.durationMs >= 0, 'durationMs 是数字且非负：' + String(json.durationMs));
+});

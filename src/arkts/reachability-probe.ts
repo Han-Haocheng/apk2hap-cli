@@ -312,6 +312,9 @@ interface ArkTsError {
   file: string;
   line: number;
   col: number;
+  /** 位置到底有没有被解析出来（issue #51）：'?':0 既可能是「拿不到」也可能是「确实没有」，必须分开。 */
+  attribution: 'parsed' | 'unavailable';
+  attributionReason: string | null;
 }
 
 /**
@@ -340,7 +343,16 @@ function parseErrors(log: string): ArkTsError[] {
         body = body.slice(0, pos.index).trim();
       }
       const rule = /\((arkts-[a-z-]+)\)/.exec(body);
-      errors.push({ level: 'ERROR', rule: rule ? rule[1] : '?', message: body, file, line: lineNo, col });
+      errors.push({
+        level: 'ERROR',
+        rule: rule ? rule[1] : '?',
+        message: body,
+        file,
+        line: lineNo,
+        col,
+        attribution: pos ? 'parsed' : 'unavailable',
+        attributionReason: pos ? null : 'Error Message 行里没有 At File: <path>:<line>:<col>',
+      });
       continue;
     }
     const warn = WARN_FILE.exec(line);
@@ -357,6 +369,8 @@ function parseErrors(log: string): ArkTsError[] {
           file: warn[1].trim().replace(work, '<project>'),
           line: Number(warn[2]),
           col: Number(warn[3]),
+          attribution: warn[1].trim() === '' ? 'unavailable' : 'parsed',
+          attributionReason: warn[1].trim() === '' ? 'ArkTS:WARN File: 行里没有路径' : null,
         });
         i = j;
       }
@@ -446,6 +460,8 @@ const reportPath = args.report === undefined ? null : resolve(cwd, String(args.r
 
 let work = '';
 let exitCode = 1;
+const startedAt = Date.now();
+
 try {
   // 1) 复制到临时目录（排除构建产物与依赖）
   work = join(tmpdir(), 'arkts-probe-' + process.pid);
@@ -520,6 +536,17 @@ try {
   const spawnError = res.error ? errorMessage(res.error) : null;
   const log = (res.stdout ?? '') + (res.stderr ?? '') +
     (spawnError === null ? '' : '\n[reachability-probe] 无法启动 hvigor：' + spawnError + '\n');
+
+  // 5b) 原始日志落盘（issue #51）：--keep 只保副本，现场在 /tmp/arkts-probe-* 里搜不到带路径的错误块
+  let writtenLogPath: string | null = null;
+  try {
+    const target = join(cwd, 'out', 'logs', 'reachability-probe-hvigor.log');
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, log, 'utf8');
+    writtenLogPath = target;
+  } catch {
+    writtenLogPath = null;
+  }
 
   // 5a) 阶段回执（issue #53）：ArkTS 阶段没跑时计数为 0 与「跑了且干净」在计数上不可区分，必须单列
   const tasks = collectTasks(log);
@@ -607,6 +634,9 @@ try {
     errors,
     hvigorExitCode: res.status ?? null,
     spawnError,
+    logPath: writtenLogPath,
+    durationMs: Date.now() - startedAt,
+    unattributed: errors.filter((error) => error.attribution === 'unavailable').length,
     workDir: keep ? work : null,
   };
   const payloadText = JSON.stringify(payload, null, 1) + '\n';
@@ -630,6 +660,11 @@ try {
       if (missing.length > 10) console.log('  … 其余 ' + (missing.length - 10) + ' 个见 --json 的 missing');
     }
     console.log('ArkTS 错误数: ' + total + (total === 0 ? '（全量可达）' : ''));
+    const unattributedCount = errors.filter((error) => error.attribution === 'unavailable').length;
+    if (unattributedCount > 0) {
+      console.log('归因不可用: ' + unattributedCount + ' 条（日志里没有可用位置，逐条原因见 --json 的 attribution/attributionReason）');
+    }
+    if (writtenLogPath !== null) console.log('原始日志: ' + writtenLogPath);
     if (signingErrorCount > 0) {
       console.log('签名错误数: ' + signingErrorCount + '（已单列，见 --json 的 signingErrors）');
     }
