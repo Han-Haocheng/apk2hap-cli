@@ -94,7 +94,7 @@ push tag 触发 `release` 工作流。工作流拆成两个 job：`build`（`con
 | `npm ci` | 锁文件必须一致 |
 | `node scripts/release-check.mjs` | 12 处版本声明必须与真值一致，rc≠0 即失败 |
 | `npm test` | 全量套件；若干环境门控用例在 CI 里 skip 属预期，失败才算红 |
-| `npm pack --json` | 从 JSON 取 `filename`（不靠 `ls *.tgz \| head -1`，避免 `RUNNER_TEMP` 残留取错），再 `sha256sum` 落 `.sha256` |
+| `npm pack`（不解析 stdout） | prepack 会往 stdout 打状态行，会把 `--json` 冲成非 JSON（#54）。改为清空目标目录后取其中唯一 `*.tgz`，零个或多个显式报错，再 `sha256sum` 落 `.sha256` |
 | `pack-install-check`（`--no-case`） | 打包 → 装临时前缀 → `--list`/`--help`/`--version` 契约 |
 | upload artifact `release-assets` | tgz + `.sha256` 两个文件 |
 
@@ -103,7 +103,7 @@ push tag 触发 `release` 工作流。工作流拆成两个 job：`build`（`con
 | 步骤 | 判据 |
 |---|---|
 | download artifact `release-assets` | 取回上一步上传的 tgz 与 `.sha256` |
-| `gh release create` | `--verify-tag --generate-notes --title <tag>`，附两个资产 |
+| `gh release create` | `--verify-tag --generate-notes --title <tag>`，附两个资产。该 job 不 checkout，必须设 `GH_REPO`，否则 gh 在非 git 目录里报 `fatal: not a git repository`（#56） |
 
 ### 2.6 排演（不发版）
 
