@@ -54,6 +54,7 @@ function fakeHvigor(): string {
     "    emit('BUILD FAILED');",
     '    process.exit(1);',
     '  }',
+    "  emit('> hvigor Finished :entry:default@CompileArkTS... after 5 s');",
     "  emit('BUILD SUCCESSFUL');",
     '  process.exit(0);',
     '}',

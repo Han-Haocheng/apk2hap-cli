@@ -98,6 +98,7 @@ function writeSignAwareHvigor(hvigor: string): void {
     '  process.stdout.write(' + JSON.stringify(log) + ');',
     '  process.exit(1);',
     '}',
+    "process.stdout.write('> hvigor Finished :entry:default@CompileArkTS... after 5 s\\n');",
     "process.stdout.write('BUILD SUCCESSFUL');",
     '',
   ].join('\n');
@@ -125,7 +126,8 @@ function makeEnv(t: TestHooks, prefix = 'arkts-probe-fix-'): Env {
   mkdirSync(join(sdk, '26.0.0', 'ets'), { recursive: true });
   const hvigor = join(dir, 'hvigor');
   mkdirSync(join(hvigor, '@ohos', 'hvigor', 'bin'), { recursive: true });
-  writeFakeHvigor(hvigor, 'BUILD SUCCESSFUL in 1 ms\n', 0);
+  // 真实 hvigor 会逐任务打印完成行；阶段回执（issue #53）靠它判断 ArkTS 是否真的跑过。
+  writeFakeHvigor(hvigor, '> hvigor Finished :entry:default@CompileArkTS... after 5 s\nBUILD SUCCESSFUL in 1 ms\n', 0);
   return { dir, project, sdk, hvigor };
 }
 
@@ -380,4 +382,50 @@ test('reachability-probe #7：injectedList 给文件清单，injectedFiles 仍�
     ETS_POSIX + '/model/Extra.ets',
     ETS_POSIX + '/pages/Index.ets',
   ], '注入面必须可按文件核对，不再只有数字');
+});
+/** issue #53：阶段回执。没跑的阶段必须自己说没跑，而不是靠 arktsErrors=0 推绿。 */
+test('reachability-probe #53：ArkTS 阶段没跑时 pass=false（假绿的核心回归）', (t) => {
+  const env = makeEnv(t);
+  // 假 hvigor 只报一个无关任务、退出码 0、零错误——旧逻辑会判 pass=true。
+  writeFakeHvigor(env.hvigor, '> hvigor Finished :entry:default@BuildJS... after 1 s\nBUILD SUCCESSFUL in 1 ms\n', 0);
+
+  const { res, json } = runKeptJson(t, env);
+  assert.equal(json.arktsErrors, 0, '计数确实是 0——这正是「看起来干净」的来源');
+  assert.equal(json.stages.arkts.status, 'skipped', 'ArkTS 任务没出现 = 没跑');
+  assert.equal(json.stages.arkts.required, true, 'ArkTS 阶段是必需阶段');
+  assert.equal(json.pass, false, '阶段没跑时不得判绿');
+  assert.equal(res.code, 1, '人类可读形态的退出码也要非 0');
+  assert.ok(json.blockers.some((b: string) => /arkts=skipped/.test(b)), '阻断原因要点名 arkts=skipped：' + JSON.stringify(json.blockers));
+  const plain = runProbe(probeArgs(env), env.dir);
+  assert.equal(plain.code, 1, '人类可读形态退出码同样非 0');
+  assert.match(plain.stdout, /阶段: .*arkts=skipped/, '人类可读形态也要标出阶段状态');
+});
+
+test('reachability-probe #53：ArkTS 真跑过且零错误时 pass=true，且不把 cmake 当必需', (t) => {
+  const env = makeEnv(t);
+  const { res, json } = runKeptJson(t, env);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  assert.equal(json.stages.arkts.status, 'ran');
+  assert.deepEqual(json.blockers, [], '零阻断');
+  assert.equal(json.pass, true);
+  assert.ok(!json.requiredStages.includes('cmake'), '工程里没有 CMakeLists.txt 时 cmake 不是必需阶段');
+  assert.equal(json.stages.cmake.required, false);
+});
+
+test('reachability-probe #53：CMake 阶段失败时单列 cmake=failed 并阻断', (t) => {
+  const env = makeEnv(t);
+  writeFileSync(join(env.project, 'CMakeLists.txt'), 'project(demo)\n', 'utf8');
+  writeFakeHvigor(env.hvigor, [
+    '> hvigor ERROR: Failed :entry:default@ConfigureCmake...',
+    '> hvigor Finished :entry:default@CompileArkTS... after 5 s',
+    '',
+  ].join('\n'), 1);
+
+  const { res, json } = runKeptJson(t, env);
+  assert.equal(json.stages.cmake.status, 'failed', 'CMake 任务失败要单列');
+  assert.equal(json.stages.cmake.required, true, '有 CMakeLists.txt 时 cmake 是必需阶段');
+  assert.equal(json.stages.arkts.status, 'ran', 'ArkTS 任务确实出现过');
+  assert.equal(json.pass, false, 'CMake 失败必须阻断');
+  assert.equal(res.code, 1);
+  assert.ok(json.blockers.some((b: string) => /cmake=failed/.test(b)), '阻断原因点名 cmake：' + JSON.stringify(json.blockers));
 });
