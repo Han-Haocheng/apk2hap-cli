@@ -73,7 +73,7 @@ function makeEnv(t: TestHooks, prefix = 'arkts-cli-'): Env {
   mkdirSync(join(sdk, '26.0.0', 'ets'), { recursive: true });
   const hvigor = join(dir, 'hvigor');
   mkdirSync(join(hvigor, '@ohos', 'hvigor', 'bin'), { recursive: true });
-  writeFakeHvigor(hvigor, 'BUILD SUCCESSFUL in 1 ms\n', 0);
+  writeFakeHvigor(hvigor, '> hvigor Finished :entry:default@CompileArkTS... after 5 s\nBUILD SUCCESSFUL in 1 ms\n', 0);
   return { dir, project, sdk, hvigor };
 }
 
@@ -232,7 +232,7 @@ test('lint-arkts: 缺 SDK / 缺 hvigor 前置校验 exit 2（对齐 build-hap）
 
 test('lint-arkts: 干净构建 0/PASS，默认日志写 out/logs 而非工程内', (t) => {
   const env = makeEnv(t, 'arkts-lint-');
-  writeFakeHvigor(env.hvigor, 'BUILD SUCCESSFUL in 1 ms\n', 0);
+  writeFakeHvigor(env.hvigor, '> hvigor Finished :entry:default@CompileArkTS... after 5 s\nBUILD SUCCESSFUL in 1 ms\n', 0);
   const res = runCli('lint-arkts', [
     '--project', env.project, '--sdk', env.sdk, '--hvigor', env.hvigor,
   ], env.dir);
@@ -324,7 +324,7 @@ test('reachability-probe: 干净工程 0/PASS + --json/--report 结构', (t) => 
   mkdirSync(join(env.project, 'entry', 'src', 'main', 'ets', 'model'), { recursive: true });
   writeFileSync(join(env.project, 'entry', 'src', 'main', 'ets', 'model', 'Extra.ets'),
     'export const extra = 1;\n', 'utf8');
-  writeFakeHvigor(env.hvigor, 'BUILD SUCCESSFUL in 1 ms\n', 0);
+  writeFakeHvigor(env.hvigor, '> hvigor Finished :entry:default@CompileArkTS... after 5 s\nBUILD SUCCESSFUL in 1 ms\n', 0);
 
   const res = runCli('reachability-probe', [
     '--project', env.project, '--sdk', env.sdk, '--hvigor', env.hvigor,
