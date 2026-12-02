@@ -57,20 +57,29 @@
 | id | 阶段 | 作用 |
 |---|---|---|
 | `precommit` | commit | 4 步：`git diff --cached --check`、`check decisions`、`task archive`、`check description` |
-| `tests` | commit | 1 步：`npm test --silent -- --test-timeout=60000`（超时 900s）；耗时以实测为准，不在文档里写死 |
+| `tests` | commit | 1 步：`npm run tests-fast`（超时 600s）。按改动选测试；命中 `scripts`/`bin`/`cases`/`templates`/`fixtures`/`package.json` 即升级为全量；纯文档改动须带 `--allow-doc-only` 才放行 |
 | `staged-files` | commit | `flow check staged --allow …`：暂存区必须落在允许的路径前缀内 |
 | `session-open` | manual | 要求会话心跳活跃 |
 | `release` | release | 占位：未定义发布基线标记，保持关闭 |
 
 `self-check`（假绿自检）与 `float-contract`（表新鲜度）**不在本仓 precommit 里**：聚合根 precommit 会代跑 `node apk2hap-cli/scripts/self-check.mjs` 与 `node --test apk2hap-cli/tests/float-contract.test.ts`；本仓要单独验就 `npm run selfcheck` / `npm run float-contract`。
-`tests-fast` 是脚本不是本仓门禁：`npm run tests-fast` 手动，或由聚合根的 `tests-fast` 门禁驱动；**仅内循环，不构成「已验」**。
+`tests` 门禁自 2026-11-30 起只跑 `tests-fast`（决策 `D-20261130-02`，choice=fast-only）：全量与打包契约由 PR 上的 CI 承担，本地只留快速反馈。
 
-为什么 tests 门禁不直接写 `node --test`：
+- 它证明的是「被改动映射到的域绿了」，**不证明全量绿**；合并前看 CI，发布排演也要再跑一次全量。
+- 无改动时它跑 0 条并 rc=0（fail-open，纯台账提交没有被测物，可接受）。
+- 纯文档改动默认仍 `exit 2`（不静默通过）；要放行须显式加 `--allow-doc-only`，且它只对「全部改动都是文档」生效，并把每个文件名打印出来。
+
+为什么步骤命令不直接写 `node --test`：
 
 - project-flow 在 `lib/gates/records.mjs:385` 硬编码：工作区改动全为 `.md` 时，「重」步骤整步跳过，本次运行仍记 `ok=true`；而 T 卡 done 前置只看最近一次 tests 的 `ok=true`，一次空跳就能满足「刚测过」。
-- 绕开方式：步骤命令里不出现 `node` 与 `--test` 连写的字面量，改走 `npm test`（`package.json` 的 `scripts.test` 即 `node --test tests/`，语义不变）。
-- 维护注意一：任何 `flow gate update` 或重写 steps 的路径都会把它打回，并可能重置 `timeoutSeconds`；改完必须用 `flow gate show tests --json` 核对命令与超时值。
-- 维护注意二：这是绕上游硬编码的变通，不是设计；上游修好后应改回直白写法。
+- 绕开方式：命令里不出现 `node` 与 `--test` 连写的字面量；`npm run tests-fast` 走的是 `scripts/tests-fast.mjs`，不含该字面量。
+- 维护注意：任何 `flow gate update` 或重写 steps 都会把它打回并可能重置 `timeoutSeconds`；改完必须 `flow gate show tests --json` 核对。
+
+三条实测事实（2026-11-30 验，写下来是为了不再靠记）：
+
+1. **旧写的 900s 从未生效**：heavy 步骤有 `min(900, 180)` 的硬上限，运行时被截成 180s。
+2. **同步阻塞免疫 `--test-timeout`**：`--test-timeout=500` 配同步 `sleep 3`，wall 3125ms 仍 PASS。所以超时值不是「进程挂起」的保险，`spawnSync` 必须自己带 timeout。
+3. **PR 绿 ≠ main 绿**：`tests/cases-runner-outroot.test.ts` 曾因作者机器路径缺失在 CI 里 skip、在作者机上红（#49/#50）。凡是靠环境门控 skip 的用例，都要问一句「它在别人机器上是执行还是跳过」。
 
 **门禁口径提醒**：`staged-files` 的允许前缀已是仓内口径（`src`/`cli`/`tests`/`rules`/`scripts`/`skills`/`cases`/`templates`/`adapters`/`bin`/`docs`/`.github` 加根文件清单），2026-11-30 实测与 `git ls-files` 的顶层条目全覆盖。其中 `--allow HANDOFF.md` 是死条目（该文件既不在库也不在工作树），无害，暂不清理。提交前仍应 `gate show staged-files --json` 核对；被挡时按台账改门禁定义，不要 `--no-verify` 绕过。
 
