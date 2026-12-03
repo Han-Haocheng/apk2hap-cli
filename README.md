@@ -48,8 +48,9 @@ timestamp, source). Skip it with `npm install --ignore-scripts` or
 `APK2HAP_SKIP_SKILL_INSTALL=1`; reinstall by hand with `node bin/install-skills.mjs`
 (`--dry-run` / `--json` available). A failed skill install never fails `npm install`.
 npm itself may block install scripts (`postinstall`) unless the package is allowed to run them
-(npm 12 does this by default); when that happens, run `node bin/install-skills.mjs` once by hand
-from the installed package directory.
+(npm 12 does this by default). That only delays the skill: the first `apk2hap` command silently
+performs the install when the marker is missing or its version differs, so a blocked `postinstall`
+self-heals on first use (`node bin/install-skills.mjs` remains the explicit manual path).
 
 ## 3. Quick start
 

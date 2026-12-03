@@ -47,7 +47,10 @@ function pkgDirOf(prefixDir) {
 const results = [];
 function record(id, ok, detail) { results.push({ id, ok, detail }); }
 function run(cmd, args, cwd, env) {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: 600000, ...(env === undefined ? {} : { env }) });
+  // 默认注入 APK2HAP_SKIP_SKILL_INSTALL=1：分发器带惰性技能补装，自检里任何一次裸调用都会写真实 $HOME。
+  // 技能落点由 6c/6d 两条显式带临时 HOME 的断言覆盖，那里显式传 env 覆盖本默认值。
+  const effectiveEnv = env === undefined ? { ...process.env, APK2HAP_SKIP_SKILL_INSTALL: '1' } : env;
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: 600000, env: effectiveEnv });
   return { code: r.status, out: (r.stdout ?? ''), err: (r.stderr ?? ''), error: r.error };
 }
 function detailOf(r, extra) {

@@ -45,8 +45,9 @@ apk2hap --version               # 首行：apk2hap-cli 0.2.2 (<前缀根>)
 并写 `.install.json`（版本、安装时间、来源目录）。跳过方式：`npm install --ignore-scripts` 或
 `APK2HAP_SKIP_SKILL_INSTALL=1`；手动重装 `node bin/install-skills.mjs`（支持
 `--dry-run` / `--json`）。技能装失败不会让 `npm install` 失败。
-注意 npm 自身可能默认拦住安装脚本（npm 12 即如此）；被拦时到安装目录里手动跑一次
-`node bin/install-skills.mjs` 即可。
+注意 npm 自身可能默认拦住安装脚本（npm 12 即如此）；被拦只是延后：首次运行任意 `apk2hap`
+命令时，分发器发现标记缺失或版本不同会静默补装一次，所以不需要手动处理
+（手动路径 `node bin/install-skills.mjs` 仍保留）。
 
 ## 3. 快速开始
 

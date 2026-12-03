@@ -9,7 +9,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -156,4 +156,90 @@ test('bin/install-skills.mjs：按 HOME 安装且 exit 0；SKIP=1 时跳过仍 e
   });
   assert.equal(skipped.status, 0, 'SKIP 也是成功退出');
   assert.equal(existsSync(join(skippedHome, '.agents')), false);
+});
+
+/** 跑分发器：剥掉 NODE_TEST_CONTEXT（否则惰性补装按测试环境跳过），HOME 指向临时目录。 */
+function runBin(args: string[], home: string, extra: Record<string, string> = {}): { rc: number | null; stdout: string; stderr: string } {
+  const env: Record<string, string | undefined> = { ...process.env, HOME: home };
+  delete env.NODE_TEST_CONTEXT;
+  delete env.APK2HAP_SKIP_SKILL_INSTALL;
+  delete env.APK2HAP_SKILLS_DIR;
+  delete env.APK2HAP_SKILLS_DEBUG;
+  Object.assign(env, extra);
+  const result = spawnSync(process.execPath, [join(repoRoot, 'bin', 'apk2hap.mjs'), ...args], {
+    encoding: 'utf8',
+    env,
+    timeout: 120000,
+  });
+  return { rc: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+}
+
+test('惰性补装：首次运行任意命令就装好技能，--version --json 仍是纯 JSON', () => {
+  const home = makeTmp('apk2hap-home-');
+  const run = runBin(['--version', '--json'], home);
+  assert.equal(run.rc, 0, run.stderr);
+  const payload = JSON.parse(run.stdout) as { version?: string };
+  assert.equal(typeof payload.version, 'string');
+  const skillDir = join(home, '.agents', 'skills', 'apk2hap');
+  assert.ok(existsSync(join(skillDir, 'SKILL.md')), '首次运行必须把技能装上');
+  const marker = JSON.parse(readFileSync(join(skillDir, '.install.json'), 'utf8')) as { version: string };
+  assert.equal(marker.version, payload.version);
+});
+
+test('惰性补装：标记存在且版本一致时不重复拷贝（探针与 mtime 都不动）', () => {
+  const home = makeTmp('apk2hap-home-');
+  assert.equal(runBin(['--version', '--json'], home).rc, 0);
+  const skillDir = join(home, '.agents', 'skills', 'apk2hap');
+  const sentinel = join(skillDir, 'probe.txt');
+  writeFileSync(sentinel, 'keep\n', 'utf8');
+  const markerPath = join(skillDir, '.install.json');
+  const before = statSync(markerPath).mtimeMs;
+  const second = runBin(['--version', '--json'], home);
+  assert.equal(second.rc, 0, second.stderr);
+  assert.ok(existsSync(sentinel), '重装会整删目录，探针还在即证明没有再动盘');
+  assert.equal(statSync(markerPath).mtimeMs, before, '标记文件 mtime 不得变化');
+});
+
+test('惰性补装：标记版本与当前包版本不同则覆盖安装', () => {
+  const home = makeTmp('apk2hap-home-');
+  const first = runBin(['--version', '--json'], home);
+  assert.equal(first.rc, 0, first.stderr);
+  const current = (JSON.parse(first.stdout) as { version: string }).version;
+  const skillDir = join(home, '.agents', 'skills', 'apk2hap');
+  const markerPath = join(skillDir, '.install.json');
+  const marker = JSON.parse(readFileSync(markerPath, 'utf8')) as Record<string, unknown>;
+  writeFileSync(markerPath, JSON.stringify({ ...marker, version: '0.0.0-stale' }) + '\n', 'utf8');
+  writeFileSync(join(skillDir, 'stale.txt'), 'stale\n', 'utf8');
+  const second = runBin(['--version', '--json'], home);
+  assert.equal(second.rc, 0, second.stderr);
+  assert.equal(existsSync(join(skillDir, 'stale.txt')), false, '版本不同必须整拷覆盖，旧文件不得残留');
+  assert.equal((JSON.parse(readFileSync(markerPath, 'utf8')) as { version: string }).version, current);
+});
+
+test('惰性补装：APK2HAP_SKIP_SKILL_INSTALL=1 时完全不动盘', () => {
+  const home = makeTmp('apk2hap-home-');
+  const run = runBin(['--version', '--json'], home, { APK2HAP_SKIP_SKILL_INSTALL: '1' });
+  assert.equal(run.rc, 0);
+  JSON.parse(run.stdout);
+  assert.equal(existsSync(join(home, '.agents')), false);
+});
+
+test('惰性补装：目标不可写时命令照常成功、stdout 纯净、stderr 不吵', (t) => {
+  if (typeof process.geteuid === 'function' && process.geteuid() === 0) {
+    t.skip('root 下 chmod 不挡写盘，无法构造不可写目标');
+    return;
+  }
+  const home = makeTmp('apk2hap-home-');
+  const skillsRoot = join(home, '.agents', 'skills');
+  mkdirSync(skillsRoot, { recursive: true });
+  chmodSync(skillsRoot, 0o555);
+  try {
+    const run = runBin(['--version', '--json'], home);
+    assert.equal(run.rc, 0, '补装失败不得影响命令退出码');
+    assert.equal(typeof (JSON.parse(run.stdout) as { version?: string }).version, 'string');
+    assert.equal(run.stderr, '', '失败只允许在 APK2HAP_SKILLS_DEBUG=1 时打一行');
+    assert.equal(existsSync(join(skillsRoot, 'apk2hap')), false);
+  } finally {
+    chmodSync(skillsRoot, 0o755);
+  }
 });

@@ -26,7 +26,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const cliDir = join(pkgRoot, 'cli')
@@ -262,6 +262,45 @@ function printHelp(list) {
 const EXTERNAL_TOOL_COMMANDS = new Map([['gate', 'flow gate run precommit']])
 
 const [first, ...rest] = process.argv.slice(2)
+
+/**
+ * 惰性技能补装兜底（npm 12 起默认拦 install scripts，postinstall 可能根本没跑）：
+ * 任何一次启动都查一次 <target>/apk2hap/.install.json，缺标记或 version 与当前包不同就静默整拷一次。
+ * 硬约束：不写 stdout（--version/--list 的 JSON 必须保持纯净可解析）；成功完全静默；
+ * 失败只在 APK2HAP_SKILLS_DEBUG=1 时打一行 stderr；同一进程只尝试一次；任何异常都不影响命令本身。
+ * 测试进程（NODE_TEST_CONTEXT）默认不写盘，避免 npm test 污染开发者真实 ~/.agents/skills。
+ */
+async function ensureSkillsOnLaunch() {
+  if (process.env.NODE_TEST_CONTEXT !== undefined) return
+  try {
+    // 源码树只有 src/*.ts，安装形态只有 dist/src/*.js；两条都认，都失败就安静放弃。
+    const candidates = [
+      join(pkgRoot, 'src', 'skills', 'ensure-installed.js'),
+      join(pkgRoot, 'src', 'skills', 'ensure-installed.ts'),
+    ]
+    let module = null
+    for (const candidate of candidates) {
+      try {
+        module = await import(pathToFileURL(candidate).href)
+        break
+      } catch {}
+    }
+    if (module === null) return
+    const info = buildInfo()
+    const declared = info !== null && typeof info.version === 'string' ? info.version : ''
+    const result = module.ensureSkillsInstalled({
+      pkgRoot,
+      version: version(declared),
+      env: process.env,
+      home: process.env.HOME,
+    })
+    if (result !== null && result.status === 'error' && process.env.APK2HAP_SKILLS_DEBUG === '1') {
+      process.stderr.write('apk2hap: 技能补装失败已跳过：' + (result.message ?? 'unknown') + '\n')
+    }
+  } catch {}
+}
+
+await ensureSkillsOnLaunch()
 
 // --version 在分发器里显式处理：不处理就会被当成未知子命令 exit 2。
 // 先把 commands() 推迟到版本分支之后：安装形态可能只有 dist/ 没有 cli/，读它不该拦住版本输出。

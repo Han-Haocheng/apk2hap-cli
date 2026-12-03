@@ -154,8 +154,9 @@ apk2hap --version
 装包时的 `postinstall` 会把 `skills/apk2hap` 装到 `~/.agents/skills/apk2hap/`（存在
 `~/cc-switch/skills` 时改到那里；`APK2HAP_SKILLS_DIR` 可覆盖）。装包自检/CI 必须带
 `APK2HAP_SKIP_SKILL_INSTALL=1`，否则会写真实 `$HOME`。npm 12 默认拦安装脚本（`postinstall`
-会打印 install-scripts 警告而不执行）；要一次性验证真装可加 `--dangerously-allow-all-scripts`，
-或装完在包目录里手动跑 `node bin/install-skills.mjs`。
+会打印 install-scripts 警告而不执行）。这不影响最终结果：首次运行任意 `apk2hap` 命令时
+分发器会按标记补装一次（静默、失败不影响命令）。要一次性验证真装可加
+`--dangerously-allow-all-scripts`，或装完在包目录里手动跑 `node bin/install-skills.mjs`。
 
 CI 里跑的是安装形态自检的**无 case** 形态：
 
