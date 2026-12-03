@@ -131,6 +131,7 @@ function connectedCommands(extra: Record<string, FakeAction> = {}): Record<strin
     'bm dump -n': { stdout: 'com.demo.app:' + NL + '{}' + NL },
     'hilog -x': { stdout: HILOG_SAMPLE },
     'snapshot_display': { stdout: 'fileType: jpeg' + NL + 'snapshot: success' + NL },
+    'shell ls -ld': { stdout: '-rw-r--r-- 1 root root 124413 2026-12-02 10:00 /data/local/tmp/apk2hap-device-test-1.jpeg' + NL },
     'file recv': { writeLastArg: 'FAKE_JPEG_BYTES' },
     'shell rm -f': { stdout: '' },
     'list targets': { stdout: TARGET + NL },
@@ -372,6 +373,52 @@ test('截图：snapshot_display + file recv 落盘，报告 bytes/remote，exit 
   assert.ok(wasCalled(fake, 'snapshot_display -f'));
   assert.ok(wasCalled(fake, 'file recv'));
   assert.ok(wasCalled(fake, 'shell rm -f'));
+  assert.ok(wasCalled(fake, 'shell ls -ld'), '拉取前必须先做远端存在性探测');
+});
+
+test('截图 recv 远端不存在 + 本地有旧文件：必须 exit 1 且写明「远端不存在」，不留旧文件冒充成功（issue #59）', (t) => {
+  const fake = makeFakeHdc(t);
+  // 旧代码的坑：recv 静默失败（rc=0 无输出）时，本地上一次的截图会被当成这次成功
+  setFakeCommands(fake, connectedCommands({
+    'shell ls -ld': { stdout: 'ls: /data/local/tmp/apk2hap-device-test-1.jpeg: No such file or directory' + NL },
+    'file recv': { stdout: '[Fail]Error opening file: no such file or directory' + NL },
+  }));
+  const shot = join(fake.dir, 'shot.jpeg');
+  writeFileSync(shot, 'STALE_JPEG_FROM_LAST_RUN', 'utf8');
+  const res = runDevice(defaultArgs(fake, ['--screenshot', shot, '--json']), fake.dir);
+  assert.equal(res.code, 1, res.stdout + res.stderr);
+  const report = JSON.parse(res.stdout) as Record<string, any>;
+  assert.equal(report.screenshot.status, 'failed');
+  assert.match(String(report.screenshot.message), /远端不存在/);
+  assert.equal(existsSync(shot), false, '失败时必须删除旧文件/半成品，不能留下冒充产物');
+});
+
+test('截图 recv 远端存在但落盘 0 字节：必须 exit 1 且写明「0 字节」并删除空文件', (t) => {
+  const fake = makeFakeHdc(t);
+  setFakeCommands(fake, connectedCommands({
+    'file recv': { writeLastArg: '' },
+  }));
+  const shot = join(fake.dir, 'shot.jpeg');
+  const res = runDevice(defaultArgs(fake, ['--screenshot', shot, '--json']), fake.dir);
+  assert.equal(res.code, 1, res.stdout + res.stderr);
+  const report = JSON.parse(res.stdout) as Record<string, any>;
+  assert.equal(report.screenshot.status, 'failed');
+  assert.match(String(report.screenshot.message), /0 字节/);
+  assert.equal(existsSync(shot), false, '0 字节文件必须删除，不能冒充产物');
+});
+
+test('截图 recv 进程失败（hdc rc!=0）：必须 exit 1 且写明「hdc 失败」', (t) => {
+  const fake = makeFakeHdc(t);
+  setFakeCommands(fake, connectedCommands({
+    'file recv': { stdout: 'transfer failed' + NL, exitCode: 1 },
+  }));
+  const shot = join(fake.dir, 'shot.jpeg');
+  const res = runDevice(defaultArgs(fake, ['--screenshot', shot, '--json']), fake.dir);
+  assert.equal(res.code, 1, res.stdout + res.stderr);
+  const report = JSON.parse(res.stdout) as Record<string, any>;
+  assert.equal(report.screenshot.status, 'failed');
+  assert.match(String(report.screenshot.message), /hdc 失败/);
+  assert.equal(existsSync(shot), false);
 });
 
 test('超时：list targets 超时 → exit 1，commands 记录 timedOut', (t) => {

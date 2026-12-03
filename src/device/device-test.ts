@@ -18,7 +18,7 @@
  *
  * 退出码：0 = 所有请求的步骤成功；1 = 设备/安装/启动/截图等任一失败或超时；2 = 用法/前置缺失。
  */
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../exit-codes.ts';
@@ -581,15 +581,42 @@ function takeScreenshot(ctx: Ctx, localAbs: string): ScreenshotResult {
       message: shot.spawnError ?? ('snapshot_display 失败：' + oneLine(shotText, 120)),
     };
   }
+  // 远端存在性探测：hdc 的 rc 恒为 0（实测 ls/stat 找不到路径也 rc=0），只能看输出。
+  const probe = runTargeted(ctx, ['shell', 'ls -ld ' + remote], 10000);
+  const probeText = outputOf(probe);
+  // 先删旧文件：否则 recv 静默失败时上一次的截图会被当成这次成功（issue #59）。
+  if (isFile(localAbs)) {
+    try {
+      unlinkSync(localAbs);
+    } catch (error) {
+      return {
+        status: 'failed', path: localAbs, remote, bytes: null,
+        message: '无法覆盖已存在的截图文件：' + errorMessage(error),
+      };
+    }
+  }
   const recv = runTargeted(ctx, ['file', 'recv', remote, localAbs]);
   const bytes = isFile(localAbs) ? statSync(localAbs).size : null;
   // 尽力清理设备临时文件（失败不影响结论）
   runTargeted(ctx, ['shell', 'rm', '-f', remote], 5000);
-  if (recv.timedOut || recv.spawnError !== null || bytes === null || bytes === 0) {
-    return {
-      status: 'failed', path: localAbs, remote, bytes,
-      message: recv.spawnError ?? ('file recv 失败（本地文件缺失或为空）：' + oneLine(outputOf(recv), 120)),
-    };
+  const probeFailed = probe.timedOut || probe.spawnError !== null;
+  const remoteMissing = /No such file or directory|not found/i.test(probeText);
+  const recvFailed = recv.timedOut || recv.spawnError !== null || recv.exitCode !== 0;
+  if (probeFailed || recvFailed || remoteMissing || bytes === null || bytes === 0) {
+    // 失败时删除半成品：不留 0 字节或旧文件冒充产物（issue #59）。
+    try {
+      if (isFile(localAbs)) unlinkSync(localAbs);
+    } catch {
+      // 删不掉不改变结论（仍然是 FAIL），不额外报错
+    }
+    const message = probeFailed
+      ? '远端存在性探测失败：' + (probe.spawnError ?? 'hdc shell ls -ld 超时')
+      : recvFailed
+        ? 'hdc 失败：' + (recv.spawnError ?? (recv.timedOut ? 'file recv 超时' : 'file recv 退出码 ' + String(recv.exitCode)))
+        : remoteMissing
+          ? '远端不存在：' + remote
+          : '0 字节：' + (bytes === null ? '本地文件未生成' : '本地文件为空');
+    return { status: 'failed', path: localAbs, remote, bytes, message };
   }
   return {
     status: 'captured', path: localAbs, remote, bytes,
