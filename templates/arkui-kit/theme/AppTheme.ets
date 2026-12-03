@@ -19,6 +19,7 @@ export interface Md3ColorScheme {
   onPrimary: string;
   primaryContainer: string;
   onPrimaryContainer: string;
+  inversePrimary: string;
   secondary: string;
   onSecondary: string;
   secondaryContainer: string;
@@ -27,18 +28,41 @@ export interface Md3ColorScheme {
   onTertiary: string;
   tertiaryContainer: string;
   onTertiaryContainer: string;
-  surface: string;
-  onSurface: string;
-  surfaceVariant: string;
-  onSurfaceVariant: string;
-  surfaceContainer: string;
-  outline: string;
-  outlineVariant: string;
   error: string;
   onError: string;
   errorContainer: string;
   onErrorContainer: string;
+  background: string;
+  onBackground: string;
+  surface: string;
+  onSurface: string;
+  surfaceVariant: string;
+  onSurfaceVariant: string;
+  surfaceDim: string;
+  surfaceBright: string;
+  surfaceContainerLowest: string;
+  surfaceContainerLow: string;
+  surfaceContainer: string;
+  surfaceContainerHigh: string;
+  surfaceContainerHighest: string;
+  inverseSurface: string;
+  inverseOnSurface: string;
+  outline: string;
+  outlineVariant: string;
+  primaryFixed: string;
+  primaryFixedDim: string;
+  onPrimaryFixed: string;
+  onPrimaryFixedVariant: string;
+  secondaryFixed: string;
+  secondaryFixedDim: string;
+  onSecondaryFixed: string;
+  onSecondaryFixedVariant: string;
+  tertiaryFixed: string;
+  tertiaryFixedDim: string;
+  onTertiaryFixed: string;
+  onTertiaryFixedVariant: string;
   scrim: string;
+  shadow: string;
   transparent: string;
 }
 
@@ -93,6 +117,11 @@ export interface Md3Curves {
   accelerate: Curve;
 }
 
+export interface Md3MaterialTokens {
+  lightEffectColor: string;
+  applyShadow: boolean;
+}
+
 export interface Md3Motion {
   instant: number;
   short: number;
@@ -110,35 +139,53 @@ const KEY_SYSTEM_DARK: string = 'md3.systemDark';
 const KEY_REDUCE_MOTION: string = 'md3.reduceMotion';
 
 const LIGHT: Md3ColorScheme = {
-  primary: '#6750A4', onPrimary: '#FFFFFF',
-  primaryContainer: '#EADDFF', onPrimaryContainer: '#21005D',
-  secondary: '#625B71', onSecondary: '#FFFFFF',
-  secondaryContainer: '#E8DEF8', onSecondaryContainer: '#1D192B',
-  tertiary: '#7D5260', onTertiary: '#FFFFFF',
-  tertiaryContainer: '#FFD8E4', onTertiaryContainer: '#31111D',
-  surface: '#FFFBFE', onSurface: '#1C1B1F',
-  surfaceVariant: '#E7E0EC', onSurfaceVariant: '#49454F',
-  surfaceContainer: '#F3EDF7',
-  outline: '#79747E', outlineVariant: '#CAC4D0',
-  error: '#B3261E', onError: '#FFFFFF',
-  errorContainer: '#F9DEDC', onErrorContainer: '#410E0B',
-  scrim: '#000000', transparent: '#00000000'
+  // primary
+  primary: '#6750A4',   onPrimary: '#FFFFFF',   primaryContainer: '#EADDFF',   onPrimaryContainer: '#21005D',   inversePrimary: '#D0BCFF',
+  // secondary
+  secondary: '#625B71',   onSecondary: '#FFFFFF',   secondaryContainer: '#E8DEF8',   onSecondaryContainer: '#1D192B',
+  // tertiary
+  tertiary: '#7D5260',   onTertiary: '#FFFFFF',   tertiaryContainer: '#FFD8E4',   onTertiaryContainer: '#31111D',
+  // error
+  error: '#B3261E',   onError: '#FFFFFF',   errorContainer: '#F9DEDC',   onErrorContainer: '#410E0B',
+  // background / surface
+  background: '#FEF7FF',   onBackground: '#1D1B20',   surface: '#FEF7FF',   onSurface: '#1D1B20',   surfaceVariant: '#E7E0EC',   onSurfaceVariant: '#49454F',
+  // surface 容器层级
+  surfaceDim: '#DED8E1',   surfaceBright: '#FEF7FF',   surfaceContainerLowest: '#FFFFFF',   surfaceContainerLow: '#F7F2FA',   surfaceContainer: '#F3EDF7',   surfaceContainerHigh: '#ECE6F0',   surfaceContainerHighest: '#E6E0E9',
+  // inverse / outline
+  inverseSurface: '#322F35',   inverseOnSurface: '#F5EFF7',   outline: '#79747E',   outlineVariant: '#CAC4D0',
+  // fixed：primary
+  primaryFixed: '#EADDFF',   primaryFixedDim: '#D0BCFF',   onPrimaryFixed: '#21005D',   onPrimaryFixedVariant: '#4F378B',
+  // fixed：secondary
+  secondaryFixed: '#E8DEF8',   secondaryFixedDim: '#CCC2DC',   onSecondaryFixed: '#1D192B',   onSecondaryFixedVariant: '#4A4458',
+  // fixed：tertiary
+  tertiaryFixed: '#FFD8E4',   tertiaryFixedDim: '#EFB8C8',   onTertiaryFixed: '#31111D',   onTertiaryFixedVariant: '#633B48',
+  // scrim / shadow
+  scrim: '#000000',   shadow: '#000000',   transparent: '#00000000'
 };
 
 const DARK: Md3ColorScheme = {
-  primary: '#D0BCFF', onPrimary: '#381E72',
-  primaryContainer: '#4F378B', onPrimaryContainer: '#EADDFF',
-  secondary: '#CCC2DC', onSecondary: '#332D41',
-  secondaryContainer: '#4A4458', onSecondaryContainer: '#E8DEF8',
-  tertiary: '#EFB8C8', onTertiary: '#492532',
-  tertiaryContainer: '#633B48', onTertiaryContainer: '#FFD8E4',
-  surface: '#1C1B1F', onSurface: '#E6E1E5',
-  surfaceVariant: '#49454F', onSurfaceVariant: '#CAC4D0',
-  surfaceContainer: '#211F26',
-  outline: '#938F99', outlineVariant: '#49454F',
-  error: '#F2B8B5', onError: '#601410',
-  errorContainer: '#8C1D18', onErrorContainer: '#F9DEDC',
-  scrim: '#000000', transparent: '#00000000'
+  // primary
+  primary: '#D0BCFF',   onPrimary: '#381E72',   primaryContainer: '#4F378B',   onPrimaryContainer: '#EADDFF',   inversePrimary: '#6750A4',
+  // secondary
+  secondary: '#CCC2DC',   onSecondary: '#332D41',   secondaryContainer: '#4A4458',   onSecondaryContainer: '#E8DEF8',
+  // tertiary
+  tertiary: '#EFB8C8',   onTertiary: '#492532',   tertiaryContainer: '#633B48',   onTertiaryContainer: '#FFD8E4',
+  // error
+  error: '#F2B8B5',   onError: '#601410',   errorContainer: '#8C1D18',   onErrorContainer: '#F9DEDC',
+  // background / surface
+  background: '#141218',   onBackground: '#E6E0E9',   surface: '#141218',   onSurface: '#E6E0E9',   surfaceVariant: '#49454F',   onSurfaceVariant: '#CAC4D0',
+  // surface 容器层级
+  surfaceDim: '#141218',   surfaceBright: '#3B383E',   surfaceContainerLowest: '#0F0D13',   surfaceContainerLow: '#1D1B20',   surfaceContainer: '#211F26',   surfaceContainerHigh: '#2B2930',   surfaceContainerHighest: '#36343B',
+  // inverse / outline
+  inverseSurface: '#E6E0E9',   inverseOnSurface: '#322F35',   outline: '#938F99',   outlineVariant: '#49454F',
+  // fixed：primary
+  primaryFixed: '#EADDFF',   primaryFixedDim: '#D0BCFF',   onPrimaryFixed: '#21005D',   onPrimaryFixedVariant: '#4F378B',
+  // fixed：secondary
+  secondaryFixed: '#E8DEF8',   secondaryFixedDim: '#CCC2DC',   onSecondaryFixed: '#1D192B',   onSecondaryFixedVariant: '#4A4458',
+  // fixed：tertiary
+  tertiaryFixed: '#FFD8E4',   tertiaryFixedDim: '#EFB8C8',   onTertiaryFixed: '#31111D',   onTertiaryFixedVariant: '#633B48',
+  // scrim / shadow
+  scrim: '#000000',   shadow: '#000000',   transparent: '#00000000'
 };
 
 const RADIUS: Md3Radius = { none: 0, xs: 4, sm: 8, md: 12, lg: 16, xl: 28, full: 9999 };
@@ -154,6 +201,10 @@ const ELEVATION: Md3Elevation = {
   level1: { radius: 3, offsetY: 1, color: '#1F000000' },
   level2: { radius: 6, offsetY: 2, color: '#24000000' },
   level3: { radius: 12, offsetY: 4, color: '#33000000' }
+};
+const MATERIAL: Md3MaterialTokens = {
+  lightEffectColor: '#66FFFFFF',
+  applyShadow: true
 };
 const MOTION: Md3Motion = {
   instant: 120,
@@ -221,6 +272,14 @@ export class AppTheme {
     return AppTheme.isDark ? DARK : LIGHT;
   }
 
+  /**
+   * 组件内取色：必须把 @StorageProp('md3.revision') 的值传进来。
+   * 组件 build 里用 this.colors() 而不是 AppTheme.color，否则状态变量没被读取，切主题不会重建。
+   */
+  static scheme(revision: number): Md3ColorScheme {
+    return revision < 0 ? DARK : AppTheme.color;
+  }
+
   static get radius(): Md3Radius {
     return RADIUS;
   }
@@ -241,6 +300,10 @@ export class AppTheme {
     return MOTION;
   }
 
+  static get material(): Md3MaterialTokens {
+    return MATERIAL;
+  }
+
   /** 动效时长：reduceMotion 时一律 0ms（组件仍走同一条代码路径，只是不播动画）。 */
   static motionDuration(base: number): number {
     return AppTheme.reduceMotion ? 0 : base;
@@ -251,3 +314,8 @@ export class AppTheme {
     AppStorage.setOrCreate<number>(KEY_REVISION, current + 1);
   }
 }
+
+// 模块加载即预建 AppStorage 键：@StorageProp 只有在 key 已存在时才建立订阅，
+// 否则会出现「切主题后个别组件重取颜色、页面整体不重建」的假更新（真机实测）。
+AppStorage.setOrCreate<number>(KEY_MODE, Md3ThemeMode.System);
+AppStorage.setOrCreate<number>(KEY_REVISION, 0);

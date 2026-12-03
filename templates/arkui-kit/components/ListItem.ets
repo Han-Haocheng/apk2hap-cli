@@ -4,7 +4,8 @@
  * 四态：normal / pressed / disabled / selected。
  * 约定：颜色、字号、间距全部取自 AppTheme。
  */
-import { AppTheme } from '../theme/AppTheme';
+import { AppTheme, Md3ColorScheme } from '../theme/AppTheme';
+import { AppMaterial, MaterialRole } from '../theme/AppMaterial';
 
 @Component
 export struct Md3ListItem {
@@ -15,11 +16,22 @@ export struct Md3ListItem {
   @Prop showDivider: boolean = true;
   @Prop isEnabled: boolean = true;
   @Prop selected: boolean = false;
+  /** 系统材质角色：默认 surface→REGULAR；interactive 打开触摸光感。 */
+  @Prop material: MaterialRole = MaterialRole.Regular;
 
   onItemTap: () => void = () => {};
 
   @StorageProp('md3.revision') kitThemeRevision: number = 0;
+
+  /** 读版本号建立 UI 依赖：ArkUI 只重建读过状态变量的元素，光靠静态 getter 切主题不会刷新。 */
+  private colors(): Md3ColorScheme {
+    return AppTheme.scheme(this.kitThemeRevision);
+  }
   @State pressed: boolean = false;
+
+  private materialOn(): boolean {
+    return AppMaterial.resolve(this.material, true) !== undefined;
+  }
 
   private titleColor(): string {
     return this.isEnabled ? AppTheme.color.onSurface : AppTheme.color.onSurfaceVariant;
@@ -58,7 +70,7 @@ export struct Md3ListItem {
             Text(this.subtitle)
               .fontSize(AppTheme.typography.labelSmall.size)
               .lineHeight(AppTheme.typography.labelSmall.lineHeight)
-              .fontColor(AppTheme.color.onSurfaceVariant)
+              .fontColor(this.colors().onSurfaceVariant)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
@@ -70,13 +82,13 @@ export struct Md3ListItem {
           Text(this.trailing)
             .fontSize(AppTheme.typography.labelSmall.size)
             .lineHeight(AppTheme.typography.labelSmall.lineHeight)
-            .fontColor(AppTheme.color.onSurfaceVariant)
+            .fontColor(this.colors().onSurfaceVariant)
         }
         if (this.showChevron) {
           Text('›')
             .fontSize(AppTheme.typography.titleLarge.size)
             .lineHeight(AppTheme.typography.titleLarge.lineHeight)
-            .fontColor(AppTheme.color.onSurfaceVariant)
+            .fontColor(this.colors().onSurfaceVariant)
         }
       }
       .width('100%')
@@ -87,9 +99,11 @@ export struct Md3ListItem {
         top: AppTheme.spacing.md,
         bottom: AppTheme.spacing.md
       })
-      .backgroundColor(this.selected
-        ? AppTheme.color.secondaryContainer
-        : (this.pressed ? AppTheme.color.surfaceVariant : AppTheme.color.transparent))
+      .backgroundColor(this.materialOn()
+        ? (this.selected ? this.colors().secondaryContainer : this.colors().transparent)
+        : (this.selected
+          ? this.colors().secondaryContainer
+          : (this.pressed ? this.colors().surfaceVariant : this.colors().transparent)))
       .onTouch((event: TouchEvent) => {
         if (!this.isEnabled) {
           return;
@@ -109,11 +123,12 @@ export struct Md3ListItem {
       if (this.showDivider) {
         Divider()
           .strokeWidth(1)
-          .color(AppTheme.color.outlineVariant)
+          .color(this.colors().outlineVariant)
           .margin({ left: AppTheme.spacing.lg, right: AppTheme.spacing.lg })
       }
     }
     .width('100%')
     .opacity(this.isEnabled ? 1 : 0.5)
+    .systemMaterial(AppMaterial.resolve(this.material, true))
   }
 }

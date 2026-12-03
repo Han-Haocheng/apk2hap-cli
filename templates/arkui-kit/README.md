@@ -44,7 +44,7 @@ templates/arkui-kit/
 
 | 访问 | 类型 | 说明 |
 |---|---|---|
-| `AppTheme.color` | `Md3ColorScheme` | 当前一套颜色（`primary/onPrimary/surface/…` 24 项） |
+| `AppTheme.color` | `Md3ColorScheme` | 当前一套颜色（49 项语义色，见 §4.1） |
 | `AppTheme.radius` | `Md3Radius` | `none/xs/sm/md/lg/xl/full` |
 | `AppTheme.spacing` | `Md3Spacing` | `xs/sm/md/lg/xl/xxl` = 4/8/12/16/24/32 |
 | `AppTheme.typography` | `Md3Typography` | 五档字号，每档 `{size, lineHeight, weight}` |
@@ -52,13 +52,18 @@ templates/arkui-kit/
 | `AppTheme.motion` | `Md3Motion` | `instant/short/medium`（120/180/240ms）+ 三条 `curves` |
 | `AppTheme.isDark` | `boolean` | 当前是否深色（System 模式看 `md3.systemDark`） |
 | `AppTheme.setMode / setSystemDark / setReduceMotion` | 方法 | 唯一的写入口：切主题、同步系统色、减少动效 |
+| `AppTheme.scheme(revision)` | `Md3ColorScheme` | **组件内必用**：传入 `@StorageProp('md3.revision')` 的值再取色（建立重建依赖） |
 | `AppTheme.motionDuration(ms)` | `number` | 动效时长包装：`reduceMotion` 时返回 0 |
 
 写入口只有三个，getter 全部无副作用；组件里不要直接读 `AppStorage` 的 `md3.*`，用上面的只读面。
 
 ## 4 Token 表
 
-### 4.1 颜色（`color.light` / `color.dark` 两套同构，25 项，含 `scrim`/`transparent`）
+### 4.1 颜色（`color.light` / `color.dark` 两套同构，49 项）
+
+数值来源：`androidx.compose.material3` 的 `ColorLightTokens/ColorDarkTokens + PaletteTokens`（androidx-main，2026-12-04 核对），即 M3 baseline ColorScheme 的 47 个语义色；`shadow` / `transparent` 是本模板的本地扩展。2026-12-04 之前的旧表是 M3 2021 基线的 25 色，已按新基线整体替换（例如 `surface` 由 #FFFBFE 变为 #FEF7FF、dark `surface` 由 #1C1B1F 变为 #141218）。
+
+注意：`surfaceVariant` 在新基线里仍然存在但已被 `surfaceContainer*` 取代，组件里的骨架块/次级底应优先用 `surfaceContainerHigh` 等层级色。
 
 | token | light | dark | 用途 |
 |---|---|---|---|
@@ -66,6 +71,7 @@ templates/arkui-kit/
 | `onPrimary` | #FFFFFF | #381E72 | 主色上的文字 |
 | `primaryContainer` | #EADDFF | #4F378B | 主色容器（tonal 高亮） |
 | `onPrimaryContainer` | #21005D | #EADDFF | 主色容器上的文字 |
+| `inversePrimary` | #D0BCFF | #6750A4 | 反色主色 |
 | `secondary` | #625B71 | #CCC2DC | 次级强调 |
 | `onSecondary` | #FFFFFF | #332D41 | 次级强调上的文字 |
 | `secondaryContainer` | #E8DEF8 | #4A4458 | 卡片选中、tonal 按钮 |
@@ -74,18 +80,42 @@ templates/arkui-kit/
 | `onTertiary` | #FFFFFF | #492532 | 第三强调上的文字 |
 | `tertiaryContainer` | #FFD8E4 | #633B48 | 第三容器 |
 | `onTertiaryContainer` | #31111D | #FFD8E4 | 第三容器上的文字 |
-| `surface` | #FFFBFE | #1C1B1F | 页面底色 |
-| `onSurface` | #1C1B1F | #E6E1E5 | 主文字 |
-| `surfaceVariant` | #E7E0EC | #49454F | 骨架块、次级底 |
-| `onSurfaceVariant` | #49454F | #CAC4D0 | 次级文字 |
-| `surfaceContainer` | #F3EDF7 | #211F26 | 卡片/列表底 |
-| `outline` | #79747E | #938F99 | 描边按钮、输入框边 |
-| `outlineVariant` | #CAC4D0 | #49454F | 分隔线、弱描边 |
 | `error` | #B3261E | #F2B8B5 | 错误 |
 | `onError` | #FFFFFF | #601410 | 错误上的文字 |
 | `errorContainer` | #F9DEDC | #8C1D18 | 错误容器 |
 | `onErrorContainer` | #410E0B | #F9DEDC | 错误容器上的文字 |
-| `scrim` / `transparent` | #000000 / #00000000 | 同左 | 遮罩 / 透明占位 |
+| `background` | #FEF7FF | #141218 | 应用底层背景（API 12+ 推荐用 surface） |
+| `onBackground` | #1D1B20 | #E6E0E9 | 背景上的文字 |
+| `surface` | #FEF7FF | #141218 | 页面底色 |
+| `onSurface` | #1D1B20 | #E6E0E9 | 主文字 |
+| `surfaceVariant` | #E7E0EC | #49454F | 骨架块、次级底（M3 已弃用，保留兼容） |
+| `onSurfaceVariant` | #49454F | #CAC4D0 | 次级文字 |
+| `surfaceDim` | #DED8E1 | #141218 | 暗层级底（层次区分） |
+| `surfaceBright` | #FEF7FF | #3B383E | 亮层级底 |
+| `surfaceContainerLowest` | #FFFFFF | #0F0D13 | 容器层级 0（最高浮起反差） |
+| `surfaceContainerLow` | #F7F2FA | #1D1B20 | 容器层级 1 |
+| `surfaceContainer` | #F3EDF7 | #211F26 | 卡片/列表底（层级 2） |
+| `surfaceContainerHigh` | #ECE6F0 | #2B2930 | 容器层级 3 |
+| `surfaceContainerHighest` | #E6E0E9 | #36343B | 容器层级 4（最贴底） |
+| `inverseSurface` | #322F35 | #E6E0E9 | 反色浮层（snackbar） |
+| `inverseOnSurface` | #F5EFF7 | #322F35 | 反色浮层文字 |
+| `outline` | #79747E | #938F99 | 描边按钮、输入框边 |
+| `outlineVariant` | #CAC4D0 | #49454F | 分隔线、弱描边 |
+| `primaryFixed` | #EADDFF | #EADDFF | 固定主色（不随深浅变化） |
+| `primaryFixedDim` | #D0BCFF | #D0BCFF | 固定主色-暗调 |
+| `onPrimaryFixed` | #21005D | #21005D | 固定主色文字 |
+| `onPrimaryFixedVariant` | #4F378B | #4F378B | 固定主色次级文字 |
+| `secondaryFixed` | #E8DEF8 | #E8DEF8 | 固定次级色 |
+| `secondaryFixedDim` | #CCC2DC | #CCC2DC | 固定次级色-暗调 |
+| `onSecondaryFixed` | #1D192B | #1D192B | 固定次级色文字 |
+| `onSecondaryFixedVariant` | #4A4458 | #4A4458 | 固定次级色次级文字 |
+| `tertiaryFixed` | #FFD8E4 | #FFD8E4 | 固定第三色 |
+| `tertiaryFixedDim` | #EFB8C8 | #EFB8C8 | 固定第三色-暗调 |
+| `onTertiaryFixed` | #31111D | #31111D | 固定第三色文字 |
+| `onTertiaryFixedVariant` | #633B48 | #633B48 | 固定第三色次级文字 |
+| `scrim` | #000000 | #000000 | 遮罩 |
+| `shadow` | #000000 | #000000 | 阴影（本地扩展） |
+| `transparent` | #00000000 | #00000000 | 透明占位（本地扩展） |
 
 ### 4.2 圆角 `radius`
 
@@ -220,6 +250,8 @@ templates/arkui-kit/
 2. **无业务耦合**：组件只接收值 + 回调，不 import 数据层、不读写全局状态、不发网络请求；业务文案一律由调用方传入。
 3. **四态齐全**：每个交互组件必须覆盖 normal / pressed / disabled + 一个自身状态（loading 或 selected），并在 §6 的四态矩阵里登记；缺态视为未完成。
 
+**补充（2026-12-04 真机踩坑，主题响应式）**：`@StorageProp('md3.revision')` 只有被 build **真正读取**时才会触发重建。用静态 getter（`AppTheme.color.primary`）取色不会建立依赖——真机上点击 Dark 后状态已变（`isDark=true`）、个别元素重取到深色，但页面整体保持浅色。做法：组件内统一 `this.colors()`（`AppTheme.scheme(this.kitThemeRevision)`）取色；`@Builder` 里既不能调 `this.colors()`（this 绑定不可靠），也不能靠静态 getter 刷新，故把颜色/文案作为参数传入，或让 builder 内只放「自带 @StorageProp 的子组件」。另：`AppTheme` 模块加载时会预建 `md3.themeMode` / `md3.revision` 两个 AppStorage 键，删掉会退回「订阅不上」的老毛病。
+
 **补充（2026-12-03 真机踩坑）**：`@Builder` 方法体内的 `this` 绑定不可靠——**不要在里面调用成员方法**（`this.toggleTheme()` 实测解析成 `undefined`，点击即抛 `TypeError` 把进程带崩），也不要写 `this.field = …`。要改状态就把动作内联成模块级调用（`AppTheme.setMode` / `AppStorage.setOrCreate`），或把回调作为参数传进 `@Builder`；成员字段只读可以照常用。
 
 ## 9 编译验证与剩余风险（DevEco SDK 26.0.0 实测）
@@ -239,6 +271,7 @@ hvigorw --mode module -p product=default -p buildMode=debug assembleHap --no-dae
 | ~~三元表达式里的对象字面量~~（已实测通过） | Button/Card/TopBar | SDK 26 下 `.border(cond ? {width,color} : {width,color})` 按 `BorderOptions` 上下文推断通过，无需拆写 |
 | ~~`.shadow()` 传自定义接口对象~~（已实测通过） | Card/TopBar | 按字段展开 `{radius,color,offsetY}` 后由 `ShadowOptions` 上下文推断，SDK 26 编译通过 |
 | ~~`@Builder` 内调用成员方法~~（已修复，真机验证） | demo/Loading | `this.toggleTheme()` 在 @Builder 里解析成 undefined → 点击 Dark 抛 TypeError；改为内联模块级调用，`Loading` 的 `this.rowWidth(index)` 改成字段数组下标 |
+| 主题切换后颜色不刷新 | 全部组件 + demo | 静态 `AppTheme.color` 不产生重建依赖；必须经 `this.colors()` 读 `@StorageProp` 版本号，@Builder 内改为参数传入或子组件承载（已真机验证：切 Dark 后页面变 #141218） |
 | prop 名与 ArkUI 内置属性同名 | 全部组件 | `enabled` 会被识别为 `(value:boolean)=>CommonAttribute`、`onClick` 与 `CustomComponent` 内置事件同名，实测直接编译失败；组件 prop 必须避开内置属性名（已改 `isEnabled` / `onItemTap`） |
 | `animateTo` 的 `playMode` / `iterations` | Loading | API 12 均支持；若目标工程最低 API < 11，需退化为单次动画 |
 | `strokeDashArray` 数值数组 | Loading | `Circle` 形状属性；若某版本不支持，改为两个 `Path` 或纯 `LoadingProgress` |
@@ -246,6 +279,50 @@ hvigorw --mode module -p product=default -p buildMode=debug assembleHap --no-dae
 | 文本字形 `←` / `›` / `◌` | TopBar/ListItem/EmptyState | 为避免系统资源名跨版本差异，先用文本字形；生产建议换 `SymbolGlyph($r('sys.symbol.*'))`，换的时候只改这三个文件 |
 
 本地验证口径：本目录是只读模板，不含构建脚本；把三目录拷进真实工程后跑 `hvigor assembleHap`（或 `apk2hap lint-arkts`）才算编译验证。
+
+## 10 系统材质与光感（HarmonyOS 7 / API 26）
+
+`theme/AppMaterial.ets` 把 `@ohos.arkui.uiMaterial`（起始 26.0.0，Stage 模型）包成三行对外 API：
+
+```ts
+AppMaterial.supported(): boolean                          // 设备是否支持沉浸材质
+AppMaterial.level(): uiMaterial.MaterialLevel             // EXQUISITE(0) / GENTLE(1) / SMOOTH(2)
+AppMaterial.resolve(role: MaterialRole, interactive: boolean): uiMaterial.Material | undefined
+```
+
+用法：
+
+```ts
+import { AppMaterial, MaterialRole } from '../kit/theme/AppMaterial';
+
+Md3Card({ material: MaterialRole.Thick, content: this.body });   // 组件内部 .systemMaterial(AppMaterial.resolve(...))
+Text('supported=' + AppMaterial.supported() + ' level=' + AppMaterial.level())
+```
+
+### 10.1 角色映射（tokens/md3.tokens.json → material.roles）
+
+| 角色 | ImmersiveStyle | 典型用途 |
+|---|---|---|
+| surface | REGULAR | 常规卡片、顶栏 |
+| raised | THICK | 抬升卡片、浮层容器 |
+| overlay | THIN | 覆盖层、菜单 |
+| sheet | THICK | 半模态/抽屉 |
+| subtle | ULTRA_THIN | 空状态等轻量容器 |
+| none | Material.empty | 组件级关闭材质 |
+
+`material.lightEffect.color` = `#66FFFFFF`：interactive 材质的光感反馈色（Md3Card / Md3ListItem 默认开）。
+
+### 10.2 降级规则
+
+- `AppMaterial.supported() === false`：`resolve()` 返回 `undefined`，组件**不挂材质**，继续用 token 背景/描边/阴影（组件里 `materialOn()` 就是这个判据）。
+- 设备算力档位由系统决定：高/中算力（EXQUISITE/GENTLE）走 `materialFilter + shadow`；低算力（SMOOTH）改走 `backgroundColor / borderColor / borderWidth / shadow`。两种档位都不要**同时**硬设 `backgroundColor` 与 `systemMaterial`，组件已按 `materialOn()` 分支：材质生效 → 背景透明且不画 token 描边；未生效 → 原 token 外观。
+- `colorInvert` 恒为 `false`：它只对 `$r('sys.color.*')` 这类特殊资源生效，我们的 token 是字面色（`#RRGGBB`），开了既无效果又会误导，所以固定关闭。
+- 材质只在组件层级生效；Button / Loading 不加材质（按钮材质会干扰按压态与 loading 反馈）。
+- 性能：`resolve()` 按 `(role, interactive)` 缓存 `Material` 实例，`supported()` / `level()` 同样缓存，禁止在 `build()` 里 `new uiMaterial.ImmersiveMaterial(...)`。
+
+### 10.3 demo 对照
+
+`demo/KitDemo.ets` 的 `MATERIAL` 一节：同一张卡片分别用 REGULAR / THICK / ULTRA_THIN，并在标题下打印 `supported=<true|false> level=<0|1|2>`，不支持时也能看到降级后的 token 外观。
 
 复现方式：把 `theme/`、`components/` 拷到 `entry/src/main/ets/`，`demo/KitDemo.ets` 改名放到 `pages/Index.ets`（`@Entry` 保留），配置 `compileSdkVersion` 26.0.0 后执行上面的命令；预期 `BUILD SUCCESSFUL` 且 `ArkTS:ERROR` 为 0。
 

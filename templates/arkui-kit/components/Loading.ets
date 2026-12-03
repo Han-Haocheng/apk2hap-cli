@@ -5,7 +5,7 @@
  * 动效：时长取 motion.medium 的整数倍，曲线取 motion.curves；reduceMotion 时不启动动画。
  * 约定：颜色、圆角、间距全部取自 AppTheme。
  */
-import { AppTheme } from '../theme/AppTheme';
+import { AppTheme, Md3ColorScheme } from '../theme/AppTheme';
 
 export enum Md3LoadingMode {
   Spinner = 0,
@@ -20,6 +20,11 @@ export struct Md3Loading {
   @Prop isEnabled: boolean = true;
 
   @StorageProp('md3.revision') kitThemeRevision: number = 0;
+
+  /** 读版本号建立 UI 依赖；build 之外的 @Builder 里不能用 this.colors()（this 绑定不可靠）。 */
+  private colors(): Md3ColorScheme {
+    return AppTheme.scheme(this.kitThemeRevision);
+  }
   @State angle: number = 0;
   @State shimmer: number = 0.45;
 
@@ -57,19 +62,19 @@ export struct Md3Loading {
   }
 
   @Builder
-  spinnerBox() {
+  spinnerBox(primary: string, track: string) {
     Stack() {
       Circle()
         .width(AppTheme.spacing.xxl)
         .height(AppTheme.spacing.xxl)
         .fill(AppTheme.color.transparent)
-        .stroke(AppTheme.color.outlineVariant)
+        .stroke(track)
         .strokeWidth(3)
       Circle()
         .width(AppTheme.spacing.xxl)
         .height(AppTheme.spacing.xxl)
         .fill(AppTheme.color.transparent)
-        .stroke(AppTheme.color.primary)
+        .stroke(primary)
         .strokeWidth(3)
         .strokeDashArray([AppTheme.spacing.lg, AppTheme.spacing.xxl])
     }
@@ -77,7 +82,7 @@ export struct Md3Loading {
   }
 
   @Builder
-  skeletonBox() {
+  skeletonBox(surface: string, shimmer: number) {
     Column({ space: AppTheme.spacing.sm }) {
       ForEach(this.skeletonRows, (index: number) => {
         Row() {
@@ -85,8 +90,8 @@ export struct Md3Loading {
             .width(this.skeletonWidths[index])
             .height(AppTheme.spacing.md)
             .radius(AppTheme.radius.sm)
-            .fill(AppTheme.color.surfaceVariant)
-            .opacity(this.shimmer)
+            .fill(surface)
+            .opacity(shimmer)
         }
         .width('100%')
       }, (index: number) => 'skeleton-' + index)
@@ -97,20 +102,20 @@ export struct Md3Loading {
   build() {
     Column({ space: AppTheme.spacing.md }) {
       if (this.mode === Md3LoadingMode.Skeleton) {
-        this.skeletonBox()
+        this.skeletonBox(this.colors().surfaceVariant, this.shimmer)
       } else if (this.mode === Md3LoadingMode.Inline) {
         LoadingProgress()
           .width(AppTheme.spacing.lg)
           .height(AppTheme.spacing.lg)
-          .color(this.isEnabled ? AppTheme.color.primary : AppTheme.color.onSurfaceVariant)
+          .color(this.isEnabled ? this.colors().primary : this.colors().onSurfaceVariant)
       } else {
-        this.spinnerBox()
+        this.spinnerBox(this.colors().primary, this.colors().outlineVariant)
       }
       if (this.label !== '') {
         Text(this.label)
           .fontSize(AppTheme.typography.labelSmall.size)
           .lineHeight(AppTheme.typography.labelSmall.lineHeight)
-          .fontColor(AppTheme.color.onSurfaceVariant)
+          .fontColor(this.colors().onSurfaceVariant)
       }
     }
     .width('100%')

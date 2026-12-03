@@ -4,7 +4,7 @@
  * 四态：normal / pressed（按压缩放，时长取 motion.instant）/ disabled / loading。
  * 约定：颜色、圆角、字号、间距、动效全部取自 AppTheme，本文件不写字面量颜色/圆角/字号。
  */
-import { AppTheme } from '../theme/AppTheme';
+import { AppTheme, Md3ColorScheme } from '../theme/AppTheme';
 
 /** 视觉变体。数值枚举是为了让清单/快照稳定，不要改成字符串。 */
 export enum Md3ButtonVariant {
@@ -26,6 +26,11 @@ export struct Md3Button {
 
   /** 订阅主题版本号：切主题后重建并重取颜色（只读，勿写）。 */
   @StorageProp('md3.revision') kitThemeRevision: number = 0;
+
+  /** 读版本号建立 UI 依赖：ArkUI 只重建读过状态变量的元素，光靠静态 getter 切主题不会刷新。 */
+  private colors(): Md3ColorScheme {
+    return AppTheme.scheme(this.kitThemeRevision);
+  }
   @State pressed: boolean = false;
 
   private container(): string {
@@ -105,8 +110,8 @@ export struct Md3Button {
     .borderRadius(AppTheme.radius.full)
     .backgroundColor(this.container())
     .border(this.showBorder()
-      ? { width: 1, color: AppTheme.color.outline }
-      : { width: 0, color: AppTheme.color.transparent })
+      ? { width: 1, color: this.colors().outline }
+      : { width: 0, color: this.colors().transparent })
     .opacity(this.isEnabled ? (this.pressed ? 0.88 : 1) : 0.5)
     .scale(this.pressed && this.interactive() ? { x: 0.98, y: 0.98 } : { x: 1, y: 1 })
     .onTouch((event: TouchEvent) => {
