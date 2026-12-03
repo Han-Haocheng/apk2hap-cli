@@ -57,6 +57,37 @@ function writeFakeHvigor(hvigor: string, stdout: string, exitCode = 0): void {
   writeFileSync(join(hvigor, '@ohos', 'hvigor', 'bin', 'hvigor.js'), script, 'utf8');
 }
 
+/**
+ * 阳性对照专用假 hvigor：用 hvigor 目录里的调用计数区分两轮——
+ * 第 1 次（主轮）给成功日志；第 2 次（--self-test 注入轮）按 selfTestReports
+ * 决定「报出 SelfTest.ets 的类型错误」还是「照旧成功」（模拟编译器根本没编到注入文件）。
+ */
+function writeSelfTestHvigor(hvigor: string, selfTestReports: boolean): void {
+  const successLog = '> hvigor Finished :entry:default@CompileArkTS... after 5 s\nBUILD SUCCESSFUL in 1 ms\n';
+  const injectedLog = [
+    '> hvigor ERROR: Failed :entry:default@CompileArkTS...',
+    "Error Message: Type 'string' is not assignable to type 'number' At File: /tmp/arkts-probe-selftest/entry/src/main/ets/__reachability__/SelfTest.ets:2:45",
+    '',
+  ].join('\n') + '\n';
+  const script = [
+    "const { readFileSync, writeFileSync } = require('node:fs');",
+    "const marker = __dirname + '/invocations.txt';",
+    'let count = 0;',
+    'try { count = Number(readFileSync(marker, "utf8")); } catch (error) {}',
+    'count += 1;',
+    'writeFileSync(marker, String(count));',
+    'if (count === 1) {',
+    '  process.stdout.write(' + JSON.stringify(successLog) + ');',
+    '  process.exit(0);',
+    '}',
+    selfTestReports
+      ? '  process.stdout.write(' + JSON.stringify(injectedLog) + ');\n  process.exit(1);'
+      : '  process.stdout.write(' + JSON.stringify(successLog) + ');\n  process.exit(0);',
+    '',
+  ].join('\n');
+  writeFileSync(join(hvigor, '@ohos', 'hvigor', 'bin', 'hvigor.js'), script, 'utf8');
+}
+
 /** 写一份带 signingConfigs（profile 指向不存在的 .p7b）的 build-profile.json5：v2 反馈 P1-5 的现场。 */
 function writeBuildProfile(project: string): void {
   writeFileSync(join(project, 'build-profile.json5'), [
@@ -513,4 +544,53 @@ test('reachability-probe #51：原始 hvigor 日志落盘并给 logPath，durati
   assert.match(readFileSync(String(json.logPath), 'utf8'), /BUILD SUCCESSFUL/, '落盘的是原始 hvigor 输出');
   assert.equal(typeof json.durationMs, 'number');
   assert.ok(json.durationMs >= 0, 'durationMs 是数字且非负：' + String(json.durationMs));
+});
+
+// ---------------------------------------------------------------------------
+// issue #62：--self-test 阳性对照（默认关）。注入轮单列在 selfTest，不污染 arktsErrors。
+// ---------------------------------------------------------------------------
+
+test('reachability-probe #62：--self-test 注入的确定错误被报告 → detected=true，主轮 arktsErrors 不被污染', (t) => {
+  const env = makeEnv(t);
+  writeSelfTestHvigor(env.hvigor, true);
+
+  const help = runProbe(['--help'], repoRoot);
+  assert.equal(help.code, 0);
+  assert.match(help.stdout, /--self-test/, '--self-test 必须进 --help');
+  assert.match(help.stdout, /selfTest/, '注入轮单列在 selfTest，--help 要写清');
+
+  const { res, json } = runKeptJson(t, env, ['--self-test']);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  assert.equal(json.selfTest.enabled, true);
+  assert.match(String(json.selfTest.injected), /__reachability__\/SelfTest\.ets/);
+  assert.equal(json.selfTest.detected, true, '注入的确定错误必须被检出');
+  assert.equal(json.selfTest.pass, true);
+  assert.equal(json.selfTest.arktsErrors, 1, '注入轮单独计数');
+  assert.equal(json.arktsErrors, 0, '注入的错误不得污染主轮 arktsErrors');
+  assert.deepEqual(json.errors, [], '主轮 errors 不含注入错误');
+  assert.equal(json.pass, true, '主轮干净 + 阳性对照通过 = pass');
+});
+
+test('reachability-probe #62：反向注入（编译器不报错）→ detected=false、selfTest.pass=false 且整体不判绿', (t) => {
+  const env = makeEnv(t);
+  writeSelfTestHvigor(env.hvigor, false);
+
+  const { res, json } = runKeptJson(t, env, ['--self-test']);
+  assert.equal(json.selfTest.detected, false, '没检出就是没检出，不许乐观');
+  assert.equal(json.selfTest.pass, false);
+  assert.equal(json.pass, false, '阳性对照没通过时整体 pass 必须 false');
+  assert.equal(res.code, 1);
+  assert.ok(json.blockers.some((item: string) => /self-test/.test(item)), JSON.stringify(json.blockers));
+
+  const plain = runProbe(probeArgs(env, ['--self-test']), env.dir);
+  assert.match(plain.stdout, /阳性对照: 未通过/, '人类可读形态要能看出阳性对照没通过');
+});
+
+test('reachability-probe #62：默认关——报告无 selfTest 字段，行为与之前一致', (t) => {
+  const env = makeEnv(t);
+  const { res, json } = runKeptJson(t, env);
+  assert.equal(res.code, 0, res.stdout + res.stderr);
+  assert.equal('selfTest' in json, false, '默认关时不得出现 selfTest 字段');
+  assert.equal(json.arktsErrors, 0);
+  assert.equal(json.pass, true);
 });
