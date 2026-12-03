@@ -1,0 +1,119 @@
+/**
+ * Md3ListItem —— MD3 列表项：标题 / 副标题 / 尾部文字 / 可选分隔线 / 点击回调。
+ *
+ * 四态：normal / pressed / disabled / selected。
+ * 约定：颜色、字号、间距全部取自 AppTheme。
+ */
+import { AppTheme } from '../theme/AppTheme';
+
+@Component
+export struct Md3ListItem {
+  @Prop title: string = '';
+  @Prop subtitle: string = '';
+  @Prop trailing: string = '';
+  @Prop showChevron: boolean = true;
+  @Prop showDivider: boolean = true;
+  @Prop enabled: boolean = true;
+  @Prop selected: boolean = false;
+
+  onClick: () => void = () => {};
+
+  @StorageProp('md3.revision') kitThemeRevision: number = 0;
+  @State pressed: boolean = false;
+
+  private titleColor(): string {
+    return this.enabled ? AppTheme.color.onSurface : AppTheme.color.onSurfaceVariant;
+  }
+
+  private pressIn(): void {
+    animateTo({
+      duration: AppTheme.motionDuration(AppTheme.motion.instant),
+      curve: AppTheme.motion.curves.standard
+    }, () => {
+      this.pressed = true;
+    });
+  }
+
+  private pressOut(): void {
+    animateTo({
+      duration: AppTheme.motionDuration(AppTheme.motion.instant),
+      curve: AppTheme.motion.curves.decelerate
+    }, () => {
+      this.pressed = false;
+    });
+  }
+
+  build() {
+    Column() {
+      Row({ space: AppTheme.spacing.md }) {
+        Column({ space: AppTheme.spacing.xs }) {
+          Text(this.title)
+            .fontSize(AppTheme.typography.bodyMedium.size)
+            .lineHeight(AppTheme.typography.bodyMedium.lineHeight)
+            .fontWeight(AppTheme.typography.titleMedium.weight)
+            .fontColor(this.titleColor())
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (this.subtitle !== '') {
+            Text(this.subtitle)
+              .fontSize(AppTheme.typography.labelSmall.size)
+              .lineHeight(AppTheme.typography.labelSmall.lineHeight)
+              .fontColor(AppTheme.color.onSurfaceVariant)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+
+        if (this.trailing !== '') {
+          Text(this.trailing)
+            .fontSize(AppTheme.typography.labelSmall.size)
+            .lineHeight(AppTheme.typography.labelSmall.lineHeight)
+            .fontColor(AppTheme.color.onSurfaceVariant)
+        }
+        if (this.showChevron) {
+          Text('›')
+            .fontSize(AppTheme.typography.titleLarge.size)
+            .lineHeight(AppTheme.typography.titleLarge.lineHeight)
+            .fontColor(AppTheme.color.onSurfaceVariant)
+        }
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+      .padding({
+        left: AppTheme.spacing.lg,
+        right: AppTheme.spacing.lg,
+        top: AppTheme.spacing.md,
+        bottom: AppTheme.spacing.md
+      })
+      .backgroundColor(this.selected
+        ? AppTheme.color.secondaryContainer
+        : (this.pressed ? AppTheme.color.surfaceVariant : AppTheme.color.transparent))
+      .onTouch((event: TouchEvent) => {
+        if (!this.enabled) {
+          return;
+        }
+        if (event.type === TouchType.Down) {
+          this.pressIn();
+        } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+          this.pressOut();
+        }
+      })
+      .onClick(() => {
+        if (this.enabled) {
+          this.onClick();
+        }
+      })
+
+      if (this.showDivider) {
+        Divider()
+          .strokeWidth(1)
+          .color(AppTheme.color.outlineVariant)
+          .margin({ left: AppTheme.spacing.lg, right: AppTheme.spacing.lg })
+      }
+    }
+    .width('100%')
+    .opacity(this.enabled ? 1 : 0.5)
+  }
+}
