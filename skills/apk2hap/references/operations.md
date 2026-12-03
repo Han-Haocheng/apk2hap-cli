@@ -113,8 +113,8 @@
 | 旧命令带 `--product-tree` 直接 exit 2（issue #6） | 该参数已移除，`--help` 末尾只有「已移除/改名参数」表 | 按报错提示改口径：`--include-oh-modules`（连 oh_modules 一起复制）配合 `--strip-signing`（剥副本 `signingConfigs`） |
 | 报告里 `injectedFiles` 是数字，核对不了注入面（issue #7） | 数字是向后兼容字段，列表另有字段 | 看 `injectedList`（注入进副本的 .ets 清单，工程相对路径；>2000 条截断并置 `injectedTruncated=true`）与 `injectedCount` |
 | reach 报签名 / profile 类失败 | 探针副本用不了产品树的签名材料（临时目录里 `.p7b` 不可用） | 加 `--strip-signing` 剥副本 `signingConfigs`；未开时这类失败进 `signingErrors`（不进 `arktsErrors`，但 `pass` 仍 false），`errors[]` 全量保留 |
-| `ui-check --cold` 报「实例不存在」或直接 exit 3 | `--cold` 只 `Emulator -start` 既有实例，**不创建** | 先在 SDK 根下建实例：`Emulator -create <name> -deviceType phone -osVersion "HarmonyOS 7.0.0(26.0.0)" -imageRoot /opt/deveco-sdk`；实例目录必须在 `<SDK 根>/<name>`，见「`ui-check --cold` 的边界」 |
-| `ui-check --cold` 空转约 180s 才报超时 | `-start` 立即失败（实例不在默认实例根），轮询不检查子进程退出码 | 先手工 `Emulator -start <name> -noWindow -hdcPort <port>` 确认能起，再跑 `--cold` |
+| `ui-check --cold` 报「实例不存在」 | `--cold` 只 `Emulator -start` 既有实例，**不创建**；输出命中「is not found / Please create the device」即 fail-fast exit 2，报告 `cold.message` 直接给出 `Emulator -create` 命令 | 在 SDK 根下建实例：`Emulator -create <name> -deviceType phone -osVersion "HarmonyOS 7.0.0(26.0.0)" -imageRoot /opt/deveco-sdk`；实例目录必须在 `<SDK 根>/<name>`，见「`ui-check --cold` 的边界」 |
+| `ui-check --cold` 启动失败却没报清楚原因 | 子进程非 0 退出或被信号 → fail-fast exit 3，`cold.message` 带原始输出与退出码；只有退出码 0（守护化形态）才退回轮询 | 先手工 `Emulator -start <name> -noWindow -hdcPort <port>` 确认能起，再跑 `--cold`；要缩短轮询上限用 `APK2HAP_UI_CHECK_COLD_TIMEOUT_MS` |
 
 ## 新案例落盘清单
 0. 判栈与环境：`apk2hap port --src <project> --stages analyze` 必须 exit 0（摘要含「栈判定通过」）；`doctor --json` 无 FAIL（doctor 物理属 L5c，仅作环境预检）；2 / 5 / 6 按「第 0 步」处置，其余步骤只在判定为 0 后执行；入口清单以 `ls cli` 实测为准。
@@ -140,12 +140,12 @@
 - 集成器：`port` 只跑九阶段（`STAGE_ORDER` 见 `src/orchestration/port.ts:23`）；prepare 链（triage / boundary / assess / closure / context / golden）在它外面；`case.ts` 按 stage 复跑。
 
 ## `ui-check --cold` 的边界（issue #10）
-- 只做一件事：`Emulator -start <name> -noWindow -hdcPort <port>`（`src/device/ui-check.ts:729` 的 `coldStart`），**不创建实例**；实例不存在时 `-start` 立刻失败，而轮询只看 `spawn` 事件、不看子进程退出码，所以会把 `COLD_BOOT_TIMEOUT_MS = 180000` 走满才报超时（实测 182929ms 返回、rc=3，报告 `cold.message` 为「等待实例可 dump 超时」）。
-- `ui-check --help` 的措辞「先以 `Emulator -start <name> -noWindow -hdcPort <port>` 建实例」与实现不符：它**不建实例**，只启动已存在的实例；实例缺失时唯一的信号是 180s 后的超时。
+- 只做一件事：`Emulator -start <name> -noWindow -hdcPort <port>`（`src/device/ui-check.ts:853` 的 `coldStart`），**不创建实例**。子进程退出后有 fail-fast 三档：输出命中 `is not found|Please create the device` → exit 2（前置缺失，`cold.message` 直接给 `Emulator -create` 命令）；非 0 退出或被信号 → exit 3（`cold.message` 带退出码与原始输出）；退出码 0（守护化形态）→ 才退回轮询，走满 `COLD_BOOT_TIMEOUT_MS = 180000`（`src/device/ui-check.ts:55`）后报「等待实例可 dump 超时」。（fail-fast 落地前这里会空转满超时：实测 182929ms 返回、rc=3；现已不再如此。）
+- `ui-check --help` 现已与实现一致：`--cold` 写作「启动已存在的实例…（不创建）」，并注明「实例不存在会立即失败并给出 `Emulator -create` 命令，不空转到超时」（USAGE 的 `src/device/ui-check.ts:98`–`:99`）。旧帮助里「先以 `-start` 建实例」的措辞已随 fail-fast 一并改掉。
 - 实例必须在模拟器默认实例根：本机是 `/opt/deveco-sdk/<name>`（与 `Emulator` 二进制同在 SDK 根，且把二进制复制到别处后默认根仍是它）。用 `-instancePath <dir>` 建到别处后，`-start <name>` 找不到，报 `"<name>" is not found. Please create the device(folder): "/opt/deveco-sdk/<name>"`。
 - `-imageRoot` 是「含 `system-image/` 的 SDK 根」，不是实例目录；指到没有镜像的目录报 `Cannot find image`。默认实例根不可写时 `-create` 报 `Failed to create device directory`。
 - 冷启动到首次可 dump 实测约 72s；找不到 `Emulator` 时设 `$DEVECO_EMULATOR` 指向它（`resolveEmulatorPath` 也试 `$OHOS_BASE_SDK_HOME/emulator` 与 `/opt/deveco-sdk/emulator`）。
-- 端到端未闭环：agent 沙箱里 `/opt/deveco-sdk` 与 `~/.Huawei` 都是只读（`mkdir` 报「只读文件系统」），`/tmp` 的写在命令之间不保留，`-instancePath` 迁到别处也解不掉默认实例根，因此实例建不出来，只能验到失败路径。需在有写权限的宿主上跑一次并回填结论。
+- 验证状态（issue #10）：**已验证失败路径**——`tests/ui-check.test.ts:577–609`（假 Emulator 报缺实例 → exit 2、5s 内 fail-fast、`cold.message` 给出可执行的 `Emulator -create`）与 `:611–632`（启动即崩 → exit 3、不误给 `-create`）；`:634+` 覆盖「实例在跑但 dump 始终为空」仍按超时 exit 3。**未验证**的是宿主上一次真实 `--cold` 的 exit 0：沙箱里 `/opt/deveco-sdk` 与 `~/.Huawei` 只读（`mkdir` 报「只读文件系统」），前置是「能写 `/opt/deveco-sdk` 实例根 + 能起第二个实例」，故未闭环，需在有写权限的宿主上跑一次并回填。
 - 手工验收序列（实例名与端口都和在跑的 `Pura 90 Pro` / `127.0.0.1:5555` 错开）：
 
 ```bash
@@ -158,4 +158,4 @@ hdc list targets                      # 只应剩 127.0.0.1:5555
 Emulator -list                        # 只应剩 "Pura 90 Pro"
 ```
 
-预期（**未实测，待回填**）：rc=0，报告 `cold.ok=true`、`instance=ui_cold_verify`、`port=12778`、`health.ok=true`，routes 全 PASS，快照落在 `--snapshots` 目录，`out/logs/ui-check.log` 有完整命令表。
+预期（**未验证，待回填**；前置：宿主能写 `/opt/deveco-sdk` 实例根，且能起第二个实例不冲突 `127.0.0.1:5555`）：rc=0，报告 `cold.ok=true`、`instance=ui_cold_verify`、`port=12778`、`health.ok=true`，routes 全 PASS，快照落在 `--snapshots` 目录，`out/logs/ui-check.log` 有完整命令表。
