@@ -46,6 +46,9 @@ const USAGE = [
   '                        composeConfig.cmake 的 target 时需要）',
   '  --strip-signing   复制后剥离副本 build-profile.json5 的 signingConfigs（默认关）',
   '                    临时副本里用不了产品树签名材料时，用它把签名问题与 ArkTS 错误分开',
+  '  --self-test       阳性对照（默认关）：额外跑一轮独立构建，在副本里注入一处确定的 ArkTS',
+  '                    类型错误，断言它出现在这一轮的 errors 里；未出现则整体 pass=false。',
+  '                    注入轮单列在 selfTest 里、单独计数，不混入 arktsErrors；代价约翻倍构建时间',
   '  --help, -h        显示本帮助',
   '',
   '输出（默认，供 cli/port.ts 解析）：',
@@ -67,6 +70,8 @@ const USAGE = [
   '                   必需阶段任一非 ran 时 pass=false（不再靠错误计数推绿）',
   '  requiredStages   本次 pass 判定的必需阶段（cmake 仅在检测到 native 构建时必需）',
   '  blockers         pass=false 的逐条原因（阶段未跑 / 退出码 / 错误计数）',
+  '  selfTest         仅 --self-test 时出现：{ enabled, injected, detected, pass, arktsErrors, reason }',
+  '                   注入轮单独构建、单独计数，不污染 arktsErrors',
   '  comparability    totalEts / injectedFiles / probeModules / missingCount：四项任一不同即不可比',
   '  --baseline <json> 与上一份 --json 报告比对；不可比时 exit 2（不拿不同规模的两次跑互相比绿）',
   '                   确认要比就加 --allow-incomparable，会打印不可信警告',
@@ -79,7 +84,7 @@ const USAGE = [
 ].join('\n');
 
 const VALUE_OPTS = new Set(['project', 'src', 'entry', 'sdk', 'hvigor', 'report', 'files', 'baseline']);
-const BOOL_OPTS = new Set(['json', 'keep', 'help', 'include-oh-modules', 'strip-signing', 'allow-incomparable']);
+const BOOL_OPTS = new Set(['json', 'keep', 'help', 'include-oh-modules', 'strip-signing', 'allow-incomparable', 'self-test']);
 
 /** 列表字段上限：报告保留前 N 条完整清单，超出置 *_Truncated（issue #7 防报告膨胀）。 */
 const INJECTED_LIST_LIMIT = 2000;
@@ -233,6 +238,19 @@ interface StageReceipt {
   required: boolean;
   reason: string;
   durationMs: number | null;
+}
+
+interface SelfTestReport {
+  enabled: true;
+  injected: string;
+  detected: boolean;
+  pass: boolean;
+  arktsErrors: number;
+  newErrors: number;
+  hvigorExitCode: number | null;
+  spawnError: string | null;
+  durationMs: number;
+  reason: string;
 }
 
 interface TaskEvidence {
@@ -456,6 +474,7 @@ const jsonOut = args.json === true;
 const keep = args.keep === true;
 const includeOhModules = args['include-oh-modules'] === true;
 const stripSigning = args['strip-signing'] === true;
+const selfTestEnabled = args['self-test'] === true;
 const copySkipNames = includeOhModules
   ? COPY_SKIP_NAMES.filter((name) => name !== 'oh_modules')
   : COPY_SKIP_NAMES;
@@ -621,6 +640,64 @@ try {
   const total = arktsFailures.length;
   const signingErrorCount = signingFailures.length;
   const warnCount = arktsFailures.filter((error) => error.level === 'WARN').length;
+  // 6) --self-test 阳性对照（issue #62）：单独一轮构建，注入一处确定的 ArkTS 类型错误，
+  //    断言它出现在这一轮的报告里。单列计数，不并入主轮 arktsErrors（--help 已写明代价）。
+  let selfTest: SelfTestReport | null = null;
+  if (selfTestEnabled) {
+    const injectionFile = join(probeDir, 'SelfTest.ets');
+    const injectionRel = toPosix(relative(work, injectionFile));
+    writeFileSync(injectionFile, [
+      '// 由 apk2hap reachability-probe --self-test 注入：确定会触发 ArkTS 类型错误',
+      "export const SELF_TEST_INJECTED: number = 'apk2hap-self-test';",
+      '',
+    ].join('\n'), 'utf8');
+    // 必须让它可达（ArkTS 只检查可达模块），否则注入等于没注入
+    const probeFile = join(probeDir, 'Probe.ets');
+    writeFileSync(probeFile, "import './SelfTest';\n" + readFileSync(probeFile, 'utf8'), 'utf8');
+    const selfStartedAt = Date.now();
+    const selfRes = spawnSync(
+      process.execPath,
+      [hvigorJs, '--mode', 'module', '-p', 'product=default', '-p', 'buildMode=debug', 'assembleHap', '--no-daemon'],
+      {
+        cwd: work,
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+        env: {
+          ...process.env,
+          OHOS_BASE_SDK_HOME: sdk,
+          NODE_PATH: hvigorHome,
+          NODE_HOME: process.env.NODE_HOME ?? '/usr/bin',
+        },
+      },
+    );
+    const selfSpawnError = selfRes.error ? errorMessage(selfRes.error) : null;
+    const selfLog = (selfRes.stdout ?? '') + (selfRes.stderr ?? '') +
+      (selfSpawnError === null ? '' : '\n[reachability-probe] 无法启动 hvigor：' + selfSpawnError + '\n');
+    const selfErrors = parseErrors(selfLog);
+    const selfHits = selfErrors.filter((error) => /SelfTest/.test(error.file) || /SelfTest/.test(error.message));
+    // 主判据是「注入文件被点名」；兜底「较主轮新增了错误」，防止加载器改写位置时把检出误判成未检出
+    const detected = selfHits.length > 0 || selfErrors.length > errors.length;
+    selfTest = {
+      enabled: true,
+      injected: injectionRel,
+      detected,
+      pass: detected,
+      arktsErrors: selfErrors.length,
+      newErrors: Math.max(0, selfErrors.length - errors.length),
+      hvigorExitCode: selfRes.status ?? null,
+      spawnError: selfSpawnError,
+      durationMs: Date.now() - selfStartedAt,
+      reason: detected
+        ? '注入的 ' + injectionRel + ' 出现在 errors 里（' + selfHits.length + ' 条命中）'
+        : '注入的 ' + injectionRel + ' 没出现在 errors 里（本轮 ' + selfErrors.length + ' 条）：编译器可能没编到它，本次零错误不可信',
+    };
+    try {
+      writeFileSync(join(cwd, 'out', 'logs', 'reachability-probe-selftest.log'), selfLog, 'utf8');
+    } catch {
+      // 落盘失败不影响判据
+    }
+  }
+
   // pass = 必需阶段 AND 判定（issue #53）：阶段没跑时 arktsErrors=0 不构成绿牌
   const stageBlockers = requiredStageNames
     .filter((name) => stages[name].status !== 'ran')
@@ -630,6 +707,7 @@ try {
   if (spawnError !== null) blockers.push('无法启动 hvigor：' + spawnError);
   if (total > 0) blockers.push('arktsErrors=' + total);
   if (signingErrorCount > 0) blockers.push('signingErrors=' + signingErrorCount);
+  if (selfTest !== null && !selfTest.pass) blockers.push('self-test: 注入的确定错误没有出现在报告里（阳性对照未通过）');
   const ok = blockers.length === 0;
   const hints: string[] = [];
   if (!ok && /was not found/i.test(log)) hints.push(OH_MODULES_HINT);
@@ -670,6 +748,7 @@ try {
     signing,
     warnArktsErrors: warnCount,
     pass: ok,
+    ...(selfTest === null ? {} : { selfTest }),
     rules: Object.fromEntries(sortedRules(rules)),
     errors,
     hvigorExitCode: res.status ?? null,
@@ -721,6 +800,9 @@ try {
         console.log('  ' + error.message +
           (error.file === '?' ? '' : '  @ ' + error.file + ':' + error.line + ':' + error.col));
       }
+    }
+    if (selfTest !== null) {
+      console.log('阳性对照: ' + (selfTest.pass ? '通过' : '未通过') + '（' + selfTest.reason + '）');
     }
     for (const blocker of blockers) console.log('阻断: ' + blocker);
     console.log(ok ? '门禁: PASS' : '门禁: FAIL');
