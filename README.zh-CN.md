@@ -39,6 +39,15 @@ apk2hap --version               # 首行：apk2hap-cli 0.2.2 (<前缀根>)
 `node cli/<cmd>.ts …` 等价，参数完全一致。`package.json` 无 `dependencies`
 （devDependencies 仅 `@types/node`、`esbuild`、`typescript`）。
 
+装包时还会把随包的技能放进 agent 技能目录：默认 `~/.agents/skills/apk2hap/`；若
+`~/cc-switch/skills` 存在则装到 `~/cc-switch/skills/apk2hap/`；`APK2HAP_SKILLS_DIR`
+覆盖两者（开头的 `~` 会展开）。每次安装先删整个 `apk2hap/` 再整拷（升级不残留旧文件），
+并写 `.install.json`（版本、安装时间、来源目录）。跳过方式：`npm install --ignore-scripts` 或
+`APK2HAP_SKIP_SKILL_INSTALL=1`；手动重装 `node bin/install-skills.mjs`（支持
+`--dry-run` / `--json`）。技能装失败不会让 `npm install` 失败。
+注意 npm 自身可能默认拦住安装脚本（npm 12 即如此）；被拦时到安装目录里手动跑一次
+`node bin/install-skills.mjs` 即可。
+
 ## 3. 快速开始
 
 ```bash

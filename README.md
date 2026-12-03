@@ -40,6 +40,17 @@ and this release was verified only in a temp prefix. The second `--version` line
 `node bin/apk2hap.mjs <cmd> …`; `node cli/<cmd>.ts …` is equivalent. `package.json` declares no
 `dependencies` (devDependencies only: `@types/node`, `esbuild`, `typescript`).
 
+Installing also drops the bundled skill into an agent skill directory: by default
+`~/.agents/skills/apk2hap/`, or `~/cc-switch/skills/apk2hap/` when `~/cc-switch/skills` exists;
+`APK2HAP_SKILLS_DIR` overrides both (a leading `~` is expanded). Each install replaces the whole
+`apk2hap/` directory (no stale files from older versions) and writes `.install.json` (version,
+timestamp, source). Skip it with `npm install --ignore-scripts` or
+`APK2HAP_SKIP_SKILL_INSTALL=1`; reinstall by hand with `node bin/install-skills.mjs`
+(`--dry-run` / `--json` available). A failed skill install never fails `npm install`.
+npm itself may block install scripts (`postinstall`) unless the package is allowed to run them
+(npm 12 does this by default); when that happens, run `node bin/install-skills.mjs` once by hand
+from the installed package directory.
+
 ## 3. Quick start
 
 ```bash
