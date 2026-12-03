@@ -55,14 +55,32 @@ const USAGE = [
   '  --hdc <path>         hdc 可执行文件（默认 $HDC > SDK toolchains > PATH）',
   '  --help, -h           显示本帮助',
   '',
-  '退出码：0 = 所有请求步骤成功；1 = 任一失败/超时；2 = 用法/前置缺失（含找不到 hdc）',
+  '数据库三件套（issue #60；逐个走「远端存在 / rc==0 / 本地大小>0」三条件校验）：',
+  '  apk2hap device-test --db-pull --target <ip:port> --bundle <id> --out <dir> [--db-name <name>] [--remote-dir <dir>]',
+  '  apk2hap device-test --db-assert --out <dir> --sql "<sql>" --expect-min <n> [--db <path>] [--sqlite3 <path>]',
+  '  rdb 目录探测顺序：/data/app/el2/100/database/<bundle>/entry/rdb → 同级 rdb/ →',
+  '    /data/app/el2/100/base/<bundle>/database/rdb；探测命令与命中层级写进报告 commands 与日志。',
+  '  -wal/-shm 允许不存在，报告里明确写「无 -wal」「无 -shm」，不静默跳过。',
+  '',
+  '  --db-pull            拉取 <bundle> 的 rdb 三件套到 --out（需 --target/--bundle/--out）',
+  '  --db-assert          对 --out 里的库执行 --sql 并断言 >= --expect-min（缺 sqlite3 时 exit 2）',
+  '  --out <dir>          db-pull 输出目录 / db-assert 库所在目录',
+  '  --sql <sql>          db-assert 要执行的 SQL（单条）',
+  '  --expect-min <n>     db-assert 断言下界（整数）',
+  '  --db <path>          db-assert 指定库文件（缺省取 --out 下唯一的 *.db）',
+  '  --db-name <name>     db-pull 指定主库文件名 / db-assert 指定 --out 下哪个 *.db',
+  '  --remote-dir <dir>   db-pull 覆盖 rdb 目录（跳过层级探测）',
+  '  --sqlite3 <path>     db-assert 使用的 sqlite3（默认 $SQLITE3 > PATH）',
+  '',
+  '退出码：0 = 所有请求步骤成功；1 = 任一失败/超时（含 db 断言不达标）；2 = 用法/前置缺失（含找不到 hdc / sqlite3）',
 ].join('\n');
 
 const VALUE_OPTS = new Set([
   'target', 'hap', 'bundle', 'ability', 'screenshot', 'hilog-filter',
   'report', 'log', 'timeout', 'hdc',
+  'out', 'sql', 'expect-min', 'sqlite3', 'db-name', 'remote-dir', 'db',
 ]);
-const BOOL_OPTS = new Set(['install', 'check', 'json', 'help']);
+const BOOL_OPTS = new Set(['install', 'check', 'json', 'help', 'db-pull', 'db-assert']);
 
 interface RawCli {
   [key: string]: string | boolean;
@@ -581,51 +599,418 @@ function takeScreenshot(ctx: Ctx, localAbs: string): ScreenshotResult {
       message: shot.spawnError ?? ('snapshot_display 失败：' + oneLine(shotText, 120)),
     };
   }
-  // 远端存在性探测：hdc 的 rc 恒为 0（实测 ls/stat 找不到路径也 rc=0），只能看输出。
-  const probe = runTargeted(ctx, ['shell', 'ls -ld ' + remote], 10000);
-  const probeText = outputOf(probe);
-  // 先删旧文件：否则 recv 静默失败时上一次的截图会被当成这次成功（issue #59）。
-  if (isFile(localAbs)) {
-    try {
-      unlinkSync(localAbs);
-    } catch (error) {
-      return {
-        status: 'failed', path: localAbs, remote, bytes: null,
-        message: '无法覆盖已存在的截图文件：' + errorMessage(error),
-      };
-    }
-  }
-  const recv = runTargeted(ctx, ['file', 'recv', remote, localAbs]);
-  const bytes = isFile(localAbs) ? statSync(localAbs).size : null;
+  const pulled = pullRemoteFile(ctx, remote, localAbs);
   // 尽力清理设备临时文件（失败不影响结论）
   runTargeted(ctx, ['shell', 'rm', '-f', remote], 5000);
-  const probeFailed = probe.timedOut || probe.spawnError !== null;
-  const remoteMissing = /No such file or directory|not found/i.test(probeText);
-  const recvFailed = recv.timedOut || recv.spawnError !== null || recv.exitCode !== 0;
-  if (probeFailed || recvFailed || remoteMissing || bytes === null || bytes === 0) {
-    // 失败时删除半成品：不留 0 字节或旧文件冒充产物（issue #59）。
-    try {
-      if (isFile(localAbs)) unlinkSync(localAbs);
-    } catch {
-      // 删不掉不改变结论（仍然是 FAIL），不额外报错
-    }
-    const message = probeFailed
-      ? '远端存在性探测失败：' + (probe.spawnError ?? 'hdc shell ls -ld 超时')
-      : recvFailed
-        ? 'hdc 失败：' + (recv.spawnError ?? (recv.timedOut ? 'file recv 超时' : 'file recv 退出码 ' + String(recv.exitCode)))
-        : remoteMissing
-          ? '远端不存在：' + remote
-          : '0 字节：' + (bytes === null ? '本地文件未生成' : '本地文件为空');
-    return { status: 'failed', path: localAbs, remote, bytes, message };
+  if (!pulled.ok) {
+    return { status: 'failed', path: localAbs, remote, bytes: pulled.bytes, message: pulled.message };
   }
   return {
-    status: 'captured', path: localAbs, remote, bytes,
-    message: '截图 ' + bytes + ' 字节',
+    status: 'captured', path: localAbs, remote, bytes: pulled.bytes,
+    message: '截图 ' + pulled.bytes + ' 字节',
   };
 }
 
 // ---------------------------------------------------------------------------
+// 通用拉取校验（issue #59）：远端存在 + rc==0 + 本地大小>0，失败删半成品
+// ---------------------------------------------------------------------------
+
+interface PullResult {
+  ok: boolean;
+  bytes: number | null;
+  message: string;
+}
+
+function pullRemoteFile(ctx: Ctx, remote: string, localAbs: string): PullResult {
+  // hdc 的 rc 恒为 0（实测 ls/stat 找不到路径也 rc=0），存在性只能看输出。
+  const probe = runTargeted(ctx, ['shell', 'ls -ld ' + remote], 10000);
+  const probeText = outputOf(probe);
+  try {
+    mkdirSync(dirname(localAbs), { recursive: true });
+  } catch (error) {
+    return { ok: false, bytes: null, message: '无法创建本地目录：' + errorMessage(error) };
+  }
+  if (isFile(localAbs)) {
+    try {
+      unlinkSync(localAbs);
+    } catch (error) {
+      return { ok: false, bytes: null, message: '无法覆盖已存在的本地文件：' + errorMessage(error) };
+    }
+  }
+  const recv = runTargeted(ctx, ['file', 'recv', remote, localAbs]);
+  const bytes = isFile(localAbs) ? statSync(localAbs).size : null;
+  const probeFailed = probe.timedOut || probe.spawnError !== null;
+  const remoteMissing = /No such file or directory|not found/i.test(probeText);
+  const recvFailed = recv.timedOut || recv.spawnError !== null || recv.exitCode !== 0;
+  if (!probeFailed && !recvFailed && !remoteMissing && bytes !== null && bytes > 0) {
+    return { ok: true, bytes, message: bytes + ' 字节' };
+  }
+  // 失败：删除 0 字节/旧文件，避免冒充产物（issue #59）
+  try {
+    if (isFile(localAbs)) unlinkSync(localAbs);
+  } catch {
+    // 删不掉不改变结论（仍然是 FAIL）
+  }
+  const message = probeFailed
+    ? '远端存在性探测失败：' + (probe.spawnError ?? 'hdc shell ls -ld 超时')
+    : recvFailed
+      ? 'hdc 失败：' + (recv.spawnError ?? (recv.timedOut ? 'file recv 超时' : 'file recv 退出码 ' + String(recv.exitCode)))
+      : remoteMissing
+        ? '远端不存在：' + remote
+        : '0 字节：' + (bytes === null ? '本地文件未生成' : '本地文件为空');
+  return { ok: false, bytes, message };
+}
+
+// ---------------------------------------------------------------------------
+// 数据库三件套（issue #60）：db-pull / db-assert
+// ---------------------------------------------------------------------------
+
+const DB_ROOT = '/data/app/el2/100/database';
+const DB_BASE_ROOT = '/data/app/el2/100/base';
+
+/** rdb 目录候选：正确层级是 database/<bundle>/entry/rdb（issue #60 实测），其余为兜底。 */
+function rdbCandidates(bundle: string, override: string | null): string[] {
+  if (override !== null) return [override];
+  return [
+    DB_ROOT + '/' + bundle + '/entry/rdb',
+    DB_ROOT + '/' + bundle + '/rdb',
+    DB_BASE_ROOT + '/' + bundle + '/database/rdb',
+  ];
+}
+
+interface RemoteProbe {
+  path: string;
+  exists: boolean;
+  isDir: boolean;
+  text: string;
+}
+
+function probeRemotePath(ctx: Ctx, path: string): RemoteProbe {
+  const result = runTargeted(ctx, ['shell', 'ls -ld ' + path], 10000);
+  const text = outputOf(result);
+  const failed = result.timedOut || result.spawnError !== null;
+  const line = text.split('\n').map((row) => row.trim()).filter((row) => row !== '')[0] ?? '';
+  return { path, exists: !failed && /^[-dlbcps]/.test(line), isDir: /^d/.test(line), text };
+}
+
+interface RemoteListing {
+  ok: boolean;
+  files: string[];
+  message: string;
+}
+
+function listRemoteDir(ctx: Ctx, dir: string): RemoteListing {
+  const result = runTargeted(ctx, ['shell', 'ls -l ' + dir], 30000);
+  const text = outputOf(result);
+  if (result.timedOut || result.spawnError !== null) {
+    return { ok: false, files: [], message: '列远端目录失败：' + (result.spawnError ?? 'ls -l 超时') };
+  }
+  if (/No such file or directory|not found/i.test(text)) {
+    return { ok: false, files: [], message: '远端目录不存在：' + dir };
+  }
+  if (/Permission denied/i.test(text)) {
+    return { ok: false, files: [], message: '远端目录不可读（permission denied）：' + dir + '（需要 root 或可调试应用）' };
+  }
+  const files: string[] = [];
+  for (const row of text.split('\n')) {
+    const trimmed = row.trim();
+    if (!trimmed.startsWith('-')) continue;
+    const parts = trimmed.split(/\s+/);
+    // 文件名取最后一列：兼容 GNU ls 的「月 日 时」与部分版本的「日期 时间」两种字段数
+    const name = parts[parts.length - 1];
+    if (name !== '') files.push(name);
+  }
+  if (files.length === 0) return { ok: false, files: [], message: '远端目录里没有普通文件：' + dir };
+  return { ok: true, files, message: '找到 ' + files.length + ' 个文件' };
+}
+
+interface DbFileReport {
+  name: string;
+  role: 'db' | 'wal' | 'shm';
+  status: 'pulled' | 'absent' | 'failed';
+  bytes: number | null;
+  message: string;
+}
+
+interface DbPullReport {
+  ok: boolean;
+  exitCode: number;
+  mode: 'db-pull';
+  target: string;
+  hdc: string;
+  bundle: string;
+  out: string;
+  remoteDir: string | null;
+  dbName: string | null;
+  probes: Array<{ path: string; exists: boolean; isDir: boolean }>;
+  files: DbFileReport[];
+  notes: string[];
+  logPath: string | null;
+  commands: Array<{ command: string; exitCode: number | null; durationMs: number; timedOut: boolean }>;
+}
+
+function commandsOf(ctx: Ctx): Array<{ command: string; exitCode: number | null; durationMs: number; timedOut: boolean }> {
+  return ctx.commands.map((command) => ({
+    command: command.command,
+    exitCode: command.exitCode,
+    durationMs: command.durationMs,
+    timedOut: command.timedOut,
+  }));
+}
+
+function runDbPull(ctx: Ctx, raw: RawCli, cwd: string): void {
+  const bundle = optional(raw, 'bundle');
+  if (bundle === null) failUsage('--db-pull 需要 --bundle <bundleName>');
+  if (!/^[A-Za-z0-9_.]+$/.test(bundle)) failUsage('--bundle 只允许字母/数字/下划线/点：' + bundle);
+  const outArg = optional(raw, 'out');
+  if (outArg === null) failUsage('--db-pull 需要 --out <dir>');
+  const outAbs = resolve(cwd, outArg);
+  try {
+    mkdirSync(outAbs, { recursive: true });
+  } catch (error) {
+    failUsage('无法创建 --out 目录：' + outArg + '（' + errorMessage(error) + '）');
+  }
+  const dbNameArg = optional(raw, 'db-name');
+  const remoteDirArg = optional(raw, 'remote-dir');
+  const probes: Array<{ path: string; exists: boolean; isDir: boolean }> = [];
+  const notes: string[] = [];
+  const files: DbFileReport[] = [];
+  let remoteDir: string | null = null;
+  let exitCode = EXIT_OK;
+
+  for (const candidate of rdbCandidates(bundle, remoteDirArg)) {
+    const probe = probeRemotePath(ctx, candidate);
+    probes.push({ path: probe.path, exists: probe.exists, isDir: probe.isDir });
+    if (probe.exists && probe.isDir) {
+      remoteDir = candidate;
+      break;
+    }
+  }
+
+  if (remoteDir === null) {
+    exitCode = EXIT_FAIL;
+    notes.push('未找到 rdb 目录：已按顺序探测 ' + probes.length + ' 个候选（见 probes）');
+  } else {
+    const listing = listRemoteDir(ctx, remoteDir);
+    if (!listing.ok) {
+      exitCode = EXIT_FAIL;
+      notes.push(listing.message);
+    } else {
+      const dbCandidates = listing.files.filter((name) => name.endsWith('.db'));
+      let dbName: string | null = null;
+      if (dbNameArg !== null) {
+        if (dbCandidates.indexOf(dbNameArg) < 0) {
+          exitCode = EXIT_FAIL;
+          notes.push('远端目录里没有 --db-name 指定的 ' + dbNameArg + '（实际 *.db：' + (dbCandidates.join(', ') || '无') + '）');
+        } else {
+          dbName = dbNameArg;
+        }
+      } else if (dbCandidates.length === 1) {
+        dbName = dbCandidates[0];
+      } else if (dbCandidates.length === 0) {
+        exitCode = EXIT_FAIL;
+        notes.push('远端目录里没有 *.db 主库');
+      } else {
+        failUsage('远端目录里有多个 *.db（' + dbCandidates.join(', ') + '），请用 --db-name 指定');
+      }
+      if (dbName !== null) {
+        const roles: Array<{ role: 'db' | 'wal' | 'shm'; suffix: string }> = [
+          { role: 'db', suffix: '' },
+          { role: 'wal', suffix: '-wal' },
+          { role: 'shm', suffix: '-shm' },
+        ];
+        for (const item of roles) {
+          const name = dbName + item.suffix;
+          const remoteFile = remoteDir + '/' + name;
+          if (listing.files.indexOf(name) < 0) {
+            files.push({ name, role: item.role, status: 'absent', bytes: null, message: '无 ' + item.suffix });
+            notes.push('无 ' + item.suffix);
+            if (item.role === 'db') exitCode = EXIT_FAIL;
+            continue;
+          }
+          const pulled = pullRemoteFile(ctx, remoteFile, join(outAbs, name));
+          if (pulled.ok) {
+            files.push({ name, role: item.role, status: 'pulled', bytes: pulled.bytes, message: pulled.message });
+          } else {
+            files.push({ name, role: item.role, status: 'failed', bytes: pulled.bytes, message: pulled.message });
+            exitCode = EXIT_FAIL;
+          }
+        }
+      }
+    }
+  }
+
+  const logAbs = resolve(cwd, optional(raw, 'log') ?? join('out', 'logs', 'device-test.log'));
+  const logPath = writeCommandLog(ctx, logAbs);
+  const report: DbPullReport = {
+    ok: exitCode === EXIT_OK,
+    exitCode,
+    mode: 'db-pull',
+    target: ctx.target,
+    hdc: ctx.hdc,
+    bundle,
+    out: outAbs,
+    remoteDir,
+    dbName: files.length === 0 ? null : files[0].name,
+    probes,
+    files,
+    notes,
+    logPath,
+    commands: commandsOf(ctx),
+  };
+  const lines: string[] = [];
+  lines.push('db-pull      ' + (report.ok ? 'PASS' : 'FAIL') + '  bundle=' + bundle + '  out=' + outAbs);
+  for (const probe of probes) {
+    lines.push('  探测       ' + probe.path + (probe.exists ? (probe.isDir ? '  命中' : '  存在但不是目录') : '  不存在'));
+  }
+  for (const file of files) {
+    lines.push('  ' + (file.name + '                              ').slice(0, 26) + file.status + '  ' + file.message);
+  }
+  for (const note of notes) lines.push('  说明       ' + note);
+  lines.push('结果: ' + (report.ok ? 'PASS' : 'FAIL') + '（exit ' + exitCode + '）');
+  if (logPath !== null) lines.push('日志         ' + logPath);
+  emitDbReport(raw, report, cwd, lines);
+  process.exitCode = exitCode;
+}
+
+interface DbAssertReport {
+  ok: boolean;
+  exitCode: number;
+  mode: 'db-assert';
+  out: string;
+  db: string;
+  sql: string;
+  expectMin: number;
+  value: number | null;
+  sqlite3: string;
+  message: string;
+}
+
+function resolveSqlite3(raw: RawCli, cwd: string): string {
+  const explicit = optional(raw, 'sqlite3') ?? (process.env.SQLITE3 ?? '');
+  if (explicit !== '') {
+    const abs = resolve(cwd, explicit);
+    if (!isFile(abs)) failUsage('缺少 sqlite3：--sqlite3 / $SQLITE3 指向的文件不存在：' + explicit);
+    return abs;
+  }
+  const probe = spawnSync('sqlite3', ['-version'], { encoding: 'utf8', timeout: 15000 });
+  if (probe.error !== undefined) {
+    failUsage('缺少 sqlite3：本地未安装或不在 PATH（db-assert 需要本机 sqlite3；用 --sqlite3 指定路径，或先安装 sqlite3）');
+  }
+  if (probe.status !== 0) {
+    failUsage('缺少可用的 sqlite3：sqlite3 -version 退出码 ' + String(probe.status) + '（' + oneLine(String(probe.stderr ?? ''), 120) + '）');
+  }
+  return 'sqlite3';
+}
+
+function runDbAssert(raw: RawCli, cwd: string): void {
+  const outArg = optional(raw, 'out');
+  if (outArg === null) failUsage('--db-assert 需要 --out <dir>（db-pull 的输出目录）');
+  const outAbs = resolve(cwd, outArg);
+  if (!isDirectory(outAbs)) failUsage('--db-assert 的 --out 目录不存在：' + outArg);
+  const sql = optional(raw, 'sql');
+  if (sql === null || sql.trim() === '') failUsage('--db-assert 需要 --sql "<sql>"');
+  const minText = optional(raw, 'expect-min');
+  if (minText === null) failUsage('--db-assert 需要 --expect-min <n>');
+  const expectMin = Number(minText);
+  if (!Number.isInteger(expectMin)) failUsage('--expect-min 必须是整数：' + minText);
+  const dbArg = optional(raw, 'db');
+  const dbNameArg = optional(raw, 'db-name');
+  let dbAbs: string;
+  if (dbArg !== null) {
+    dbAbs = resolve(cwd, dbArg);
+    if (!isFile(dbAbs)) failUsage('--db 文件不存在：' + dbArg);
+  } else {
+    const found = isDirectory(outAbs)
+      ? readdirSync(outAbs).filter((name) => name.endsWith('.db') && isFile(join(outAbs, name)))
+      : [];
+    let name: string | null = null;
+    if (dbNameArg !== null) {
+      if (found.indexOf(dbNameArg) < 0) failUsage('--out 目录里没有 --db-name 指定的 ' + dbNameArg);
+      name = dbNameArg;
+    } else if (found.length === 1) {
+      name = found[0];
+    } else if (found.length === 0) {
+      failUsage('--out 目录里没有 *.db（先用 --db-pull 拉取）：' + outAbs);
+    } else {
+      failUsage('--out 目录里有多个 *.db（' + found.join(', ') + '），请用 --db-name 指定');
+    }
+    dbAbs = join(outAbs, name as string);
+  }
+  const sqlite = resolveSqlite3(raw, cwd);
+  const timeoutMsValue = parseTimeout(raw);
+  const timeoutMs = timeoutMsValue === 0 ? undefined : timeoutMsValue;
+  const runOnce = (args: string[]): ReturnType<typeof spawnSync> =>
+    spawnSync(sqlite, args, { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 });
+  let result = runOnce(['-readonly', '-batch', '-noheader', dbAbs, sql]);
+  if (result.error !== undefined) {
+    failUsage('缺少 sqlite3（' + sqlite + '）：' + errorMessage(result.error));
+  }
+  if (result.status !== 0 && /unknown option|unrecognized option/i.test(String(result.stderr ?? ''))) {
+    result = runOnce(['-batch', '-noheader', dbAbs, sql]);
+  }
+  let exitCode = EXIT_OK;
+  let value: number | null = null;
+  let message = '';
+  if (result.status !== 0) {
+    exitCode = EXIT_FAIL;
+    message = 'SQL 执行失败（sqlite3 退出码 ' + String(result.status) + '）：' + oneLine(String(result.stderr ?? ''), 160);
+  } else {
+    const first = String(result.stdout ?? '').split('\n').map((row) => row.trim()).filter((row) => row !== '')[0] ?? '';
+    if (!/^-?\d+$/.test(first)) {
+      exitCode = EXIT_FAIL;
+      message = 'SQL 未返回整数（实际输出：' + (first === '' ? '空' : oneLine(first, 80)) + '）';
+    } else {
+      value = Number(first);
+      if (value >= expectMin) {
+        message = '断言通过：' + value + ' >= ' + expectMin;
+      } else {
+        exitCode = EXIT_FAIL;
+        message = '断言失败：' + value + ' < ' + expectMin;
+      }
+    }
+  }
+  const report: DbAssertReport = {
+    ok: exitCode === EXIT_OK,
+    exitCode,
+    mode: 'db-assert',
+    out: outAbs,
+    db: dbAbs,
+    sql,
+    expectMin,
+    value,
+    sqlite3: sqlite,
+    message,
+  };
+  const lines = [
+    'db-assert    ' + (report.ok ? 'PASS' : 'FAIL') + '  ' + dbAbs,
+    '  sql        ' + oneLine(sql, 120),
+    '  value      ' + (value === null ? '（无）' : String(value)) + '   期望 >= ' + expectMin,
+    '  说明       ' + message,
+    '结果: ' + (report.ok ? 'PASS' : 'FAIL') + '（exit ' + exitCode + '）',
+  ];
+  emitDbReport(raw, report, cwd, lines);
+  process.exitCode = exitCode;
+}
+
+function emitDbReport(raw: RawCli, report: unknown, cwd: string, lines: string[]): void {
+  const json = JSON.stringify(report, null, 2);
+  const reportArg = optional(raw, 'report');
+  if (reportArg !== null) {
+    const reportAbs = resolve(cwd, reportArg);
+    mkdirSync(dirname(reportAbs), { recursive: true });
+    writeFileSync(reportAbs, json + '\n', 'utf8');
+  }
+  if (raw.json === true) {
+    console.log(json);
+    return;
+  }
+  for (const line of lines) console.log(line);
+}
+
+// ---------------------------------------------------------------------------
 // 报告与输出
+// ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
 
 interface DeviceTestReport {
@@ -811,6 +1196,13 @@ function main(): void {
     process.exit(EXIT_OK);
   }
   const cwd = process.cwd();
+  const dbAssert = raw['db-assert'] === true;
+  const dbPull = raw['db-pull'] === true;
+  if (dbAssert && dbPull) failUsage('--db-pull 与 --db-assert 不能同时使用');
+  if (dbAssert) {
+    runDbAssert(raw, cwd);
+    return;
+  }
   const checkOnly = raw.check === true;
 
   const target = optional(raw, 'target');
@@ -837,6 +1229,10 @@ function main(): void {
   const hdc = resolveHdcPath(raw, cwd);
 
   const ctx: Ctx = { cwd, target, hdc, timeoutMs, commands: [] };
+  if (dbPull) {
+    runDbPull(ctx, raw, cwd);
+    return;
+  }
   const check = checkDevice(ctx);
   const install = skippedInstall();
   const launch = skippedLaunch();
