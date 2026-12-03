@@ -17,14 +17,9 @@ import { Md3Loading, Md3LoadingMode } from '../components/Loading';
 @Component
 struct KitDemo {
   @StorageProp('md3.revision') kitThemeRevision: number = 0;
-  @State busy: boolean = false;
   @State selectedItem: number = 0;
   private items: string[] = ['语音记录 · 12:40', '离线缓存已更新', '发现 3 个待合并条目'];
   private subtitles: string[] = ['已转写 1 分 12 秒', '共 24 MB，可离线使用', '点按合并为一个条目'];
-
-  private toggleTheme(): void {
-    AppTheme.setMode(AppTheme.isDark ? Md3ThemeMode.Light : Md3ThemeMode.Dark);
-  }
 
   @Builder
   sectionTitle(text: string) {
@@ -41,7 +36,9 @@ struct KitDemo {
       label: AppTheme.isDark ? 'Light' : 'Dark',
       variant: Md3ButtonVariant.Text,
       onTap: () => {
-        this.toggleTheme();
+        // 真机踩坑：@Builder 内 this 绑定不可靠（曾因 this.toggleTheme undefined 抛 TypeError 崩溃），
+        // 这里只调模块级静态方法，不碰 this 成员。
+        AppTheme.setMode(AppTheme.isDark ? Md3ThemeMode.Light : Md3ThemeMode.Dark);
       }
     })
   }
@@ -62,7 +59,9 @@ struct KitDemo {
         label: '查看明细',
         variant: Md3ButtonVariant.Tonal,
         onTap: () => {
-          this.busy = !this.busy;
+          // 同样不写 this：@Builder 内用 AppStorage 模块级 API 表达「点过」
+          const opened: boolean = AppStorage.get<boolean>('demo.detailOpen') ?? false;
+          AppStorage.setOrCreate<boolean>('demo.detailOpen', !opened);
         }
       })
     }

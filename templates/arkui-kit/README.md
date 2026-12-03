@@ -220,6 +220,8 @@ templates/arkui-kit/
 2. **无业务耦合**：组件只接收值 + 回调，不 import 数据层、不读写全局状态、不发网络请求；业务文案一律由调用方传入。
 3. **四态齐全**：每个交互组件必须覆盖 normal / pressed / disabled + 一个自身状态（loading 或 selected），并在 §6 的四态矩阵里登记；缺态视为未完成。
 
+**补充（2026-12-03 真机踩坑）**：`@Builder` 方法体内的 `this` 绑定不可靠——**不要在里面调用成员方法**（`this.toggleTheme()` 实测解析成 `undefined`，点击即抛 `TypeError` 把进程带崩），也不要写 `this.field = …`。要改状态就把动作内联成模块级调用（`AppTheme.setMode` / `AppStorage.setOrCreate`），或把回调作为参数传进 `@Builder`；成员字段只读可以照常用。
+
 ## 9 编译验证与剩余风险（DevEco SDK 26.0.0 实测）
 
 实测命令（在骨架工程的 `entry/src/main/ets/` 放入 `theme/`、`components/`、`pages/Index.ets` 后）：
@@ -236,6 +238,7 @@ hvigorw --mode module -p product=default -p buildMode=debug assembleHap --no-dae
 | 自定义组件上挂 `.onTouch/.onClick` 的状态写法 | Button/Card/ListItem | 用「根容器承接触摸 + `getUIContext().animateTo` 改 `@State`」而非 `stateStyles`，避免不同 API 版本对自定义组件 `stateStyles` 支持差异（已实测通过） |
 | ~~三元表达式里的对象字面量~~（已实测通过） | Button/Card/TopBar | SDK 26 下 `.border(cond ? {width,color} : {width,color})` 按 `BorderOptions` 上下文推断通过，无需拆写 |
 | ~~`.shadow()` 传自定义接口对象~~（已实测通过） | Card/TopBar | 按字段展开 `{radius,color,offsetY}` 后由 `ShadowOptions` 上下文推断，SDK 26 编译通过 |
+| ~~`@Builder` 内调用成员方法~~（已修复，真机验证） | demo/Loading | `this.toggleTheme()` 在 @Builder 里解析成 undefined → 点击 Dark 抛 TypeError；改为内联模块级调用，`Loading` 的 `this.rowWidth(index)` 改成字段数组下标 |
 | prop 名与 ArkUI 内置属性同名 | 全部组件 | `enabled` 会被识别为 `(value:boolean)=>CommonAttribute`、`onClick` 与 `CustomComponent` 内置事件同名，实测直接编译失败；组件 prop 必须避开内置属性名（已改 `isEnabled` / `onItemTap`） |
 | `animateTo` 的 `playMode` / `iterations` | Loading | API 12 均支持；若目标工程最低 API < 11，需退化为单次动画 |
 | `strokeDashArray` 数值数组 | Loading | `Circle` 形状属性；若某版本不支持，改为两个 `Path` 或纯 `LoadingProgress` |

@@ -24,6 +24,8 @@ export struct Md3Loading {
   @State shimmer: number = 0.45;
 
   private skeletonRows: number[] = [0, 1, 2, 3];
+  /** 骨架行宽：用字段数组而不是成员方法（@Builder 里 this.method() 在真机会丢 this）。 */
+  private skeletonWidths: string[] = ['72%', '94%', '86%', '58%'];
 
   aboutToAppear(): void {
     if (!this.isEnabled || AppTheme.reduceMotion) {
@@ -54,19 +56,6 @@ export struct Md3Loading {
     });
   }
 
-  private rowWidth(index: number): string {
-    if (index === 0) {
-      return '72%';
-    }
-    if (index === 1) {
-      return '94%';
-    }
-    if (index === 2) {
-      return '86%';
-    }
-    return '58%';
-  }
-
   @Builder
   spinnerBox() {
     Stack() {
@@ -93,7 +82,7 @@ export struct Md3Loading {
       ForEach(this.skeletonRows, (index: number) => {
         Row() {
           Rect()
-            .width(this.rowWidth(index))
+            .width(this.skeletonWidths[index])
             .height(AppTheme.spacing.md)
             .radius(AppTheme.radius.sm)
             .fill(AppTheme.color.surfaceVariant)
