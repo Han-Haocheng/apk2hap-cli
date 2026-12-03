@@ -34,7 +34,7 @@ export struct Md3ListItem {
   }
 
   private titleColor(): string {
-    return this.isEnabled ? AppTheme.color.onSurface : AppTheme.color.onSurfaceVariant;
+    return this.isEnabled ? this.colors().onSurface : this.colors().onSurfaceVariant;
   }
 
   private pressIn(): void {

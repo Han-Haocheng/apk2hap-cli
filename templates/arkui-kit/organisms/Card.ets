@@ -38,12 +38,12 @@ export struct Md3Card {
 
   private container(): string {
     if (this.selected) {
-      return AppTheme.color.secondaryContainer;
+      return this.colors().secondaryContainer;
     }
     if (this.variant === Md3CardVariant.Outlined) {
-      return AppTheme.color.transparent;
+      return this.colors().transparent;
     }
-    return AppTheme.color.surfaceContainer;
+    return this.colors().surfaceContainer;
   }
 
   private materialOn(): boolean {

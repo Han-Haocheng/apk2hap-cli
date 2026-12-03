@@ -11,22 +11,21 @@
 
 ```text
 templates/arkui-kit/
-  tokens/md3.tokens.json      # 唯一数值源：颜色/圆角/间距/字号/阴影/动效
+  tokens/md3.tokens.json      # 唯一数值源：颜色/圆角/间距/字号/阴影/动效/材质
   theme/AppTheme.ets          # token 的只读 ArkTS 映射 + 主题切换（light/dark/system）
-  components/Button.ets       # Md3Button    filled/tonal/text/outlined + loading/disabled
-  components/Card.ets         # Md3Card      filled/elevated/outlined + selected
-  components/ListItem.ets     # Md3ListItem  标题/副标题/尾部/箭头/分隔线/点击
-  components/TopBar.ets       # Md3TopBar    标题 + 返回 + 动作位（@BuilderParam）
-  components/EmptyState.ets   # Md3EmptyState 空状态 + 可选动作
-  components/Loading.ets      # Md3Loading   spinner / skeleton / inline
-  demo/KitDemo.ets            # 六组件一屏的视觉对照页（快照基准）
+  theme/AppMaterial.ets       # HarmonyOS 7 系统材质与光感封装
+  atoms/                      # 原子（7）：Button/Text/Icon/Badge/Divider/Spinner/SkeletonBar
+  molecules/                  # 分子（6）：ListItem/EmptyState/SearchField/CardHeader/FormField/SegmentedControl
+  organisms/                  # 有机体（6）：TopBar/Card/SectionList/Tabs/BottomSheet/Dialog
+  demo/KitDemo.ets            # 三节展示页：ATOMS / MOLECULES / ORGANISMS（快照基准）
+  ATOMIC.md                   # 分层定义、依赖方向、组件表与波次计划
   README.md                   # 本文件
 ```
 
 ## 2 接入步骤
 
-1. **复制**：把 `tokens/`、`theme/`、`components/` 三个目录整体拷到工程的 `entry/src/main/ets/kit/`（保持相对层级，组件里的 `../theme/AppTheme` 才不会断）。
-2. **依赖主题**：页面/组件里 `import { AppTheme, Md3ThemeMode } from '../kit/theme/AppTheme';`，颜色圆角字号一律取 `AppTheme.*`，不要写回字面量。
+1. **复制**：把 `tokens/`、`theme/`、`atoms/`、`molecules/`、`organisms/` 五个目录整体拷到工程的 `entry/src/main/ets/kit/`（保持相对层级，组件里的 `../theme/AppTheme` 才不会断）。
+2. **依赖主题**：页面/组件里 `import { AppTheme, Md3ThemeMode } from '../kit/theme/AppTheme';`，颜色圆角字号一律取 `AppTheme.*`，不要写回字面量。组件按层 import：`../kit/atoms/Button`、`../kit/molecules/ListItem`、`../kit/organisms/Card`；反向 import 会被守卫测试判红。
 3. **切换主题**（只改一处）：
    ```ts
    AppTheme.setMode(Md3ThemeMode.Light);   // 或 Dark / System

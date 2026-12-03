@@ -35,25 +35,25 @@ export struct Md3Button {
 
   private container(): string {
     if (this.variant === Md3ButtonVariant.Filled) {
-      return AppTheme.color.primary;
+      return this.colors().primary;
     }
     if (this.variant === Md3ButtonVariant.Tonal) {
-      return AppTheme.color.secondaryContainer;
+      return this.colors().secondaryContainer;
     }
-    return AppTheme.color.transparent;
+    return this.colors().transparent;
   }
 
   private foreground(): string {
     if (this.variant === Md3ButtonVariant.Filled && this.isEnabled) {
-      return AppTheme.color.onPrimary;
+      return this.colors().onPrimary;
     }
     if (this.variant === Md3ButtonVariant.Tonal && this.isEnabled) {
-      return AppTheme.color.onSecondaryContainer;
+      return this.colors().onSecondaryContainer;
     }
     if (this.variant === Md3ButtonVariant.Text && !this.isEnabled) {
-      return AppTheme.color.onSurfaceVariant;
+      return this.colors().onSurfaceVariant;
     }
-    return this.isEnabled ? AppTheme.color.primary : AppTheme.color.onSurfaceVariant;
+    return this.isEnabled ? this.colors().primary : this.colors().onSurfaceVariant;
   }
 
   private showBorder(): boolean {

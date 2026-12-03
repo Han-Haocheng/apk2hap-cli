@@ -5,7 +5,7 @@
  * 约定：颜色、字号、间距、圆角全部取自 AppTheme。
  */
 import { AppTheme, Md3ColorScheme } from '../theme/AppTheme';
-import { Md3Button, Md3ButtonVariant } from './Button';
+import { Md3Button, Md3ButtonVariant } from '../atoms/Button';
 import { AppMaterial, MaterialRole } from '../theme/AppMaterial';
 
 @Component
