@@ -13,20 +13,20 @@ export struct Md3ListItem {
   @Prop trailing: string = '';
   @Prop showChevron: boolean = true;
   @Prop showDivider: boolean = true;
-  @Prop enabled: boolean = true;
+  @Prop isEnabled: boolean = true;
   @Prop selected: boolean = false;
 
-  onClick: () => void = () => {};
+  onItemTap: () => void = () => {};
 
   @StorageProp('md3.revision') kitThemeRevision: number = 0;
   @State pressed: boolean = false;
 
   private titleColor(): string {
-    return this.enabled ? AppTheme.color.onSurface : AppTheme.color.onSurfaceVariant;
+    return this.isEnabled ? AppTheme.color.onSurface : AppTheme.color.onSurfaceVariant;
   }
 
   private pressIn(): void {
-    animateTo({
+    this.getUIContext().animateTo({
       duration: AppTheme.motionDuration(AppTheme.motion.instant),
       curve: AppTheme.motion.curves.standard
     }, () => {
@@ -35,7 +35,7 @@ export struct Md3ListItem {
   }
 
   private pressOut(): void {
-    animateTo({
+    this.getUIContext().animateTo({
       duration: AppTheme.motionDuration(AppTheme.motion.instant),
       curve: AppTheme.motion.curves.decelerate
     }, () => {
@@ -91,7 +91,7 @@ export struct Md3ListItem {
         ? AppTheme.color.secondaryContainer
         : (this.pressed ? AppTheme.color.surfaceVariant : AppTheme.color.transparent))
       .onTouch((event: TouchEvent) => {
-        if (!this.enabled) {
+        if (!this.isEnabled) {
           return;
         }
         if (event.type === TouchType.Down) {
@@ -101,8 +101,8 @@ export struct Md3ListItem {
         }
       })
       .onClick(() => {
-        if (this.enabled) {
-          this.onClick();
+        if (this.isEnabled) {
+          this.onItemTap();
         }
       })
 
@@ -114,6 +114,6 @@ export struct Md3ListItem {
       }
     }
     .width('100%')
-    .opacity(this.enabled ? 1 : 0.5)
+    .opacity(this.isEnabled ? 1 : 0.5)
   }
 }

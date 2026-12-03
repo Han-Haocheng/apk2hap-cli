@@ -26,7 +26,8 @@ struct KitDemo {
     AppTheme.setMode(AppTheme.isDark ? Md3ThemeMode.Light : Md3ThemeMode.Dark);
   }
 
-  private sectionTitle(text: string): void {
+  @Builder
+  sectionTitle(text: string) {
     Text(text)
       .fontSize(AppTheme.typography.labelSmall.size)
       .lineHeight(AppTheme.typography.labelSmall.lineHeight)
@@ -91,7 +92,7 @@ struct KitDemo {
           }
           .width('100%')
           Md3Button({ label: 'Loading', variant: Md3ButtonVariant.Filled, loading: true, fullWidth: true })
-          Md3Button({ label: 'Disabled', variant: Md3ButtonVariant.Filled, enabled: false, fullWidth: true })
+          Md3Button({ label: 'Disabled', variant: Md3ButtonVariant.Filled, isEnabled: false, fullWidth: true })
 
           this.sectionTitle('CARD')
           Md3Card({
@@ -109,7 +110,7 @@ struct KitDemo {
                 subtitle: this.subtitles[index],
                 trailing: '1 项',
                 selected: this.selectedItem === index,
-                onClick: () => {
+                onItemTap: () => {
                   this.selectedItem = index;
                 }
               })

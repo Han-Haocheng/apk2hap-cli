@@ -17,7 +17,7 @@ export enum Md3LoadingMode {
 export struct Md3Loading {
   @Prop mode: Md3LoadingMode = Md3LoadingMode.Spinner;
   @Prop label: string = '';
-  @Prop enabled: boolean = true;
+  @Prop isEnabled: boolean = true;
 
   @StorageProp('md3.revision') kitThemeRevision: number = 0;
   @State angle: number = 0;
@@ -26,7 +26,7 @@ export struct Md3Loading {
   private skeletonRows: number[] = [0, 1, 2, 3];
 
   aboutToAppear(): void {
-    if (!this.enabled || AppTheme.reduceMotion) {
+    if (!this.isEnabled || AppTheme.reduceMotion) {
       return;
     }
     this.startSpin();
@@ -34,7 +34,7 @@ export struct Md3Loading {
   }
 
   private startSpin(): void {
-    animateTo({
+    this.getUIContext().animateTo({
       duration: AppTheme.motionDuration(AppTheme.motion.medium * 3),
       curve: Curve.Linear,
       iterations: -1
@@ -44,7 +44,7 @@ export struct Md3Loading {
   }
 
   private startShimmer(): void {
-    animateTo({
+    this.getUIContext().animateTo({
       duration: AppTheme.motionDuration(AppTheme.motion.medium * 4),
       curve: AppTheme.motion.curves.standard,
       iterations: -1,
@@ -113,7 +113,7 @@ export struct Md3Loading {
         LoadingProgress()
           .width(AppTheme.spacing.lg)
           .height(AppTheme.spacing.lg)
-          .color(this.enabled ? AppTheme.color.primary : AppTheme.color.onSurfaceVariant)
+          .color(this.isEnabled ? AppTheme.color.primary : AppTheme.color.onSurfaceVariant)
       } else {
         this.spinnerBox()
       }
@@ -127,6 +127,6 @@ export struct Md3Loading {
     .width('100%')
     .alignItems(HorizontalAlign.Center)
     .justifyContent(FlexAlign.Center)
-    .opacity(this.enabled ? 1 : 0.5)
+    .opacity(this.isEnabled ? 1 : 0.5)
   }
 }

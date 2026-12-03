@@ -18,7 +18,7 @@ export enum Md3ButtonVariant {
 export struct Md3Button {
   @Prop label: string = '';
   @Prop variant: Md3ButtonVariant = Md3ButtonVariant.Filled;
-  @Prop enabled: boolean = true;
+  @Prop isEnabled: boolean = true;
   @Prop loading: boolean = false;
   @Prop fullWidth: boolean = false;
   /** 事件一律走回调，不在组件里做业务。 */
@@ -39,16 +39,16 @@ export struct Md3Button {
   }
 
   private foreground(): string {
-    if (this.variant === Md3ButtonVariant.Filled && this.enabled) {
+    if (this.variant === Md3ButtonVariant.Filled && this.isEnabled) {
       return AppTheme.color.onPrimary;
     }
-    if (this.variant === Md3ButtonVariant.Tonal && this.enabled) {
+    if (this.variant === Md3ButtonVariant.Tonal && this.isEnabled) {
       return AppTheme.color.onSecondaryContainer;
     }
-    if (this.variant === Md3ButtonVariant.Text && !this.enabled) {
+    if (this.variant === Md3ButtonVariant.Text && !this.isEnabled) {
       return AppTheme.color.onSurfaceVariant;
     }
-    return this.enabled ? AppTheme.color.primary : AppTheme.color.onSurfaceVariant;
+    return this.isEnabled ? AppTheme.color.primary : AppTheme.color.onSurfaceVariant;
   }
 
   private showBorder(): boolean {
@@ -56,11 +56,11 @@ export struct Md3Button {
   }
 
   private interactive(): boolean {
-    return this.enabled && !this.loading;
+    return this.isEnabled && !this.loading;
   }
 
   private pressIn(): void {
-    animateTo({
+    this.getUIContext().animateTo({
       duration: AppTheme.motionDuration(AppTheme.motion.instant),
       curve: AppTheme.motion.curves.standard
     }, () => {
@@ -69,7 +69,7 @@ export struct Md3Button {
   }
 
   private pressOut(): void {
-    animateTo({
+    this.getUIContext().animateTo({
       duration: AppTheme.motionDuration(AppTheme.motion.instant),
       curve: AppTheme.motion.curves.decelerate
     }, () => {
@@ -107,7 +107,7 @@ export struct Md3Button {
     .border(this.showBorder()
       ? { width: 1, color: AppTheme.color.outline }
       : { width: 0, color: AppTheme.color.transparent })
-    .opacity(this.enabled ? (this.pressed ? 0.88 : 1) : 0.5)
+    .opacity(this.isEnabled ? (this.pressed ? 0.88 : 1) : 0.5)
     .scale(this.pressed && this.interactive() ? { x: 0.98, y: 0.98 } : { x: 1, y: 1 })
     .onTouch((event: TouchEvent) => {
       if (!this.interactive()) {

@@ -14,7 +14,7 @@ export struct Md3EmptyState {
   @Prop iconText: string = '◌';
   @Prop actionLabel: string = '';
   @Prop compact: boolean = false;
-  @Prop enabled: boolean = true;
+  @Prop isEnabled: boolean = true;
 
   onAction: () => void = () => {};
 
@@ -48,7 +48,7 @@ export struct Md3EmptyState {
         Md3Button({
           label: this.actionLabel,
           variant: Md3ButtonVariant.Tonal,
-          enabled: this.enabled,
+          isEnabled: this.isEnabled,
           onTap: () => {
             this.onAction();
           }
@@ -64,6 +64,6 @@ export struct Md3EmptyState {
     })
     .alignItems(HorizontalAlign.Center)
     .justifyContent(FlexAlign.Center)
-    .opacity(this.enabled ? 1 : 0.6)
+    .opacity(this.isEnabled ? 1 : 0.6)
   }
 }

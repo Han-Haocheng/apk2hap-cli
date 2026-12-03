@@ -15,7 +15,7 @@ export enum Md3CardVariant {
 @Component
 export struct Md3Card {
   @Prop variant: Md3CardVariant = Md3CardVariant.Filled;
-  @Prop enabled: boolean = true;
+  @Prop isEnabled: boolean = true;
   @Prop selected: boolean = false;
   @BuilderParam content: () => void = this.emptyContent;
 
@@ -39,7 +39,7 @@ export struct Md3Card {
   }
 
   private pressIn(): void {
-    animateTo({
+    this.getUIContext().animateTo({
       duration: AppTheme.motionDuration(AppTheme.motion.short),
       curve: AppTheme.motion.curves.standard
     }, () => {
@@ -48,7 +48,7 @@ export struct Md3Card {
   }
 
   private pressOut(): void {
-    animateTo({
+    this.getUIContext().animateTo({
       duration: AppTheme.motionDuration(AppTheme.motion.short),
       curve: AppTheme.motion.curves.decelerate
     }, () => {
@@ -79,10 +79,10 @@ export struct Md3Card {
         color: AppTheme.color.transparent,
         offsetY: AppTheme.elevation.level1.offsetY
       })
-    .opacity(this.enabled ? 1 : 0.5)
+    .opacity(this.isEnabled ? 1 : 0.5)
     .scale(this.pressed ? { x: 0.99, y: 0.99 } : { x: 1, y: 1 })
     .onTouch((event: TouchEvent) => {
-      if (!this.enabled) {
+      if (!this.isEnabled) {
         return;
       }
       if (event.type === TouchType.Down) {
@@ -92,7 +92,7 @@ export struct Md3Card {
       }
     })
     .onClick(() => {
-      if (this.enabled) {
+      if (this.isEnabled) {
         this.onTap();
       }
     })

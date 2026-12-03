@@ -130,7 +130,7 @@ templates/arkui-kit/
 
 ## 5 组件 API
 
-所有组件：props 带默认值、事件用回调（`onTap/onClick/onBack/onAction`）、不出现字面量颜色/圆角/字号。
+所有组件：props 带默认值、事件用回调（`onTap/onItemTap/onBack/onAction`）、不出现字面量颜色/圆角/字号。
 
 ### 5.1 Md3Button（`components/Button.ets`）
 
@@ -138,7 +138,7 @@ templates/arkui-kit/
 |---|---|---|---|
 | `label` | string | `''` | 按钮文字 |
 | `variant` | Md3ButtonVariant | Filled | Filled / Tonal / Outlined / Text |
-| `enabled` | boolean | true | 禁用态（半透明、不响应） |
+| `isEnabled` | boolean | true | 禁用态（半透明、不响应） |
 | `loading` | boolean | false | 加载态（左侧转圈、不响应点击） |
 | `fullWidth` | boolean | false | 撑满父宽（minWidth 100%） |
 | `onTap` | `() => void` | 空回调 | 点击回调（禁用/加载时不触发） |
@@ -148,7 +148,7 @@ templates/arkui-kit/
 | prop | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `variant` | Md3CardVariant | Filled | Filled / Elevated / Outlined |
-| `enabled` | boolean | true | 禁用态 |
+| `isEnabled` | boolean | true | 禁用态 |
 | `selected` | boolean | false | 选中态（secondaryContainer 底） |
 | `content` | `@BuilderParam` | 空 | 卡片内容 |
 | `onTap` | `() => void` | 空回调 | 点击回调 |
@@ -161,8 +161,8 @@ templates/arkui-kit/
 | `trailing` | string | `''` | 尾部文字 |
 | `showChevron` | boolean | true | 是否显示右侧箭头 |
 | `showDivider` | boolean | true | 底部是否画分隔线 |
-| `enabled` / `selected` | boolean | true / false | 禁用态 / 选中态 |
-| `onClick` | `() => void` | 空回调 | 点击回调 |
+| `isEnabled` / `selected` | boolean | true / false | 禁用态 / 选中态 |
+| `onItemTap` | `() => void` | 空回调 | 点击回调 |
 
 ### 5.4 Md3TopBar（`components/TopBar.ets`）
 
@@ -184,7 +184,7 @@ templates/arkui-kit/
 | `iconText` | string | `'◌'` | 图形字（生产可替换为 SymbolGlyph） |
 | `actionLabel` | string | `''` | 有值时显示 Tonal 按钮 |
 | `compact` | boolean | false | 紧凑内边距 |
-| `enabled` | boolean | true | 禁用态（整体变淡） |
+| `isEnabled` | boolean | true | 禁用态（整体变淡） |
 | `onAction` | `() => void` | 空回调 | 动作按钮回调 |
 
 ### 5.6 Md3Loading（`components/Loading.ets`）
@@ -193,23 +193,23 @@ templates/arkui-kit/
 |---|---|---|---|
 | `mode` | Md3LoadingMode | Spinner | Spinner / Skeleton / Inline |
 | `label` | string | `''` | 图下说明文字 |
-| `enabled` | boolean | true | 禁用态（变淡、不启动动画） |
+| `isEnabled` | boolean | true | 禁用态（变淡、不启动动画） |
 
 ## 6 四态矩阵
 
 | 组件 | normal | pressed | disabled | 第四态 |
 |---|---|---|---|---|
-| Md3Button | 默认 | 按压缩放 0.98 + 透明度 | `enabled:false`（0.5） | `loading:true`（转圈、不响应） |
-| Md3Card | 默认 | 按压 0.99 缩放 | `enabled:false` | `selected:true`（secondaryContainer 底） |
-| Md3ListItem | 默认 | 底色 surfaceVariant | `enabled:false` | `selected:true`（与 pressed 同底但常驻） |
+| Md3Button | 默认 | 按压缩放 0.98 + 透明度 | `isEnabled:false`（0.5） | `loading:true`（转圈、不响应） |
+| Md3Card | 默认 | 按压 0.99 缩放 | `isEnabled:false` | `selected:true`（secondaryContainer 底） |
+| Md3ListItem | 默认 | 底色 surfaceVariant | `isEnabled:false` | `selected:true`（与 pressed 同底但常驻） |
 | Md3TopBar | 默认 | 返回健按下 | `backEnabled:false`（返回变淡） | `elevated:true`（level2 阴影） |
-| Md3EmptyState | 默认 | —（无交互） | `enabled:false` | `compact:true` / `actionLabel` 非空 |
-| Md3Loading | spinner | — | `enabled:false` | skeleton / inline |
+| Md3EmptyState | 默认 | —（无交互） | `isEnabled:false` | `compact:true` / `actionLabel` 非空 |
+| Md3Loading | spinner | — | `isEnabled:false` | skeleton / inline |
 
 ## 7 动效与「减少动效」
 
-- 按压反馈：`animateTo` + `AppTheme.motionDuration(...)`，时长取 `instant/short`，曲线取 `motion.curves`。
-- Loading：spinner 旋转用 `animateTo({iterations:-1, curve: Curve.Linear})`，周期 `motion.medium * 3`；骨架屏呼吸用 `playMode: PlayMode.Alternate`，周期 `motion.medium * 4`。两者都不写死毫秒字面量。
+- 按压反馈：`this.getUIContext().animateTo(...)` + `AppTheme.motionDuration(...)`，时长取 `instant/short`，曲线取 `motion.curves`（全局 `animateTo` 在 SDK 26 已标弃用，用 `UIContext` 版本，避免每条按压多一条 WARN）。
+- Loading：spinner 旋转用 `this.getUIContext().animateTo({iterations:-1, curve: Curve.Linear})`，周期 `motion.medium * 3`；骨架屏呼吸用 `playMode: PlayMode.Alternate`，周期 `motion.medium * 4`。两者都不写死毫秒字面量。
 - **减少动效**：本批实现为「宿主可注入的开关」`AppTheme.setReduceMotion(true)`，打开后 `motionDuration()` 一律返回 0，组件跳过动画启动（见 `Loading.aboutToAppear` 的提前返回）。
   - **未接系统开关的原因（降级说明）**：API 12 的公共 ArkTS 面没有可靠的「移除动画/动画缩放」读取接口（`@ohos.accessibility` 提供的是屏幕朗读等能力，不含动画缩放；`@ohos.settings` 的动画缩放键非公开契约）。因此在「按系统开关」这一步降级为显式开关 + 常量 0，等平台给出稳定 API 后再补读取；接法在 `AppTheme.setReduceMotion` 一处。
   - 降级后行为：无缩放、无旋转、无呼吸，但状态切换立即生效，视觉层级不变。
@@ -220,14 +220,23 @@ templates/arkui-kit/
 2. **无业务耦合**：组件只接收值 + 回调，不 import 数据层、不读写全局状态、不发网络请求；业务文案一律由调用方传入。
 3. **四态齐全**：每个交互组件必须覆盖 normal / pressed / disabled + 一个自身状态（loading 或 selected），并在 §6 的四态矩阵里登记；缺态视为未完成。
 
-## 9 编译风险点（本批无法在本地跑 hvigor，单独列出）
+## 9 编译验证与剩余风险（DevEco SDK 26.0.0 实测）
+
+实测命令（在骨架工程的 `entry/src/main/ets/` 放入 `theme/`、`components/`、`pages/Index.ets` 后）：
+
+```bash
+hvigorw --mode module -p product=default -p buildMode=debug assembleHap --no-daemon
+```
+
+结果：`BUILD SUCCESSFUL`、`ArkTS:ERROR` 0 条、`ArkTS:WARN` 1 条（来自骨架自带 `EntryAbility.ets`，与模板无关）。修复前基线为 `COMPILE RESULT:FAIL {ERROR:13 WARN:9}`；编译器只在失败时打印 `COMPILE RESULT` 汇总行，成功时以 `BUILD SUCCESSFUL` + 0 条 `ArkTS:ERROR` 为准。
 
 | 风险 | 位置 | 说明与规避 |
 |---|---|---|
 | `@StorageProp` 订阅键是字面量 | 六个组件 | 装饰器只接受字符串字面量，键 `'md3.revision'` 在组件里重复出现；改键要同时改 `AppTheme.revisionKey` 与全部组件 |
-| 自定义组件上挂 `.onTouch/.onClick` 的状态写法 | Button/Card/ListItem | 用「根容器承接触摸 + `animateTo` 改 `@State`」而非 `stateStyles`，避免不同 API 版本对自定义组件 `stateStyles` 支持差异 |
-| 三元表达式里的对象字面量 | Button/Card/TopBar | `.border(cond ? {width,color} : {width,color})` 依赖 SDK 参数（`BorderOptions`）的上下文类型推断；若报 `arkts-no-untyped-obj-literals`，把两个分支拆成两个 `if` 分别挂属性 |
-| `.shadow()` 传自定义接口对象 | Card/TopBar | 直接按字段展开 `{radius,color,offsetY}`，让 SDK 的 `ShadowOptions` 做上下文推断，避免跨接口结构化赋值的严格性差异 |
+| 自定义组件上挂 `.onTouch/.onClick` 的状态写法 | Button/Card/ListItem | 用「根容器承接触摸 + `getUIContext().animateTo` 改 `@State`」而非 `stateStyles`，避免不同 API 版本对自定义组件 `stateStyles` 支持差异（已实测通过） |
+| ~~三元表达式里的对象字面量~~（已实测通过） | Button/Card/TopBar | SDK 26 下 `.border(cond ? {width,color} : {width,color})` 按 `BorderOptions` 上下文推断通过，无需拆写 |
+| ~~`.shadow()` 传自定义接口对象~~（已实测通过） | Card/TopBar | 按字段展开 `{radius,color,offsetY}` 后由 `ShadowOptions` 上下文推断，SDK 26 编译通过 |
+| prop 名与 ArkUI 内置属性同名 | 全部组件 | `enabled` 会被识别为 `(value:boolean)=>CommonAttribute`、`onClick` 与 `CustomComponent` 内置事件同名，实测直接编译失败；组件 prop 必须避开内置属性名（已改 `isEnabled` / `onItemTap`） |
 | `animateTo` 的 `playMode` / `iterations` | Loading | API 12 均支持；若目标工程最低 API < 11，需退化为单次动画 |
 | `strokeDashArray` 数值数组 | Loading | `Circle` 形状属性；若某版本不支持，改为两个 `Path` 或纯 `LoadingProgress` |
 | `ConfigurationConstant` 与 `getConfigurationSync` | README 片段（宿主侧） | 需要 API 12；低版本用 `resourceManager.getConfiguration()`（异步）替代 |
@@ -235,4 +244,6 @@ templates/arkui-kit/
 
 本地验证口径：本目录是只读模板，不含构建脚本；把三目录拷进真实工程后跑 `hvigor assembleHap`（或 `apk2hap lint-arkts`）才算编译验证。
 
-本批实测到的边界：开发机上有 DevEco SDK 26.0.0、`hvigorw 6.26.21` 与 `codelinter`，但 `codelinter`/`hvigor` 都要求**真实工程上下文**（`oh_modules`、product 与 module 配置齐全）；在 `/tmp` 拼最小脚手架时 codelinter 直接以「inspection path is incorrect」拒绝，未进入语法检查阶段。所以本批只做到「按 `rules/arkts-restrictions.md` 的限制清单人工自检 + 组件间 import 路径闭合 + 结构扫描（括号平衡、无 `any`/`unknown`/`as const`/`globalThis`、组件内无颜色/圆角/字号字面量）」，编译结论留给接入真实工程后的 `lint-arkts`。
+复现方式：把 `theme/`、`components/` 拷到 `entry/src/main/ets/`，`demo/KitDemo.ets` 改名放到 `pages/Index.ets`（`@Entry` 保留），配置 `compileSdkVersion` 26.0.0 后执行上面的命令；预期 `BUILD SUCCESSFUL` 且 `ArkTS:ERROR` 为 0。
+
+注意：`HVIGOR_USER_HOME` 要指到工作区内（如 `$PWD/.hvigor-home`），`JAVA_HOME` 用 JDK 17；`/usr/bin/hvigorw` 会联网自举 pnpm，离线环境不要用。
