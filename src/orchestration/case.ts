@@ -4,17 +4,19 @@
  *
  * 只做编排/聚合，不复制断言：
  *   - stages 模式：按清单 argv 顺序 spawn 现有 CLI；PASS/FAIL 以退出码 + 清单 expect.exit 为准；
+ *     stage 自己 exit 3（#37）或缺可执行文件 ENOENT（#38）都算「该阶段未就绪」→ SKIP，不算工程失败；
  *   - runner 模式：整案委托 case 自带 run.mjs；整体 PASS/FAIL 信 runner 的 evidence.pass 与 gates[].status。
  * 报告 schema 对齐 port：{stages, pass, counts, requested, stoppedEarly, remaining}。
  *
  * 退出码（三态）：
  *   0 = 请求的 stage 全 PASS/WARN（SKIP 只允许出现在 optional:true 的 stage）
- *   1 = 任一 stage FAIL（含超时/spawn 失败）
+ *   1 = 任一 stage FAIL（含超时 / 非 ENOENT 的 spawn 失败 / 非 3 的非零退出）
  *   2 = 用法错误 / 清单非法 / 未知 case 或 stage / --update 不被支持
- *   3 = 无 FAIL，但至少一个非 optional stage 因外部前置缺失（refs/SDK/hvigor/device/upstream）SKIP
+ *   3 = 无 FAIL，但至少一个非 optional stage 因外部前置缺失（refs/SDK/hvigor/device/upstream）SKIP，
+ *       或 stage 自己 exit 3、spawn ENOENT（#37/#38 同属未就绪）
  */
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -859,6 +861,8 @@ interface ChildRun {
   durationMs: number;
   timedOut: boolean;
   spawnError: string | null;
+  /** spawn 失败的 errno 码（ENOENT = 可执行文件不在 PATH；其余仍是真失败）。 */
+  spawnErrorCode: string | null;
   command: string;
 }
 
@@ -873,6 +877,7 @@ function runProcess(command: string, argv: string[], cwd: string, timeoutMs: num
   });
   const durationMs = Date.now() - startedAt;
   const error = res.error as { code?: string; message?: string } | null | undefined;
+  const spawnErrorCode = error !== null && error !== undefined && error.code !== 'ETIMEDOUT' ? (error.code ?? null) : null;
   return {
     exitCode: res.status,
     stdout: typeof res.stdout === 'string' ? res.stdout : '',
@@ -880,6 +885,7 @@ function runProcess(command: string, argv: string[], cwd: string, timeoutMs: num
     durationMs,
     timedOut: error !== null && error !== undefined && error.code === 'ETIMEDOUT',
     spawnError: error !== null && error !== undefined && error.code !== 'ETIMEDOUT' ? String(error.message ?? error) : null,
+    spawnErrorCode,
     command: [command, ...argv].join(' '),
   };
 }
@@ -1105,17 +1111,35 @@ function runStages(manifest: Manifest, args: Args, external: ExternalTools, path
     const stageLogAbs = plan.logPath;
     let status: StageResult['status'] = 'PASS';
     let summary = '';
+    // #37/#38：以下两种属于「该阶段未就绪」（外部前置缺失），进 SKIP 桶而不是 FAIL：
+    //   - stage 自己以 exit 3 结束（清单没把 3 当期望值）；
+    //   - spawnSync ENOENT（可执行文件不在 PATH）。
+    // 其余非零退出、非 ENOENT 的启动失败、超时仍然是真失败。
     if (run.timedOut) {
       status = 'FAIL';
       summary = failSummary('超时（--timeout ' + args.timeoutMs + 'ms）', run.stderr, stageLogAbs);
     } else if (run.spawnError !== null) {
-      status = 'FAIL';
-      summary = failSummary('无法启动：' + run.spawnError, run.stderr, stageLogAbs);
-    } else if (run.exitCode !== expectedExit) {
+      if (run.spawnErrorCode === 'ENOENT') {
+        status = 'SKIP';
+        summary = 'SKIP：缺可执行文件 ' + command + '（spawnSync ENOENT，外部前置缺失）：装上它，' +
+          '或把所在目录加进 PATH 后重跑；日志：' + stageLogAbs;
+      } else {
+        status = 'FAIL';
+        summary = failSummary('无法启动：' + run.spawnError, run.stderr, stageLogAbs);
+      }
+    } else if (run.exitCode === expectedExit) {
+      summary = 'exit ' + String(run.exitCode);
+    } else if (run.exitCode === EXIT_NOT_READY) {
+      status = 'SKIP';
+      summary = 'SKIP：stage 以 exit 3 结束（该阶段未就绪，非失败）：外部前置缺失时请补齐证据/工具链' +
+        '（或把该 stage 标 optional）；日志：' + stageLogAbs;
+    } else {
       status = 'FAIL';
       summary = failSummary('exit ' + String(run.exitCode) + '：' + firstMeaningfulLine(run.stderr || run.stdout), run.stderr, stageLogAbs);
-    } else {
-      summary = 'exit ' + String(run.exitCode);
+    }
+    if (status === 'SKIP') {
+      // 未就绪也要在日志里留因，否则只剩「退出码 3 / ENOENT」看不出为什么不算失败
+      appendFileSync(plan.logPath, '# 状态: SKIP（未就绪）\n# 原因: ' + summary + '\n', 'utf8');
     }
     if (status === 'PASS' && plan.expectReport !== null) {
       const mismatches = evaluateExpectReport(plan.expectReport, metrics);
