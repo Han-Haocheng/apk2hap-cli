@@ -104,6 +104,7 @@ export struct Md3ListItem {
         : (this.selected
           ? this.colors().secondaryContainer
           : (this.pressed ? this.colors().surfaceVariant : this.colors().transparent)))
+      .borderRadius(AppTheme.radius.lg)
       .onTouch((event: TouchEvent) => {
         if (!this.isEnabled) {
           return;

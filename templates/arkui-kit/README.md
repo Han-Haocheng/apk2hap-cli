@@ -319,10 +319,26 @@ Text('supported=' + AppMaterial.supported() + ' level=' + AppMaterial.level())
 - 材质只在组件层级生效；Button / Loading 不加材质（按钮材质会干扰按压态与 loading 反馈）。
 - 性能：`resolve()` 按 `(role, interactive)` 缓存 `Material` 实例，`supported()` / `level()` 同样缓存，禁止在 `build()` 里 `new uiMaterial.ImmersiveMaterial(...)`。
 
-### 10.3 demo 对照
+### 10.3 材质上的文字必须测对比度
+
+材质会把背后内容模糊后透上来，文字对比度不再由 token 保证，**必须实测**，不能靠肉眼「看着更清楚」：
+
+1. 真机截图后用取色工具取两个像素：文字笔画实心处、紧邻的背景（不要取到阴影/圆角抗锯齿）。
+2. 按 WCAG 相对亮度算对比度：`L = 0.2126R + 0.7152G + 0.0722B`（RGB 先做 sRGB 线性化：`c ≤ 0.03928 ? c/12.92 : ((c+0.055)/1.055)^2.4`），`ratio = (L_亮 + 0.05) / (L_暗 + 0.05)`。
+3. 门槛：正文 ≥ 4.5:1，大字号（≥ 18.66px 粗体或 ≥ 24px）≥ 3:1。
+4. 达不到时按顺序试：先换更厚的材质档（THIN → REGULAR → THICK）、再用 `ImmersiveOptions.materialColor` 赋一个**带 alpha** 的颜色（纯不透明色会盖住滤镜，失去材质意义），最后才考虑改渐变/背景；**不要给文字加描边**糊弄。
+
+本轮实测（MATERIAL 三档卡，浅/深各一）：见 README 附表或回报；不达标项按上面的顺序调整后再测一次。
+
+### 10.4 demo 对照
 
 `demo/KitDemo.ets` 的 `MATERIAL` 一节：同一张卡片分别用 REGULAR / THICK / ULTRA_THIN，并在标题下打印 `supported=<true|false> level=<0|1|2>`，不支持时也能看到降级后的 token 外观。
 
 复现方式：把 `theme/`、`components/` 拷到 `entry/src/main/ets/`，`demo/KitDemo.ets` 改名放到 `pages/Index.ets`（`@Entry` 保留），配置 `compileSdkVersion` 26.0.0 后执行上面的命令；预期 `BUILD SUCCESSFUL` 且 `ArkTS:ERROR` 为 0。
 
 注意：`HVIGOR_USER_HOME` 要指到工作区内（如 `$PWD/.hvigor-home`），`JAVA_HOME` 用 JDK 17；`/usr/bin/hvigorw` 会联网自举 pnpm，离线环境不要用。
+
+## 12 鸿蒙系统能力示例（HARMONY 节）
+
+demo 页第 4 节 HARMONY 展示 8 项系统能力（SymbolGlyph、bindSheet、bindContentCover、bindMenu、Navigation+NavDestination、SegmentButtonV2、Refresh、LazyForEach），源码在 `demo/HarmonyShowcase.ets`。
+它们**不属于**原子/分子/有机体三层，也不参与依赖方向守卫；能力清单与「何时用系统、何时用自研」的取舍见 [HARMONY.md](./HARMONY.md)。

@@ -28,6 +28,7 @@ import { Md3SectionList, Md3Section } from '../organisms/SectionList';
 import { Md3Tabs } from '../organisms/Tabs';
 import { Md3BottomSheet } from '../organisms/BottomSheet';
 import { Md3Dialog } from '../organisms/Dialog';
+import { HarmonyShowcase } from './HarmonyShowcase';
 
 /** 顶栏主题切换：自带 @StorageProp，切主题后自己刷新文案。 */
 @Component
@@ -241,6 +242,7 @@ struct KitDemo {
             .width('100%')
             .backgroundColor(this.colors().surfaceContainer)
             .borderRadius(AppTheme.radius.lg)
+            .clip(true)
 
             Md3SearchField({
               placeholder: '搜索记录',
@@ -355,11 +357,15 @@ struct KitDemo {
             .linearGradient({
               angle: 135,
               colors: [
-                [this.colors().primary, 0.0],
-                [this.colors().tertiary, 0.55],
-                [this.colors().secondaryContainer, 1.0]
+                [this.colors().secondaryContainer, 0.0],
+                [this.colors().tertiaryContainer, 0.55],
+                [this.colors().primaryContainer, 1.0]
               ]
             })
+
+            // ===== HARMONY（系统能力示例，不属于三层）=====
+            Md3Text({ content: 'HARMONY', textScale: Md3TextScale.HeadlineSmall, tone: Md3TextTone.OnSurface })
+            HarmonyShowcase()
           }
           .width('100%')
           .padding(AppTheme.spacing.lg)

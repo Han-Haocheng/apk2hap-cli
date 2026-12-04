@@ -45,6 +45,7 @@ export struct Md3SectionList {
           .width('100%')
           .backgroundColor(this.colors().surfaceContainer)
           .borderRadius(AppTheme.radius.lg)
+          .clip(true)
         }
         .width('100%')
         .alignItems(HorizontalAlign.Start)
