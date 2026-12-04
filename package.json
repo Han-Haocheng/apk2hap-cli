@@ -1,6 +1,6 @@
 {
   "name": "apk2hap-cli",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "type": "module",
   "description": "Source-level APK→HAP migration pipeline with language adapters and verifiable gates",

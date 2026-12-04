@@ -100,7 +100,7 @@ node /mnt/d/Project/project-flow/packages/cli/bin/flow.mjs doctor --json
 | 步骤 | 命令 |
 |---|---|
 | 构建 | `npm run build:dist`（`scripts/build-dist.mjs`；`npm pack` 时 `prepack` 自动跑，不用手敲两次） |
-| 打包 | `npm pack` → `apk2hap-cli-<version>.tgz`（当前 `0.2.2`） |
+| 打包 | `npm pack` → `apk2hap-cli-<version>.tgz`（当前 `0.2.3`） |
 | 升级安装 | `npm i -g --prefix <prefix> <tgz 或包目录>` |
 | 装后自检 | `node scripts/pack-install-check.mjs`（pack → 装临时前缀 → 断言 `--list` 条目一致、`--help` rc=0、真实 case 两阶段、`--version` 次行为 `build <sha>`、安装目录不被写脏） |
 | 发版 | 打 `v*` tag，由 `release.yml` 自动出 GitHub Release（详见 `docs/release.md`） |
