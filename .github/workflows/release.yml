@@ -137,6 +137,11 @@ jobs:
           set -euo pipefail
           node scripts/release-check.mjs
 
+      # 预热 kotlinc：把 JVM 冷启动成本挪出被测窗口（2026-12-04 run 47253517948 的 15007.6ms 探活红点
+      # 就是冷启动抖动）。探针测的是「工具链是否可用」而不是「机器冷启动多慢」；缺 kotlinc 时 || true 不失败。
+      - name: prewarm kotlinc (JVM cold start)
+        run: kotlinc -version >/dev/null 2>&1 || true
+
       # 全量测试：若干环境门控用例在 CI 里 skip 属预期，失败才算红。
       - name: test
         run: |

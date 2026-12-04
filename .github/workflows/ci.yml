@@ -32,6 +32,10 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: node and npm version
         run: node -v && npm -v
+      # 预热 kotlinc：把 JVM 冷启动成本挪出被测窗口。探针要测的是「工具链是否可用」，
+      # 不是「机器冷启动多慢」；没有 kotlinc 时不让预热带红（|| true），真实编译用例仍自行 skip。
+      - name: prewarm kotlinc (JVM cold start)
+        run: kotlinc -version >/dev/null 2>&1 || true
       - name: full test suite
         run: node --test 'tests/*.test.ts'
       - name: upload failure logs
