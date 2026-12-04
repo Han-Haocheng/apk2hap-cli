@@ -1,6 +1,6 @@
 # apk2hap-cli
 
-**Status: v0.2.2 · pre-1.0 · Node >= 22.13 · MIT**
+**Status: v0.2.3 · pre-1.0 · Node >= 22.13 · MIT**
 
 源码级 APK→HAP 迁移流水线（面向鸿蒙 ArkTS）：先判路线，再抽最小可编译闭包，用 golden 对拍
 证明逻辑模块等价，UI 走 ArkUI 模板替换，构建 / 签名 / 设备环节 fail-closed。APK 只用于栈指纹
@@ -26,9 +26,9 @@ L6b 全绿不能反推 L6a：行为等价只由保真 100% 证明。
 `scripts/build-dist.mjs` 生成，`prepack` 会自动跑它。
 
 ```bash
-npm pack                        # -> apk2hap-cli-0.2.2.tgz（prepack 顺带构建 dist/）
-npm i -g --prefix "$HOME/.local" apk2hap-cli-0.2.2.tgz
-apk2hap --version               # 首行：apk2hap-cli 0.2.2 (<前缀根>)
+npm pack                        # -> apk2hap-cli-0.2.3.tgz（prepack 顺带构建 dist/）
+npm i -g --prefix "$HOME/.local" apk2hap-cli-0.2.3.tgz
+apk2hap --version               # 首行：apk2hap-cli 0.2.3 (<前缀根>)
                                 # 次行：build <12 位 sha>
 ```
 
