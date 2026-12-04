@@ -88,7 +88,8 @@ const USAGE = [
   '  --java <cmd>      javac 命令（默认 javac；纯 Java / 混合时使用）',
   '  --java-args <s>   额外 javac 参数（空格分隔，例如 "-encoding UTF-8"）',
   '  --logs <dir>      日志目录（默认 <cwd>/out/logs）',
-  '  --timeout <ms>    单次子进程超时，0 = 不超时（默认 0）',
+  '  --timeout <ms>    单次子进程超时，0 = 显式关闭（不推荐：工具链挂死会一直等）；',
+  '                    不给时按阶段默认：探活 15s / 运行 60s / 编译 120s',
   '  --allow-text      jvm：harness 只输出纯文本时显式放行，产出 <out>/golden.txt（默认要求 JSON 契约）',
   '  --help, -h        显示本帮助',
   '',
@@ -109,6 +110,33 @@ interface ChildResult {
   durationMs: number;
   command: string;
   spawnError: string | null;
+  /** 是否因到达 timeoutMs 被 SIGKILL 终止（issue #72：挂死要有诊断，不许静默）。 */
+  timedOut: boolean;
+}
+
+/**
+ * 阶段默认超时（issue #72）。spawnSync 是同步阻塞：同步阻塞期间事件循环被钉死，
+ * node --test 的 --test-timeout 根本不会触发，不给上限时工具链一挂死就是无限空转，
+ * 只能等 CI job 级超时。三个档次按实测/保守估计给：
+ * - 探活（node --version）：实测 <100ms，15s 是冷启动/负载余量；
+ * - 运行（harness 跑两遍）：正常 <2s，60s 足以识别死循环、等 stdin 的常驻进程；
+ * - 编译（javac/kotlinc）：小 fixture 秒级，大工程分钟级，120s 保守（issue #72 建议值）。
+ * 都可用环境变量压低（测试注入）；--timeout 显式给值（含 0 = 关闭）时以用户为准。
+ */
+const DEFAULT_PROBE_TIMEOUT_MS = msFromEnv('APK2HAP_GEN_GOLDEN_PROBE_TIMEOUT_MS', 15_000);
+const DEFAULT_RUN_TIMEOUT_MS = msFromEnv('APK2HAP_GEN_GOLDEN_RUN_TIMEOUT_MS', 60_000);
+const DEFAULT_COMPILE_TIMEOUT_MS = msFromEnv('APK2HAP_GEN_GOLDEN_COMPILE_TIMEOUT_MS', 120_000);
+
+function msFromEnv(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+/** --timeout 显式给出（含 0 = 关闭）时用用户值；未给（-1）时用该阶段默认。 */
+function stageTimeout(userTimeoutMs: number, fallbackMs: number): number {
+  return userTimeoutMs >= 0 ? userTimeoutMs : fallbackMs;
 }
 
 interface WarningRecord {
@@ -170,7 +198,8 @@ function optional(raw: RawCli, key: string): string | null {
 }
 
 function parseTimeout(raw: RawCli): number {
-  let timeoutMs = 0;
+  // -1 = 用户没给 --timeout（走各阶段默认上限）；>= 0 是用户显式值，0 表示显式关闭。
+  let timeoutMs = -1;
   const timeoutRaw = optional(raw, 'timeout');
   if (timeoutRaw !== null) {
     const parsed = Number(timeoutRaw);
@@ -572,23 +601,28 @@ function createLog(path: string): LogWriter {
   };
 }
 
-function runChild(command: string, args: string[], cwd: string, timeoutMs: number): ChildResult {
+function runChild(command: string, args: string[], cwd: string, timeoutMs: number, label = '子进程'): ChildResult {
   const startedAt = Date.now();
   const res = spawnSync(command, args, {
     cwd,
     encoding: 'buffer',
     maxBuffer: 64 * 1024 * 1024,
     timeout: timeoutMs > 0 ? timeoutMs : undefined,
+    killSignal: 'SIGKILL',
     env: process.env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const durationMs = Date.now() - startedAt;
+  const spawnFailure = (res.error ?? null) as { code?: string; message?: string } | null;
+  const timedOut = timeoutMs > 0 && spawnFailure !== null && spawnFailure.code === 'ETIMEDOUT';
   let spawnError: string | null = null;
-  if (res.error) {
-    const error = res.error as { code?: string; message?: string };
-    spawnError = error.code === 'ENOENT'
+  if (timedOut) {
+    // 挂死必须是「有诊断的失败」：点名阶段 + 上限 + 终止信号；不静默、不当成「工具没装」。
+    spawnError = '超时：' + label + ' 超过 ' + timeoutMs + 'ms 未返回，已用 SIGKILL 终止';
+  } else if (spawnFailure !== null) {
+    spawnError = spawnFailure.code === 'ENOENT'
       ? '找不到命令：' + command + '（PATH 里没有？）'
-      : (error.message ?? String(res.error));
+      : (spawnFailure.message ?? String(res.error));
   }
   return {
     exitCode: res.status,
@@ -597,6 +631,7 @@ function runChild(command: string, args: string[], cwd: string, timeoutMs: numbe
     durationMs,
     command: [command, ...args.map((arg) => (/[\s"']/.test(arg) ? JSON.stringify(arg) : arg))].join(' '),
     spawnError,
+    timedOut,
   };
 }
 
@@ -677,7 +712,7 @@ function compileJvmSources(
     mkdirSync(classesAbs, { recursive: true });
   };
   const runPass = (compiler: 'kotlinc' | 'javac', command: string, args: string[]): ChildResult => {
-    const child = runChild(command, args, cwd, timeoutMs);
+    const child = runChild(command, args, cwd, stageTimeout(timeoutMs, DEFAULT_COMPILE_TIMEOUT_MS), '编译（' + compiler + '）');
     children.push(child);
     passes.push({ compiler, command: child.command, exitCode: child.exitCode, durationMs: child.durationMs });
     logChild(log, '编译（' + compiler + '）', child);
@@ -1216,7 +1251,7 @@ function runJvm(raw: RawCli, cwd: string, timeoutMs: number): void {
   let runs = 0;
   const compilerLabel = [...new Set(compileInfo.passes.map((pass) => pass.compiler))].join(' + ') || 'kotlinc';
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const run = runChild(runCommand.command, runCommand.args, cwd, timeoutMs);
+    const run = runChild(runCommand.command, runCommand.args, cwd, stageTimeout(timeoutMs, DEFAULT_RUN_TIMEOUT_MS), '运行 main（' + runCommand.command + '）');
     runs = attempt;
     runDurations.push(run.durationMs);
     logChild(log, '运行 #' + attempt + '（' + runCommand.command + '）', run);
@@ -1464,7 +1499,7 @@ function runJsTs(raw: RawCli, cwd: string, timeoutMs: number): void {
   rmSync(goldenAbs, { force: true });
 
   // ---- 环境检查（node --version 代替 compile 阶段） ----
-  const compile = runChild(process.execPath, ['--version'], cwd, timeoutMs);
+  const compile = runChild(process.execPath, ['--version'], cwd, stageTimeout(timeoutMs, DEFAULT_PROBE_TIMEOUT_MS), 'node --version 探活');
   const nodeVersion = compile.stdout.toString('utf8').trim().split('\n')[0] ?? '';
   const nodeVersionField = nodeVersion === '' ? null : nodeVersion;
   logChild(log, '运行环境（node --version）', compile);
@@ -1493,7 +1528,7 @@ function runJsTs(raw: RawCli, cwd: string, timeoutMs: number): void {
   let runExitCode: number | null = 0;
   let runs = 0;
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const run = runChild(process.execPath, [mainAbs], cwd, timeoutMs);
+    const run = runChild(process.execPath, [mainAbs], cwd, stageTimeout(timeoutMs, DEFAULT_RUN_TIMEOUT_MS), 'js-ts harness 运行');
     runs = attempt;
     runDurations.push(run.durationMs);
     logChild(log, '运行 #' + attempt + '（node）', run);
