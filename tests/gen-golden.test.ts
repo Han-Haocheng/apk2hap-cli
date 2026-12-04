@@ -693,6 +693,75 @@ test('工具链挂起时子套件快速失败并给出超时诊断（不再无�
   assert.ok(elapsedMs < 30_000, '子套件应在探测超时后立刻结束，实际 ' + elapsedMs + 'ms');
 });
 
+// ---------------------------------------------------------------------------
+// issue #72：四个 spawnSync 调用点都要有上限（挂死 → 有诊断的失败，而不是无限等待）
+// ---------------------------------------------------------------------------
+
+/** 造「调用即挂住」的假工具链；sleep 秒数故意小，保证「没有超时」时也能自行收尾，用例不会永久卡住。 */
+function makeHangingToolchain(t: TestHooks, binaries: string[], sleepSeconds = 5): string {
+  const bin = join(makeTmp(t), 'bin');
+  mkdirSync(bin, { recursive: true });
+  for (const name of binaries) {
+    writeFileSync(join(bin, name), '#!/bin/sh\nsleep ' + sleepSeconds + '\n', { mode: 0o755 });
+  }
+  return bin;
+}
+
+test('issue #72 编译挂起：300ms 判超时并写明 SIGKILL，不无限等待', (t) => {
+  const fixture = makeFixture(t, TOP_LEVEL_MAIN);
+  const bin = makeHangingToolchain(t, ['kotlinc']);
+  const startedAt = Date.now();
+  const res = runGen([...baseArgs(fixture), '--json'], fixture.root, {
+    PATH: bin + ':' + (process.env.PATH ?? ''),
+    APK2HAP_GEN_GOLDEN_COMPILE_TIMEOUT_MS: '300',
+  });
+  const elapsedMs = Date.now() - startedAt;
+  const out = res.stdout + res.stderr;
+  assert.equal(res.code, 1, out);
+  assert.match(out, /超过 300ms 未返回，已用 SIGKILL 终止/);
+  assert.match(out, /编译/);
+  assert.ok(elapsedMs < 10_000, '超时后应立即返回，实际 ' + elapsedMs + 'ms');
+});
+
+test('issue #72 main 运行挂起：run 上限 300ms 判超时', (t) => {
+  const fixture = makeFixture(t, TOP_LEVEL_MAIN);
+  const bin = join(makeTmp(t), 'bin');
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, 'kotlinc'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'kotlin'), '#!/bin/sh\nsleep 5\n', { mode: 0o755 });
+  const startedAt = Date.now();
+  const res = runGen([...baseArgs(fixture), '--json'], fixture.root, {
+    PATH: bin + ':' + (process.env.PATH ?? ''),
+    APK2HAP_GEN_GOLDEN_RUN_TIMEOUT_MS: '300',
+  });
+  const elapsedMs = Date.now() - startedAt;
+  const out = res.stdout + res.stderr;
+  assert.equal(res.code, 1, out);
+  assert.match(out, /超过 300ms 未返回，已用 SIGKILL 终止/);
+  assert.match(out, /运行 main/);
+  assert.ok(elapsedMs < 10_000, '超时后应立即返回，实际 ' + elapsedMs + 'ms');
+});
+
+test('issue #72 js-ts node 探活：1ms 上限也能判超时而不是挂住', (t) => {
+  const f = makeJsFixture(t, STABLE_JS);
+  const res = runGen([...jsArgs(f), '--json'], f.root, { APK2HAP_GEN_GOLDEN_PROBE_TIMEOUT_MS: '1' });
+  const out = res.stdout + res.stderr;
+  assert.equal(res.code, 1, out);
+  assert.match(out, /超过 1ms 未返回，已用 SIGKILL 终止/);
+  assert.match(out, /node --version/);
+});
+
+test('issue #72 js-ts harness 挂起：run 上限 300ms 判超时', (t) => {
+  const f = makeJsFixture(t, 'setInterval(() => {}, 1000);\n');
+  const startedAt = Date.now();
+  const res = runGen([...jsArgs(f), '--json'], f.root, { APK2HAP_GEN_GOLDEN_RUN_TIMEOUT_MS: '300' });
+  const elapsedMs = Date.now() - startedAt;
+  const out = res.stdout + res.stderr;
+  assert.equal(res.code, 1, out);
+  assert.match(out, /超过 300ms 未返回，已用 SIGKILL 终止/);
+  assert.ok(elapsedMs < 10_000, '超时后应立即返回，实际 ' + elapsedMs + 'ms');
+});
+
 
 // ---------------------------------------------------------------------------
 // js-ts：node harness（无需编译；--main 所在目录作为源根做越界守卫）
