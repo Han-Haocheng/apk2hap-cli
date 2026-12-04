@@ -26,6 +26,8 @@ const USAGE = [
   '  5) --version 次行是构建标识 build <sha> 而不是 source（证明 dist 带上了 build-info.json）；\n' +
   '     --version --json 与安装包内的 dist/build-info.json 逐字段一致（issue #35 对账口径）',
   '  6) 跑完后安装包目录内没有出现 out/（不得污染安装目录）',
+  '  7) 技能安装：安装期被 APK2HAP_SKIP_SKILL_INSTALL=1 挡住，手动跑落 <tmpHome>/.agents/skills/apk2hap',
+  '  8) 预建 <tmpHome>/cc-switch/skills 后重跑，技能改落 <tmpHome>/cc-switch/skills/apk2hap',
   '退出码：0 通过 / 1 断言失败 / 2 用法或前置错误',
 ].join('\n');
 
@@ -44,8 +46,11 @@ function pkgDirOf(prefixDir) {
 
 const results = [];
 function record(id, ok, detail) { results.push({ id, ok, detail }); }
-function run(cmd, args, cwd) {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: 600000 });
+function run(cmd, args, cwd, env) {
+  // 默认注入 APK2HAP_SKIP_SKILL_INSTALL=1：分发器带惰性技能补装，自检里任何一次裸调用都会写真实 $HOME。
+  // 技能落点由 6c/6d 两条显式带临时 HOME 的断言覆盖，那里显式传 env 覆盖本默认值。
+  const effectiveEnv = env === undefined ? { ...process.env, APK2HAP_SKIP_SKILL_INSTALL: '1' } : env;
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: 600000, env: effectiveEnv });
   return { code: r.status, out: (r.stdout ?? ''), err: (r.stderr ?? ''), error: r.error };
 }
 function detailOf(r, extra) {
@@ -65,8 +70,12 @@ try {
   record('npm-pack', pack.code === 0 && tgz !== '', pack.code === 0 ? tgz : (pack.err || pack.out).slice(-400));
   if (tgz === '') throw new Error('打包失败，后续无法断言');
 
-  // 2) 装到临时前缀
-  const inst = run('npm', ['i', '-g', '--prefix', prefix, join(work, tgz)], work);
+  // 2) 装到临时前缀。postinstall 会尝试把技能装进 $HOME —— 这里必须挡住，
+  //    否则自检写的是真实 ~/.agents/skills（技能落点另有专项断言，见 6c/6d）。
+  const tmpHome = join(work, 'home');
+  mkdirSync(tmpHome, { recursive: true });
+  const installEnv = { ...process.env, HOME: tmpHome, APK2HAP_SKIP_SKILL_INSTALL: '1' };
+  const inst = run('npm', ['i', '-g', '--prefix', prefix, join(work, tgz)], work, installEnv);
   const bin = join(prefix, 'bin', 'apk2hap');
   record('npm-install', inst.code === 0 && existsSync(bin), inst.code === 0 ? bin : (inst.err || inst.out).slice(-400));
   if (!existsSync(bin)) throw new Error('安装失败，没有 bin');
@@ -136,8 +145,30 @@ try {
     record('runner-outputs-in-cwd', existsSync(join(proj, 'out', 'js-ts')), 'runner 产物应落调用者 cwd');
   }
 
-  // 7) 安装目录不得被写脏
   const pkgDir = join(prefix, 'lib', 'node_modules', 'apk2hap-cli');
+
+  // 6c) 技能安装：安装期 postinstall 必须被 APK2HAP_SKIP_SKILL_INSTALL=1 挡住
+  record('skill-install-skipped-on-install', !existsSync(join(tmpHome, '.agents', 'skills', 'apk2hap')),
+    'postinstall 应被 SKIP 挡住，未写 ' + join(tmpHome, '.agents', 'skills', 'apk2hap'));
+
+  // 6d) 手动跑安装器：默认落 <home>/.agents/skills/apk2hap；预建 ~/cc-switch/skills 后改落那里
+  const installer = join(pkgDir, 'bin', 'install-skills.mjs');
+  const skillEnv = { ...process.env, HOME: tmpHome };
+  delete skillEnv.APK2HAP_SKIP_SKILL_INSTALL;
+  delete skillEnv.APK2HAP_SKILLS_DIR;
+  const defaultSkillDir = join(tmpHome, '.agents', 'skills', 'apk2hap');
+  const skillDefault = run(process.execPath, [installer, '--json'], proj, skillEnv);
+  record('skill-install-default', skillDefault.code === 0 &&
+    existsSync(join(defaultSkillDir, 'SKILL.md')) && existsSync(join(defaultSkillDir, '.install.json')),
+    'rc=' + skillDefault.code + ' 目录=' + defaultSkillDir);
+  mkdirSync(join(tmpHome, 'cc-switch', 'skills'), { recursive: true });
+  const ccSwitchSkillDir = join(tmpHome, 'cc-switch', 'skills', 'apk2hap');
+  const skillCcSwitch = run(process.execPath, [installer, '--json'], proj, skillEnv);
+  record('skill-install-cc-switch', skillCcSwitch.code === 0 &&
+    existsSync(join(ccSwitchSkillDir, 'SKILL.md')) && existsSync(join(ccSwitchSkillDir, '.install.json')),
+    'rc=' + skillCcSwitch.code + ' 目录=' + ccSwitchSkillDir);
+
+  // 7) 安装目录不得被写脏
   record('no-out-in-package', !existsSync(join(pkgDir, 'out')), pkgDir + '/out 不应存在');
 } catch (error) {
   record('fatal', false, error instanceof Error ? error.message : String(error));

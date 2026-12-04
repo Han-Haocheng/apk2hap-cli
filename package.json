@@ -67,6 +67,7 @@
     "docs-metrics": "node cli/docs-metrics.ts",
     "build:dist": "node scripts/build-dist.mjs",
     "prepack": "node scripts/build-dist.mjs",
+    "postinstall": "node bin/install-skills.mjs",
     "test": "node --test 'tests/*.test.ts'"
   },
   "devDependencies": {
