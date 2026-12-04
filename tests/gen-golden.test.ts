@@ -18,7 +18,12 @@ const genGoldenPath = join(repoRoot, 'cli', 'gen-golden.ts');
  * 这里给显式上限，把「无限挂起」换成「有诊断的失败」。可用环境变量压低，便于测试。
  */
 const RUN_GEN_TIMEOUT_MS = msFromEnv('APK2HAP_GEN_GOLDEN_TIMEOUT_MS', 180_000);
-const KOTLINC_PROBE_TIMEOUT_MS = msFromEnv('APK2HAP_KOTLINC_PROBE_TIMEOUT_MS', 15_000);
+/**
+ * 探活上限 60s（原 15s）。依据：2026-12-04 release run 47253517948 上该用例以 15007.6ms 判红
+ * （差 7ms 就过线），而同一提交的 PR test job 是绿的——判为冷启动/负载抖动，不是必然挂起。
+ * 语义不变：超时仍然 assert.fail 判红，不降级成 skip；仍可用 APK2HAP_KOTLINC_PROBE_TIMEOUT_MS 压低复现。
+ */
+const KOTLINC_PROBE_TIMEOUT_MS = msFromEnv('APK2HAP_KOTLINC_PROBE_TIMEOUT_MS', 60_000);
 
 function msFromEnv(name: string, fallback: number): number {
   const raw = process.env[name];
